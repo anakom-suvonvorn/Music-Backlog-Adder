@@ -1,0 +1,48 @@
+"""Central application log → data/app.log (rotating).
+
+This is the app's own action/debug log, SEPARATE from data/server.log (which is
+just uvicorn's raw stdout/stderr + yt-dlp noise). It records every HTTP request
+(via the middleware in main.py), background worker + per-link resolution activity,
+and any unhandled request error — so if the process dies mid-operation (e.g. a
+native crash during a heavy Instagram-resolution batch), the LAST lines name the
+exact action/link it was on. Rotating so it self-limits (~12 MB total).
+
+Use `from app.logsetup import log` and call `log().info(...)` / `log().exception(...)`.
+Any thread may log to it safely.
+"""
+from __future__ import annotations
+
+import logging
+from logging.handlers import RotatingFileHandler
+
+from app import config
+
+LOG_PATH = config.DATA_DIR / "app.log"
+_logger: logging.Logger | None = None
+
+
+def log() -> logging.Logger:
+    global _logger
+    if _logger is not None:
+        return _logger
+    lg = logging.getLogger("mba")
+    lg.setLevel(logging.INFO)
+    lg.propagate = False  # don't double-write to the root/uvicorn handlers
+    if not lg.handlers:
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        h = RotatingFileHandler(LOG_PATH, maxBytes=2_000_000, backupCount=5,
+                                encoding="utf-8", delay=True)
+        h.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)-5s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
+        lg.addHandler(h)
+    _logger = lg
+    return lg
+
+
+def tail(n: int = 300) -> str:
+    """Return the last ~n lines of the app log (for the in-app /logs viewer)."""
+    try:
+        with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+            return "".join(f.readlines()[-n:])
+    except FileNotFoundError:
+        return "(no log yet)"

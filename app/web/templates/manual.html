@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block body %}
+<div class="panel">
+  <h1 style="margin-top:0">Manual bin</h1>
+  <p class="muted">Items we couldn't turn into a song yet. "Re-run at higher effort" re-attempts
+     them — when LLM mode is on (Setup), it escalates to the next tier. Exhausted items need direct input.</p>
+  <p class="muted">Effort tiers: <b>0</b> = pure code · <b>1</b> = local LLM + audio fingerprint · <b>2</b> = API LLM + web search.</p>
+  <form method="post" action="/manual/retry"><button class="primary">↻ Re-run bin at higher effort</button></form>
+</div>
+
+<div class="panel">
+  <div class="row" style="gap:8px">
+    <a class="btn {{ 'primary' if tab != 'exhausted' }}" href="/manual?tab=retryable">Retryable ({{ retry_total }})</a>
+    <a class="btn {{ 'primary' if tab == 'exhausted' }}" href="/manual?tab=exhausted">Exhausted — manual only ({{ exh_total }})</a>
+  </div>
+
+  <table style="margin-top:14px">
+    <tr><th>kind</th><th>item</th><th>sent</th><th>tried tier</th><th></th></tr>
+    {% for l in items %}
+      <tr>
+        <td>{{ l.kind }}</td>
+        <td>{% if l.canonical_url %}<a href="{{ l.canonical_url }}" target="_blank">{{ l.canonical_url[:60] }}</a>{% else %}{{ l.text_key }}{% endif %}</td>
+        <td>×{{ l.times_mentioned }}</td>
+        <td title="{{ tier_label(l.max_effort_tried) }}">{{ l.max_effort_tried }} <span class="muted">({{ tier_label(l.max_effort_tried) }})</span></td>
+        <td><a class="btn primary" href="/review?link_id={{ l.id }}&force=1"
+               title="Open this item in review to search & add the song(s) yourself">📝 Review &amp; add</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">Nothing here.</td></tr>
+    {% endfor %}
+  </table>
+
+  {{ m.pager(pg, "/manual?tab=" ~ tab ~ "&") }}
+</div>
+{% endblock %}

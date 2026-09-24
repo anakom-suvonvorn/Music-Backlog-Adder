@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+{% block title %}Review{% endblock %}
+{% block body %}
+{% set link = card.link %}
+{% set multi = (force_multi | default(false)) or (card.songs | length) != 1 %}
+{% set ytm_ok = ytm_ok | default(true) %}
+<style>
+  .like-btn { cursor:pointer; border:0; border-radius:8px; padding:9px 14px; font:inherit;
+              background:#c2185b; color:#fff; white-space:nowrap; }
+  label.chk.likechk { display:inline-flex; }
+</style>
+
+{% if err == 'likefail' %}
+<div class="panel" style="border-color:var(--bad);background:var(--panel2)">
+  <b style="color:var(--bad)">⚠ Couldn't like the song — YouTube Music isn't connected (or rejected the like).</b>
+  <span class="muted">Nothing changed; the item is still here. Reconnect in <a href="/setup">Setup</a> and try again.</span>
+</div>
+{% endif %}
+{% if err == 'addfail' %}
+<div class="panel" style="border-color:var(--bad);background:var(--panel2)">
+  <b style="color:var(--bad)">⚠ Couldn't add to the playlist — YouTube Music isn't connected.</b>
+  <span class="muted">Nothing was added, and the song is still here. Reconnect in
+  <a href="/setup">Setup</a>, then add it again.</span>
+</div>
+{% endif %}
+{% if err == 'nopick' %}
+<div class="panel" style="border-color:var(--warn);background:var(--panel2)">
+  <b style="color:var(--warn)">⚠ Pick at least one playlist first.</b>
+  <span class="muted">Nothing was ticked, so nothing was added and the item is still here.
+  Choose a playlist and add it — or use ✗ Reject / ⏭ Skip if you don't want it.</span>
+</div>
+{% endif %}
+{% if not ytm_ok %}
+<div class="panel" style="border-color:var(--warn);background:var(--panel2)">
+  <b style="color:var(--warn)">⚠ YouTube Music isn't connected — adding to playlists is disabled.</b>
+  <span class="muted">You can still reject, skip, note, and bin (those don't touch YT Music).
+  Reconnect in <a href="/setup">Setup</a> to add songs.</span>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <span class="tag">{{ link.kind }}</span>
+      <span class="muted">from {{ card.sources|join(", ") }}</span>
+    </div>
+    <div><span class="pill">sent ×{{ card.times_mentioned }}</span></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Source</h3>
+  {% set e = card.embed %}
+  {% if e.type == "youtube" %}
+    <iframe class="embed" src="https://www.youtube.com/embed/{{ e.video_id }}"
+            allow="encrypted-media" allowfullscreen></iframe>
+  {% elif e.type == "instagram" %}
+    <p>Instagram {{ link.kind }} — <a href="{{ e.url }}" target="_blank">open reel ↗</a></p>
+    <blockquote class="instagram-media" data-instgrm-permalink="{{ e.url }}" data-instgrm-version="14"></blockquote>
+    <script async src="https://www.instagram.com/embed.js"></script>
+  {% elif e.type == "spotify" %}
+    <p><a href="{{ e.url }}" target="_blank">open in Spotify ↗</a></p>
+  {% else %}
+    <pre style="white-space:pre-wrap">{{ e.text }}</pre>
+  {% endif %}
+  {% if card.meta.title %}<p class="muted">Title: {{ card.meta.title }}{% if card.meta.channel %} · {{ card.meta.channel }}{% endif %}</p>{% endif %}
+  {% if card.user_note %}<p>📝 {{ card.user_note }}</p>{% endif %}
+</div>
+
+{% if card.has_variants %}
+<div class="panel" style="border-color:var(--accent)">
+  🎬 This video looks like a <b>remix / cover</b>. Below are the version from the video
+  <i>and</i> the original it's based on — add either, both, or neither.
+</div>
+{% endif %}
+
+{# ============================ SINGLE-SONG ITEM ============================ #}
+{% if not multi %}
+{% if card.songs %}
+{% set item = card.songs[0] %}{% set song = item.song %}
+<div class="panel" {% if song.role == 'original' %}style="border-color:var(--accent)"{% endif %}>
+  <h3 style="margin-top:0">{{ item.role_label }}: {{ song.title }}{% if song.artist %} <span class="muted">— {{ song.artist }}</span>{% endif %}</h3>
+  <p class="muted">confidence {{ "%.0f"|format(song.confidence*100) }}% · via {{ song.resolution_method }}</p>
+
+  {% if item.yt_embed_id %}
+    <iframe class="embed" src="https://www.youtube.com/embed/{{ item.yt_embed_id }}"
+            allow="encrypted-media" allowfullscreen></iframe>
+  {% else %}
+    <p class="muted">No YouTube Music match yet (connect YT Music in Setup to enable playback + dedup).</p>
+  {% endif %}
+
+  {% if item.already_present %}
+    <p style="color:var(--good)">✓ Already in (will be kept):
+      {% for pl in item.already_present %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
+  {% endif %}
+
+  {% if not have_playlists %}
+    <p style="color:var(--warn)">Select playlists in <a href="/setup">Setup</a> to enable adding.</p>
+  {% elif ytm_ok %}
+  <form method="post" action="/review/add"{% if not item.already_present %} data-require-pick="1"{% endif %}>
+    <input type="hidden" name="song_id" value="{{ song.id }}">
+    <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+    <p class="muted">{% if item.already_present %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
+    <div style="max-height:220px;overflow:auto">
+      {% for pl, score in item.ranked_playlists %}
+        <label class="chk"><input type="checkbox" name="playlist_ids" value="{{ pl.id }}">
+          {{ pl.name }} {% if score > 0 %}<span class="pill">★ {{ "%.1f"|format(score) }}</span>{% endif %}</label>
+      {% endfor %}
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="good" type="submit" name="action" value="add">
+        {% if item.already_present %}✓ Confirm (keep where it is, + add any ticked){% else %}✓ Add to selected{% endif %}
+      </button>
+      <button class="like-btn" type="submit" name="action" value="like"
+              title="Like — adds to your YouTube Music 'Liked Music' (plus any playlists ticked above)">
+        ♥ Like → Liked Music
+      </button>
+    </div>
+  </form>
+  {% elif item.already_present %}
+    {# offline: confirming it's already saved is a DB-only action, still allowed #}
+    <form method="post" action="/review/add">
+      <input type="hidden" name="song_id" value="{{ song.id }}">
+      <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+      <button class="good" type="submit">✓ Confirm it's already saved (keep where it is)</button>
+    </form>
+    <p class="muted" style="margin-top:6px">Adding to new playlists is disabled until YT Music reconnects.</p>
+  {% else %}
+    <p style="color:var(--warn)">➕ Adding disabled — YouTube Music not connected (<a href="/setup">reconnect</a>).</p>
+  {% endif %}
+
+  <form method="post" action="/review/reject" style="margin-top:10px">
+    <input type="hidden" name="song_id" value="{{ song.id }}">
+    <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+    <div class="row" style="gap:12px;margin-bottom:8px;flex-wrap:wrap;align-items:center">
+      <span class="muted">Tag (optional):</span>
+      <span id="tagList" class="row" style="gap:12px">
+        {% for t in reject_tags %}
+          <label class="chk" title="{{ t.description or '' }}"><input type="checkbox" name="tag_ids" value="{{ t.id }}"> {{ t.name }}</label>
+        {% endfor %}
+      </span>
+      <span class="row" style="gap:6px">
+        <input type="text" id="newTagName" placeholder="+ new tag" style="width:150px">
+        <button type="button" class="btn" id="addTagBtn">＋ add tag</button>
+        <span id="tagMsg" class="muted"></span>
+      </span>
+      <a href="/tags" class="muted">manage</a>
+    </div>
+    <div class="row">
+      <input type="text" name="note" placeholder="note (optional) — why it's wrong / how it actually relates">
+      <button class="bad" type="submit">✗ Reject detection</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h3 style="margin-top:0">🔎 Search for another song (replace the detection, or add alongside it)</h3>
+  <p class="muted" style="margin-top:0">Searches YouTube Music. Pick a match, then choose <b>Replace detection</b> (wrong song)
+    or <b>Add as another</b> to keep both (e.g. you want the original <i>and</i> the remix).</p>
+  <div class="manual-search" data-mode="replace" data-link="{{ link.id }}" data-source="{{ source_id or '' }}"></div>
+</div>
+
+{# ============================ MULTI-SONG ITEM ============================ #}
+{% else %}
+<div class="panel" style="border-color:var(--accent)">
+  {% if card.songs %}
+  <b>One item, {{ card.songs|length }} detected song{{ 's' if card.songs|length != 1 }}.</b>
+  <span class="muted">Decide each below — add some, discard some, search & add missing ones —
+  then hit <b>Confirm &amp; next</b>. Per-song <i>discard</i> just removes that detection; to
+  send the WHOLE item back to Rejected use the red button at the very bottom.</span>
+  {% else %}
+  <b>No songs detected for this item.</b>
+  <span class="muted">Search YouTube Music / YouTube below, add the song(s) you find, then hit
+  <b>Confirm &amp; next</b>.</span>
+  {% endif %}
+</div>
+
+<form method="post" action="/review/resolve" id="resolveForm">
+<input type="hidden" name="link_id" value="{{ link.id }}">
+<input type="hidden" name="source_id" value="{{ source_id or '' }}">
+<input type="hidden" name="m_indices" id="m_indices" value="">
+
+{% for item in card.songs %}
+{% set song = item.song %}
+<div class="panel" {% if song.role == 'original' %}style="border-color:var(--accent)"{% endif %}>
+  <h3 style="margin-top:0">{{ item.role_label }}: {{ song.title }}{% if song.artist %} <span class="muted">— {{ song.artist }}</span>{% endif %}</h3>
+  <p class="muted">confidence {{ "%.0f"|format(song.confidence*100) }}% · via {{ song.resolution_method }}</p>
+
+  {% if item.yt_embed_id %}
+    <iframe class="embed" src="https://www.youtube.com/embed/{{ item.yt_embed_id }}"
+            allow="encrypted-media" allowfullscreen></iframe>
+  {% else %}
+    <p class="muted">No YouTube Music match yet.</p>
+  {% endif %}
+
+  {% if item.already_present %}
+    <p style="color:var(--good)">✓ Already in:
+      {% for pl in item.already_present %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
+    <label class="chk"><input type="checkbox" name="confirm_{{ song.id }}" value="1">
+      ✓ Confirm it's correctly already saved (mark this one done)</label>
+  {% endif %}
+
+  {% if not have_playlists %}
+    <p style="color:var(--warn)">Select playlists in <a href="/setup">Setup</a> to enable adding.</p>
+  {% elif ytm_ok %}
+    <p class="muted" style="margin-bottom:4px">{% if item.already_present %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
+    <div style="max-height:200px;overflow:auto">
+      {% for pl, score in item.ranked_playlists %}
+        <label class="chk"><input type="checkbox" name="add_{{ song.id }}" value="{{ pl.id }}">
+          {{ pl.name }} {% if score > 0 %}<span class="pill">★ {{ "%.1f"|format(score) }}</span>{% endif %}</label>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">➕ Adding disabled — YT Music not connected. Discard / note / confirm still work.</p>
+  {% endif %}
+
+  {% if ytm_ok %}
+  <label class="chk" style="margin-top:6px"><input type="checkbox" name="like_{{ song.id }}" value="1">
+    <span style="color:#e05a8a">♥ Like this → Liked Music</span> (in addition to any playlists ticked)</label>
+  {% endif %}
+  <label class="chk" style="margin-top:6px"><input type="checkbox" name="reject_{{ song.id }}" value="1">
+    ✗ Discard this detection (remove it — does NOT send the item to Rejected)</label>
+  <input type="text" name="note_{{ song.id }}" value="{{ song.user_note or '' }}"
+         placeholder="note for THIS song (optional)" style="margin-top:6px">
+</div>
+{% endfor %}
+
+<div class="panel">
+  <h3 style="margin-top:0">➕ Add missing songs (search YouTube Music)</h3>
+  {% if ytm_ok %}
+  <p class="muted" style="margin-top:0">For songs you can see but weren't detected. Search, pick from the top matches, tick playlists. Add as many as you want.</p>
+  <div id="manualSongs"></div>
+  <button type="button" class="btn" id="addManualSlot">＋ Add a song search</button>
+  {% else %}
+  <p class="muted" style="margin:0">Disabled — YouTube Music isn't connected. <a href="/setup">Reconnect</a> to search &amp; add missing songs.</p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">📝 Note for the whole item (optional)</h3>
+  <textarea name="item_note" rows="2" placeholder="e.g. 'first two correct, missing the intro song from the other reel', 'detected too many — unrelated to the audio'">{{ card.user_note or '' }}</textarea>
+</div>
+
+<div class="panel" style="position:sticky;bottom:0;border-color:var(--good)">
+  <button class="good" type="submit" style="font-size:16px;padding:12px 18px;width:100%">
+    ✓ Confirm &amp; next item
+  </button>
+  <p class="muted" style="margin:8px 0 0;text-align:center">Applies every choice above (adds, discards, notes, manual songs) and moves on.</p>
+</div>
+</form>
+
+<form method="post" action="/review/reject-item"
+      onsubmit="return confirm('Send this WHOLE item back to the Rejected page? Any songs you added are kept.')">
+  <input type="hidden" name="link_id" value="{{ link.id }}">
+  <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+  <button type="submit" class="bad" style="width:100%">✗ Reject whole item (send back to Rejected)</button>
+</form>
+{% endif %}
+
+{# ===================== shared navigation (both modes) ===================== #}
+<div class="panel">
+  <p class="muted">🐇 Rabbit-hole keeps you on the item. Skip / Do-later move on and snooze it. These do <b>not</b> apply the choices above.</p>
+  <div class="row">
+    <form method="post" action="/review/bin">
+      <input type="hidden" name="link_id" value="{{ link.id }}">
+      <input type="hidden" name="kind" value="rabbit_hole">
+      <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+      <button type="submit" class="{{ 'good' if 'rabbit_hole' in card.bins }}">
+        {% if 'rabbit_hole' in card.bins %}🐇 ✓ In rabbit-hole bin (click to remove){% else %}🐇 Add to rabbit-hole bin{% endif %}
+      </button>
+    </form>
+    <form method="post" action="/review/do-later">
+      <input type="hidden" name="link_id" value="{{ link.id }}">
+      <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+      <button type="submit">🕒 Do later (snooze + bin)</button>
+    </form>
+    <form method="post" action="/review/skip">
+      <input type="hidden" name="link_id" value="{{ link.id }}">
+      <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+      <button type="submit">⏭ Skip (not now)</button>
+    </form>
+    <form method="post" action="/review/ignore" onsubmit="return confirm('Never show this item in review again? (You can restore it from the Ignored page.)')">
+      <input type="hidden" name="link_id" value="{{ link.id }}">
+      <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+      <button type="submit" class="bad">🚫 Ignore (never show)</button>
+    </form>
+  </div>
+</div>
+
+<form id="mrForm" method="post" action="/review/manual-replace" style="display:none">
+  <input type="hidden" name="link_id" value="{{ link.id }}">
+  <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+  <input type="hidden" name="video_id" id="mr_vid">
+  <input type="hidden" name="title" id="mr_title">
+  <input type="hidden" name="artist" id="mr_artist">
+</form>
+<form id="maForm" method="post" action="/review/manual-add" style="display:none">
+  <input type="hidden" name="link_id" value="{{ link.id }}">
+  <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+  <input type="hidden" name="video_id" id="ma_vid">
+  <input type="hidden" name="title" id="ma_title">
+  <input type="hidden" name="artist" id="ma_artist">
+</form>
+
+<script>
+(function () {
+  const PLAYLISTS = {{ playlists_js | tojson }};
+  function esc(t){ const d=document.createElement('div'); d.textContent=t==null?'':t; return d.innerHTML; }
+  async function ytSearch(q, artist){
+    const empty = {ytmusic:[], youtube:[]};
+    if(!q || !q.trim()) return empty;
+    const u = '/review/search?q='+encodeURIComponent(q)+'&artist='+encodeURIComponent(artist||'');
+    try { const d=await (await fetch(u)).json(); return {ytmusic:d.ytmusic||[], youtube:d.youtube||[]}; }
+    catch(e){ return empty; }
+  }
+  function srcLabel(s){ return s==='youtube' ? '▶ YouTube' : '🎵 YT Music'; }
+  function resultBtn(m, onPick){
+    const present=(m.already_in||[]).map(p=>p.name).join(', ');
+    const b=document.createElement('button');
+    b.type='button'; b.className='btn'; b.style.cssText='display:block;width:100%;text-align:left;margin:4px 0';
+    b.innerHTML='<span class="pill">'+srcLabel(m.source)+'</span> <b>'+esc(m.title)+'</b> — '+esc(m.artist||'')+
+      (present?' <span class="pill" style="color:var(--good)">already in: '+esc(present)+'</span>':'');
+    b.onclick=()=>onPick(m);
+    return b;
+  }
+  function renderResults(res, data, onPick){
+    res.innerHTML='';
+    if(!((data.ytmusic||[]).length + (data.youtube||[]).length)){
+      res.innerHTML='<span class="muted">no matches</span>'; return;
+    }
+    if((data.ytmusic||[]).length){
+      const h=document.createElement('p'); h.className='muted'; h.style.margin='6px 0 2px';
+      h.textContent='YouTube Music'; res.appendChild(h);
+      data.ytmusic.forEach(m=>{ m.source='ytmusic'; res.appendChild(resultBtn(m,onPick)); });
+    }
+    if((data.youtube||[]).length){
+      const h=document.createElement('p'); h.className='muted'; h.style.margin='10px 0 2px';
+      h.textContent='YouTube (regular — for songs with no YT Music version)'; res.appendChild(h);
+      data.youtube.forEach(m=>{ m.source='youtube'; res.appendChild(resultBtn(m,onPick)); });
+    }
+  }
+
+  // ---- single-song: search → pick replaces the detection (submits mrForm) ----
+  document.querySelectorAll('.manual-search[data-mode="replace"]').forEach(box => {
+    box.innerHTML =
+      '<div class="row"><input type="text" class="q" placeholder="title — artist"></div>'+
+      '<div class="row" style="margin-top:6px"><button type="button" class="btn primary go">🔍 Search</button></div>'+
+      '<div class="res" style="margin-top:8px"></div>';
+    const q = box.querySelector('.q'), res = box.querySelector('.res');
+    async function run(){
+      res.innerHTML = '<span class="muted">searching…</span>';
+      const data = await ytSearch(q.value, '');
+      renderResults(res, data, preview);
+    }
+    function preview(m){
+      res.innerHTML =
+        '<div class="panel" style="background:var(--panel2)">'+
+        '<p style="margin:0"><span class="pill">'+srcLabel(m.source)+'</span> <b>'+esc(m.title)+'</b> — '+esc(m.artist||'')+'</p>'+
+        (m.videoId?'<iframe class="embed" style="margin-top:8px" src="https://www.youtube.com/embed/'+esc(m.videoId)+'" allow="encrypted-media" allowfullscreen></iframe>':'')+
+        '<div class="row" style="margin-top:8px">'+
+          '<button type="button" class="btn good use" title="Discard the detected song and use this one instead">✓ Replace detection</button>'+
+          '<button type="button" class="btn primary addboth" title="Keep the detected song AND add this one too (e.g. original + remix)">＋ Add as another (keep both)</button>'+
+          '<button type="button" class="btn back">← back to results</button>'+
+        '</div></div>';
+      res.querySelector('.use').onclick = () => {
+        document.getElementById('mr_vid').value = m.videoId||'';
+        document.getElementById('mr_title').value = m.title||'';
+        document.getElementById('mr_artist').value = m.artist||'';
+        document.getElementById('mrForm').submit();
+      };
+      res.querySelector('.addboth').onclick = () => {
+        document.getElementById('ma_vid').value = m.videoId||'';
+        document.getElementById('ma_title').value = m.title||'';
+        document.getElementById('ma_artist').value = m.artist||'';
+        document.getElementById('maForm').submit();
+      };
+      res.querySelector('.back').onclick = run;
+    }
+    box.querySelector('.go').onclick = run;
+    q.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); run(); } });
+  });
+
+  // ---- multi-song: add as many manual song slots as wanted ----
+  const wrap = document.getElementById('manualSongs');
+  const addBtn = document.getElementById('addManualSlot');
+  const mIndices = document.getElementById('m_indices');
+  let counter = 0;
+  const active = new Set();
+  function syncIndices(){ mIndices.value = Array.from(active).join(','); }
+
+  function makeSlot(){
+    const i = counter++;
+    const slot = document.createElement('div');
+    slot.className='panel'; slot.style.background='var(--panel2)';
+    slot.innerHTML =
+      '<div class="row"><input type="text" class="q" placeholder="title — artist" style="flex:1">'+
+      '<button type="button" class="btn primary go">🔍 Search</button>'+
+      '<button type="button" class="btn bad rm">✕</button></div>'+
+      '<div class="res" style="margin-top:8px"></div>'+
+      '<div class="chosen" style="margin-top:8px;display:none"></div>';
+    wrap.appendChild(slot);
+    const q=slot.querySelector('.q'), res=slot.querySelector('.res'), chosen=slot.querySelector('.chosen');
+
+    async function run(){
+      res.innerHTML='<span class="muted">searching…</span>'; chosen.style.display='none';
+      active.delete(i); syncIndices();
+      const data = await ytSearch(q.value, '');
+      renderResults(res, data, choose);
+    }
+    function choose(m){
+      res.innerHTML='';
+      const alreadyIds = new Set((m.already_in||[]).map(p=>p.id));
+      let cks = PLAYLISTS.map(p =>
+        '<label class="chk"><input type="checkbox" name="m_add_'+i+'" value="'+p.id+'"'+
+        (alreadyIds.has(p.id)?' checked':'')+'> '+esc(p.name)+
+        (alreadyIds.has(p.id)?' <span class="pill" style="color:var(--good)">already in</span>':'')+'</label>').join('');
+      chosen.innerHTML =
+        '<p style="margin:0"><span class="pill">'+srcLabel(m.source)+'</span> <b>'+esc(m.title)+'</b> — '+esc(m.artist||'')+' <span class="muted">(found ✓)</span></p>'+
+        (m.videoId?'<iframe class="embed" style="margin-top:8px" src="https://www.youtube.com/embed/'+esc(m.videoId)+'" allow="encrypted-media" allowfullscreen></iframe>':'')+
+        '<input type="hidden" name="m_vid_'+i+'" value="'+esc(m.videoId||'')+'">'+
+        '<input type="hidden" name="m_title_'+i+'" value="'+esc(m.title||'')+'">'+
+        '<input type="hidden" name="m_artist_'+i+'" value="'+esc(m.artist||'')+'">'+
+        '<p class="muted" style="margin:8px 0 4px">Add to:</p>'+
+        '<div style="max-height:180px;overflow:auto">'+cks+'</div>';
+      chosen.style.display='block';
+      active.add(i); syncIndices();
+    }
+    slot.querySelector('.go').onclick=run;
+    slot.querySelector('.rm').onclick=()=>{ active.delete(i); syncIndices(); slot.remove(); };
+    q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); run(); } });
+  }
+  if(addBtn){ addBtn.onclick=makeSlot; }
+
+  // ---- "Add to selected" guard: require >=1 playlist ticked, but ONLY for the Add
+  //      button — ♥ Like (and Confirm on already-in items) may submit with none. ----
+  document.querySelectorAll('form[action="/review/add"]').forEach(f=>{
+    f.addEventListener('submit', e=>{
+      const act = (e.submitter && e.submitter.value) || 'add';
+      if(act==='add' && f.dataset.requirePick==='1' &&
+         !f.querySelectorAll('input[name=playlist_ids]:checked').length){
+        e.preventDefault();
+        let w = f.querySelector('.pickwarn');
+        if(!w){ w=document.createElement('p'); w.className='pickwarn'; w.style.color='var(--warn)';
+                w.style.margin='6px 0 0'; f.appendChild(w); }
+        w.textContent='⚠ Pick at least one playlist first (or use ♥ Like / ✗ Reject / ⏭ Skip).';
+      }
+    });
+  });
+
+  // ---- inline tag creation: add a rejection tag without leaving the item ----
+  (function(){
+    const btn=document.getElementById('addTagBtn'), inp=document.getElementById('newTagName'),
+          list=document.getElementById('tagList'), msg=document.getElementById('tagMsg');
+    if(!btn) return;
+    async function add(){
+      const name=(inp.value||'').trim();
+      if(!name){ inp.focus(); return; }
+      msg.textContent='…';
+      try{
+        const fd=new FormData(); fd.append('name', name);
+        const d=await (await fetch('/tags/create-json',{method:'POST',body:fd})).json();
+        if(d.id==null){ msg.textContent='couldn\'t add'; return; }
+        let cb=list.querySelector('input[name=tag_ids][value="'+d.id+'"]');
+        if(!cb){
+          const lbl=document.createElement('label'); lbl.className='chk';
+          lbl.innerHTML='<input type="checkbox" name="tag_ids" value="'+d.id+'"> '+esc(d.name);
+          list.appendChild(lbl); cb=lbl.querySelector('input');
+        }
+        cb.checked=true; inp.value='';
+        msg.textContent = d.existed ? 'already existed — selected ✓' : 'added ✓';
+        setTimeout(()=>{ msg.textContent=''; }, 2500);
+      }catch(e){ msg.textContent='error'; }
+    }
+    btn.onclick=add;
+    inp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } });
+  })();
+})();
+</script>
+{% endblock %}

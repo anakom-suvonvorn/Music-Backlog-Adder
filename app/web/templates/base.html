@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Music Backlog Adder{% endblock %}</title>
+  <style>
+    :root { --bg:#14151a; --panel:#1d1f27; --panel2:#262932; --ink:#e8e8ee;
+            --muted:#9aa0ad; --accent:#7c5cff; --good:#34c77b; --warn:#e0a64a; --bad:#e0556a; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink);
+           font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; }
+    a { color:var(--accent); text-decoration:none; }
+    nav { display:flex; gap:18px; align-items:center; padding:12px 20px;
+          background:var(--panel); border-bottom:1px solid #000; position:sticky; top:0; }
+    nav .brand { font-weight:700; }
+    nav .spacer { flex:1; }
+    .wrap { max-width:980px; margin:0 auto; padding:22px 20px 60px; }
+    .panel { background:var(--panel); border:1px solid #00000055; border-radius:12px;
+             padding:18px; margin-bottom:18px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; }
+    .stat { background:var(--panel2); border-radius:10px; padding:14px; }
+    .stat b { display:block; font-size:24px; }
+    .muted { color:var(--muted); }
+    .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px;
+            background:var(--panel2); color:var(--muted); }
+    button, .btn { cursor:pointer; border:0; border-radius:8px; padding:9px 14px;
+                   font:inherit; background:var(--panel2); color:var(--ink); white-space: nowrap; }
+    button.primary,.btn.primary { background:var(--accent); color:#fff; }
+    button.good { background:var(--good); color:#04210f; }
+    button.bad { background:var(--bad); color:#2a0309; }
+    input[type=text], input[type=number], select, textarea {
+      background:var(--panel2); border:1px solid #00000055; color:var(--ink);
+      border-radius:8px; padding:8px 10px; font:inherit; width:100%; }
+    label.chk { display:flex; align-items:center; gap:8px; padding:6px 0; }
+    label.chk input { width:auto; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .embed { aspect-ratio:16/9; width:100%; border:0; border-radius:10px; background:#000; }
+    table { width:100%; border-collapse:collapse; }
+    td, th { text-align:left; padding:7px 8px; border-bottom:1px solid #00000044; }
+    h1,h2,h3 { line-height:1.2; }
+    .tag { font-size:12px; padding:1px 7px; border-radius:6px; background:var(--panel2); }
+  </style>
+</head>
+<body>
+  <nav>
+    <span class="brand">🎵 Backlog Adder</span>
+    <a href="/">Dashboard</a>
+    <a href="/review">Review</a>
+    <a href="/manual">Manual bin</a>
+    <a href="/bins">Bins</a>
+    <a href="/rejected">Rejected</a>
+    <a href="/tags">Tags</a>
+    <a href="/ignored">Ignored</a>
+    <a href="/history">History</a>
+    <a href="/llm">LLM</a>
+    <a href="/multisong">Multi-song</a>
+    <a href="/logs">Logs</a>
+    <span class="spacer"></span>
+    <a href="/setup">Setup</a>
+  </nav>
+  <div class="wrap">{% block body %}{% endblock %}</div>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "music-backlog-adder-db",
+  "private": true,
+  "description": "Drizzle Studio DB browser for the Music Backlog Adder SQLite database",
+  "scripts": {
+    "studio": "drizzle-kit studio",
+    "introspect": "drizzle-kit introspect"
+  },
+  "devDependencies": {
+    "better-sqlite3": "^12.11.1",
+    "drizzle-kit": "^0.31.10"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.2"
+  }
+}

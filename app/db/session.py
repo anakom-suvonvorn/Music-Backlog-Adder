@@ -1,0 +1,123 @@
+"""Engine, session factory, and one-time DB initialization."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from typing import Iterator
+
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from app import config
+from app.db.models import Base, Playlist, Setting, SourceFile
+
+config.ensure_dirs()
+
+# A background worker writes while the web app serves requests. Default SQLite
+# would raise "database is locked". WAL lets readers run during a write, and a
+# busy timeout makes a writer wait for the lock instead of failing immediately.
+engine = create_engine(
+    f"sqlite:///{config.DB_PATH}",
+    future=True,
+    connect_args={"timeout": 30},  # wait up to 30s for a locked DB
+)
+
+
+@event.listens_for(engine, "connect")
+def _sqlite_pragmas(dbapi_conn, _record):
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA busy_timeout=30000")
+    cur.execute("PRAGMA synchronous=NORMAL")
+    cur.close()
+
+
+SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
+
+
+@contextmanager
+def get_session() -> Iterator[Session]:
+    """Context-managed session: commits on success, rolls back on error."""
+    s = SessionLocal()
+    try:
+        yield s
+        s.commit()
+    except Exception:
+        s.rollback()
+        raise
+    finally:
+        s.close()
+
+
+# New columns added after the first DB was created; applied to existing DBs on
+# startup (SQLite ALTER TABLE ADD COLUMN; ignored if already present).
+_MIGRATIONS = [
+    "ALTER TABLE playlists ADD COLUMN total_tracks INTEGER",
+    "ALTER TABLE songs ADD COLUMN role VARCHAR(16) DEFAULT 'detected'",
+    "ALTER TABLE songs ADD COLUMN variant_of INTEGER",
+    "ALTER TABLE suggestion_stats ADD COLUMN bootstrap_count INTEGER DEFAULT 0",
+    "ALTER TABLE links ADD COLUMN snoozed_until_ts DATETIME",
+    "ALTER TABLE links ADD COLUMN snoozed_until_pick INTEGER",
+    "ALTER TABLE llm_cache ADD COLUMN input_json TEXT",
+    "ALTER TABLE multisong_runs ADD COLUMN progress_json TEXT",
+    "ALTER TABLE playlist_track_cache ADD COLUMN norm_key VARCHAR(600)",
+    "CREATE INDEX IF NOT EXISTS ix_ptc_norm_key ON playlist_track_cache (norm_key)",
+]
+
+
+def _migrate() -> None:
+    from sqlalchemy import text
+    with engine.begin() as conn:
+        for stmt in _MIGRATIONS:
+            try:
+                conn.execute(text(stmt))
+            except Exception:
+                pass  # column already exists
+
+
+def init_db() -> None:
+    """Create tables, seed default settings and the default source files."""
+    Base.metadata.create_all(engine)
+    _migrate()
+    with get_session() as s:
+        _seed_settings(s)
+        _seed_sources(s)
+        _backfill_norm_keys(s)
+
+
+def _backfill_norm_keys(s: Session) -> None:
+    """Populate PlaylistTrackCache.norm_key for any rows missing it (one-time)."""
+    from app.db.models import PlaylistTrackCache
+    from app.ytmusic.client import norm_key_for
+    rows = s.scalars(select(PlaylistTrackCache).where(
+        PlaylistTrackCache.norm_key.is_(None))).all()
+    for r in rows:
+        r.norm_key = norm_key_for(r.title, r.artist)
+
+
+def _seed_settings(s: Session) -> None:
+    existing = {row.key for row in s.scalars(select(Setting)).all()}
+    for key, value in config.DEFAULT_SETTINGS.items():
+        if key not in existing:
+            s.add(Setting(key=key, value=value))
+
+
+def _seed_sources(s: Session) -> None:
+    existing = {row.path for row in s.scalars(select(SourceFile)).all()}
+    for src in config.DEFAULT_SOURCES:
+        if src["path"] not in existing:
+            s.add(SourceFile(name=src["name"], kind=src["kind"], path=src["path"]))
+
+
+# --- Settings helpers -----------------------------------------------------
+
+def get_setting(s: Session, key: str, default: str | None = None) -> str | None:
+    row = s.get(Setting, key)
+    return row.value if row else default
+
+
+def set_setting(s: Session, key: str, value: str) -> None:
+    row = s.get(Setting, key)
+    if row:
+        row.value = value
+    else:
+        s.add(Setting(key=key, value=value))

@@ -1,0 +1,10 @@
+{
+  "accept": "*/*",
+  "accept-language": "en-US,en;q=0.9",
+  "content-type": "application/json",
+  "origin": "https://music.youtube.com",
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/000.0.0.0 Safari/537.36",
+  "x-goog-authuser": "0",
+  "authorization": "SAPISIDHASH <hash>_u SAPISID1PHASH <hash>_u SAPISID3PHASH <hash>_u",
+  "cookie": "PASTE_THE_FULL_COOKIE_HEADER_FROM_A_music.youtube.com_REQUEST_HERE (keep ALL cookies, including __Secure-1PSIDTS / __Secure-3PSIDTS)"
+}

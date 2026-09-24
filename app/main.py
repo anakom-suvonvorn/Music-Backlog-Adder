@@ -1,0 +1,1019 @@
+"""FastAPI app + routes (server-rendered, minimal JS).
+
+Pages: dashboard, review loop, manual bin, add-history, setup (YT Music auth +
+playlist selection). Mutations are plain form POSTs that redirect back, so the
+UI works without a build step.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+
+from app import analytics, paging, review, workers
+from app.logsetup import log as _log, tail as _log_tail
+from app.db.models import (
+    AddHistory,
+    Bin,
+    Link,
+    LinkSong,
+    Playlist,
+    Song,
+    SongPlaylist,
+    SourceFile,
+)
+from app.db.session import get_session, init_db, set_setting, get_setting
+from app.ingest.runner import import_all
+from app.picker import pick_next
+from app.resolve.runner import resolve_pending
+from app.ytmusic import client
+
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "web" / "templates"))
+from app.db.models import tier_label  # noqa: E402
+TEMPLATES.env.globals["tier_label"] = tier_label
+
+# Serve multi-song pipeline artifacts (OCR frames, audio clips) for the debug screen.
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from app import config as _config_static  # noqa: E402
+app_static_dir = _config_static.MULTISONG_DIR
+app_static_dir.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(title="Music Backlog Adder")
+app.mount("/msfiles", StaticFiles(directory=str(app_static_dir)), name="msfiles")
+
+# High-frequency endpoints we DON'T log per-hit (progress polls, static, live search)
+# so app.log stays about real actions, not noise.
+_LOG_SKIP = ("/msfiles", "/logs")
+
+
+def _skip_log(path: str) -> bool:
+    return (path.startswith(_LOG_SKIP) or "progress" in path
+            or path in ("/review/search", "/favicon.ico"))
+
+
+@app.middleware("http")
+async def _log_requests(request: Request, call_next):
+    import time as _t
+    start = _t.perf_counter()
+    path = request.url.path
+    try:
+        resp = await call_next(request)
+    except Exception:
+        ms = (_t.perf_counter() - start) * 1000
+        # Full traceback for any unhandled request error.
+        _log().exception("%s %s -> UNHANDLED ERROR (%.0fms)", request.method, path, ms)
+        raise
+    if not _skip_log(path):
+        ms = (_t.perf_counter() - start) * 1000
+        q = f"?{request.url.query}" if request.url.query else ""
+        _log().info("%s %s%s -> %s (%.0fms)", request.method, path, q, resp.status_code, ms)
+    return resp
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    _log().info("=== server startup ===")
+    init_db()
+    import threading
+    from app.llm import local_ollama
+    # If the LLM is enabled, make sure the local Ollama server is running.
+    with get_session() as s:
+        if (get_setting(s, "llm_mode", "pure_only") or "pure_only") in ("local", "auto"):
+            threading.Thread(target=local_ollama.ensure_running, daemon=True).start()
+    # Warm the slow status caches in the background so the first /llm and /setup
+    # loads are instant instead of blocking on a live probe (Ollama liveness ~4.5s
+    # when off; YT Music health ~1.3s). Both are stale-served afterwards.
+    local_ollama.warm_status()
+
+    def _warm_ytm():
+        try:
+            client.connection_health()
+        except Exception:
+            pass
+    threading.Thread(target=_warm_ytm, daemon=True).start()
+    workers.start()
+    _log().info("startup complete; worker running")
+
+
+@app.get("/logs", response_class=HTMLResponse)
+def logs_page(request: Request, n: int = 400):
+    """View the tail of the app action log (data/app.log) — for debugging what the
+    app did, e.g. right before a crash."""
+    from app.logsetup import LOG_PATH
+    text = _log_tail(n)
+    return TEMPLATES.TemplateResponse(request, "logs.html",
+                                      {"text": text, "n": n, "path": str(LOG_PATH)})
+
+
+# --- Dashboard ------------------------------------------------------------
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str = "",
+              source_id: str = "", resolution_method: str = "", status: str = "",
+              min_sends: str = "", max_sends: str = ""):
+    # Filters are strings (empty = unset) so a blank <select>/<input> never fails to
+    # parse; the Explore panel consumes them, the overview charts ignore them.
+    filters = {
+        "q": q.strip(),
+        "kind": kind.strip(),
+        "resolution_method": resolution_method.strip(),
+        "status": status.strip(),
+        "source_id": int(source_id) if source_id.strip().isdigit() else None,
+        "min_sends": int(min_sends) if min_sends.strip().isdigit() else None,
+        "max_sends": int(max_sends) if max_sends.strip().isdigit() else None,
+    }
+    with get_session() as s:
+        data = analytics.dashboard_data(s, filters)
+        sources = s.scalars(select(SourceFile)).all()
+        ytm = client.is_configured()
+        return TEMPLATES.TemplateResponse(
+            request, "dashboard.html",
+            {"data": data, "stats": data["stats"], "msg": msg,
+             "sources": sources, "ytm_configured": ytm, "worker": workers.status()},
+        )
+
+
+@app.post("/ingest")
+def ingest():
+    with get_session() as s:
+        res = import_all(s)
+    nm = sum(c["new_mentions"] for c in res.values())
+    nl = sum(c["new_links"] for c in res.values())
+    msg = f"Imported {nm} new items ({nl} new unique)." if nm else "No new items — sources already imported."
+    return RedirectResponse(f"/?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/resolve-now")
+def resolve_now():
+    def _job():
+        with get_session() as s:
+            return resolve_pending(s, limit=300)
+    counts = workers.run_exclusive(_job)  # serialized with the worker (no double-resolve)
+    if counts is None:
+        msg = "The background worker is already resolving — it's being handled."
+    else:
+        done = sum(counts.values())
+        msg = f"Resolved a batch: {counts}." if done else "Nothing pending to resolve."
+    return RedirectResponse(f"/?msg={quote(msg)}", status_code=303)
+
+
+# --- Review loop ----------------------------------------------------------
+
+@app.get("/review", response_class=HTMLResponse)
+def review_page(request: Request, source_id: int | None = None, link_id: int | None = None,
+                force: int = 0, err: str | None = None):
+    with get_session() as s:
+        link = None
+        if link_id:  # stay on a specific item (e.g. after binning, or manual-bin review)
+            link = s.get(Link, link_id)
+            # `force` (manual-bin "review manually") shows the item even with no
+            # addable songs, so you can search & add manually.
+            if not force and link and not any(ls.song.status != "rejected" for ls in link.link_songs):
+                link = None
+        if link is None:
+            link = pick_next(s, source_id)
+        if link is None:
+            return TEMPLATES.TemplateResponse(
+                request, "review_empty.html", {"source_id": source_id}
+            )
+        card = review.build_card(s, link)
+        playlists = s.scalars(select(Playlist).where(Playlist.is_selected.is_(True))).all()
+        ytm = client.connection_health()  # cached; drives the "adding disabled" banner
+        return TEMPLATES.TemplateResponse(
+            request, "review.html",
+            {"card": card, "source_id": source_id,
+             "have_playlists": len(playlists) > 0,
+             "playlists_js": [{"id": p.id, "name": p.name} for p in playlists],
+             "reject_tags": review.list_tags(s),
+             "force_multi": bool(force),
+             "ytm_ok": ytm["ok"], "err": err},
+        )
+
+
+@app.get("/review/search")
+def review_search(q: str, artist: str = ""):
+    """Live search for the manual song picker — returns BOTH YouTube Music results and
+    regular YouTube results (for songs with no YT Music version), each tagged with which
+    selected playlists already contain it (so the UI can pre-check them)."""
+    from fastapi.responses import JSONResponse
+    qs = q.strip()
+    ytm = client.search_top(qs, artist or None, 5) if qs else []
+    yt = client.youtube_search_top(qs, artist or None, 5) if qs else []
+    for r in ytm:
+        r["source"] = "ytmusic"
+    with get_session() as s:
+        for r in ytm + yt:
+            pls = client.playlists_containing(s, r["videoId"]) if r.get("videoId") else []
+            r["already_in"] = [{"id": p.id, "name": p.name} for p in pls]
+    return JSONResponse({"ytmusic": ytm, "youtube": yt})
+
+
+@app.post("/review/manual-replace")
+def review_manual_replace(link_id: int = Form(...), video_id: str = Form(default=""),
+                          title: str = Form(...), artist: str = Form(default=""),
+                          note: str = Form(default=""),
+                          source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.manual_replace(s, link_id, video_id or None, title,
+                              artist or None, note or None)
+    # Stay on the same item so the replacement shows with the normal add controls.
+    url = _review_url(source_id)
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(f"{url}{sep}link_id={link_id}", status_code=303)
+
+
+@app.post("/review/manual-add")
+def review_manual_add(link_id: int = Form(...), video_id: str = Form(default=""),
+                      title: str = Form(...), artist: str = Form(default=""),
+                      note: str = Form(default=""),
+                      source_id: int | None = Form(default=None)):
+    """Add the searched song as an ADDITIONAL detection (keep the existing one). The item
+    becomes multi-song; stay on it so both can be added."""
+    with get_session() as s:
+        review.manual_add(s, link_id, video_id or None, title, artist or None, note or None)
+    url = _review_url(source_id)
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(f"{url}{sep}link_id={link_id}", status_code=303)
+
+
+@app.post("/review/reject-item")
+def review_reject_item(link_id: int = Form(...), source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.reject_whole_item(s, link_id)
+    return RedirectResponse(_review_url(source_id), status_code=303)
+
+
+@app.post("/review/resolve")
+async def review_resolve(request: Request):
+    """Process a whole item (per-song add/reject/confirm + notes + manual add) and
+    advance. This is the single 'Confirm & next' action."""
+    form = await request.form()
+    link_id = int(form.get("link_id"))
+    sid_raw = form.get("source_id")
+    source_id = int(sid_raw) if sid_raw and str(sid_raw).isdigit() else None
+    with get_session() as s:
+        res = review.resolve_item(s, link_id, form)
+    if res.get("add_failed"):
+        # Some adds couldn't reach YT Music — those songs were NOT marked added and
+        # stay in review. Keep the user on the item with a clear warning.
+        url = _review_url(source_id)
+        sep = "&" if "?" in url else "?"
+        return RedirectResponse(f"{url}{sep}link_id={link_id}&err=addfail", status_code=303)
+    return RedirectResponse(_review_url(source_id), status_code=303)
+
+
+@app.post("/review/add")
+def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=[]),
+               source_id: int | None = Form(default=None), action: str = Form(default="add")):
+    def _stay(err):
+        url = _review_url(source_id)
+        sep = "&" if "?" in url else "?"
+        return RedirectResponse(f"{url}{sep}link_id={link_id}&err={err}", status_code=303)
+
+    with get_session() as s:
+        link_id = s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id))
+        if action == "like":
+            # ♥ Like → Liked Music (+ any ticked playlists). Liking alone is valid.
+            if playlist_ids:
+                r = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual")
+                if r.get("failed"):
+                    return _stay("addfail")
+            if not review.like_song(s, song_id).get("ok"):
+                return _stay("likefail")
+            return RedirectResponse(_review_url(source_id), status_code=303)
+
+        if not playlist_ids:
+            # No playlists ticked. Only valid as a "confirm it's already saved" action;
+            # otherwise it's an accidental empty submit — don't decide/advance and lose
+            # the item, keep the user here with a nudge (belt to the client-side check).
+            has_already = s.scalar(select(SongPlaylist.id).where(
+                SongPlaylist.song_id == song_id,
+                SongPlaylist.status == "already_present").limit(1))
+            if not has_already:
+                return _stay("nopick")
+        res = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual")
+    if res.get("failed"):  # couldn't add to YT — stay on the item and warn
+        return _stay("addfail")
+    return RedirectResponse(_review_url(source_id), status_code=303)
+
+
+@app.post("/review/reject")
+def review_reject(song_id: int = Form(...), note: str = Form(default=""),
+                  tag_ids: list[int] = Form(default=[]),
+                  source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.reject_song(s, song_id, note or None, tag_ids)
+    return RedirectResponse(_review_url(source_id), status_code=303)
+
+
+@app.post("/review/bin")
+def review_bin(kind: str = Form(...), link_id: int = Form(default=None),
+               song_id: int = Form(default=None), priority: int = Form(default=0),
+               note: str = Form(default=""), source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.bin_item(s, link_id=link_id, song_id=song_id, kind=kind,
+                        priority=priority, note=note or None)
+    # Stay on the same item so it can still be added to playlists / skipped.
+    url = _review_url(source_id)
+    sep = "&" if "?" in url else "?"
+    return RedirectResponse(f"{url}{sep}link_id={link_id}", status_code=303)
+
+
+@app.post("/review/skip")
+def review_skip(link_id: int = Form(...), source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.snooze_link(s, link_id)  # snooze so it doesn't immediately reappear
+    return RedirectResponse(_review_url(source_id), status_code=303)  # advance to next
+
+
+@app.post("/review/do-later")
+def review_do_later(link_id: int = Form(...), source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.bin_item(s, link_id=link_id, kind="do_later", toggle=False)  # file it
+        review.snooze_link(s, link_id)                                      # and snooze
+    return RedirectResponse(_review_url(source_id), status_code=303)  # advance to next
+
+
+@app.post("/review/ignore")
+def review_ignore(link_id: int = Form(...), source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.ignore_link(s, link_id)
+    return RedirectResponse(_review_url(source_id), status_code=303)  # advance to next
+
+
+@app.post("/review/note")
+def review_note(link_id: int = Form(...), note: str = Form(default=""),
+                source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.set_note(s, link_id, note)
+    return RedirectResponse(_review_url(source_id), status_code=303)
+
+
+@app.post("/review/manual-resolve")
+def review_manual(link_id: int = Form(...), title: str = Form(...),
+                  artist: str = Form(default=""), note: str = Form(default=""),
+                  source_id: int | None = Form(default=None)):
+    with get_session() as s:
+        review.manual_resolve(s, link_id, title, artist or None, note or None)
+    return RedirectResponse(_review_url(source_id), status_code=303)
+
+
+def _review_url(source_id: int | None) -> str:
+    return f"/review?source_id={source_id}" if source_id else "/review"
+
+
+# --- Manual bin -----------------------------------------------------------
+
+@app.get("/manual", response_class=HTMLResponse)
+def manual_bin(request: Request, tab: str = "retryable", page: int = 1):
+    with get_session() as s:
+        retry_q = select(Link).where(Link.fetch_status == "needs_manual",
+                                     Link.resolution_exhausted.is_(False))
+        exh_q = select(Link).where(Link.resolution_exhausted.is_(True))
+        retry_total = s.scalar(select(func.count()).select_from(retry_q.subquery()))
+        exh_total = s.scalar(select(func.count()).select_from(exh_q.subquery()))
+
+        active_q = exh_q if tab == "exhausted" else retry_q
+        total = exh_total if tab == "exhausted" else retry_total
+        pg = paging.paginate(total, page)
+        items = s.scalars(
+            active_q.order_by(Link.times_mentioned.desc(), Link.id)
+            .offset(pg.offset).limit(pg.per_page)
+        ).all()
+        return TEMPLATES.TemplateResponse(
+            request, "manual.html",
+            {"items": items, "pg": pg, "tab": tab,
+             "retry_total": retry_total, "exh_total": exh_total},
+        )
+
+
+@app.post("/manual/retry")
+def manual_retry():
+    def _job():
+        with get_session() as s:
+            return resolve_pending(s, limit=500, include_retryable=True)
+    workers.run_exclusive(_job)  # serialized with the worker (no double-resolve)
+    return RedirectResponse("/manual", status_code=303)
+
+
+# --- History --------------------------------------------------------------
+
+@app.get("/history", response_class=HTMLResponse)
+def history(request: Request, page: int = 1):
+    with get_session() as s:
+        # One review action can add the same song to several playlists (a loop of
+        # commit-per-item adds, seconds apart). We collapse those consecutive rows into
+        # one entry, and we GROUP THE WHOLE HISTORY BEFORE PAGINATING — a single action's
+        # rows are adjacent in time, so paginating groups (not raw rows) guarantees they
+        # never get split across a page boundary. History is small (single-user), so
+        # loading every row and grouping in Python is cheap.
+        rows = s.execute(
+            select(AddHistory, Song, Playlist)
+            .join(Song, Song.id == AddHistory.song_id)
+            .join(Playlist, Playlist.id == AddHistory.playlist_id)
+            .order_by(AddHistory.timestamp.desc())
+        ).all()
+        groups: list[dict] = []
+        for h, song, pl in rows:
+            g = groups[-1] if groups else None
+            if (g and g["song_id"] == h.song_id and g["action"] == h.action
+                    and g["mode"] == h.mode
+                    and abs((g["ts"] - h.timestamp).total_seconds()) <= 120):
+                g["playlists"].append(pl.name)
+            else:
+                groups.append({
+                    "ts": h.timestamp, "song": song, "action": h.action,
+                    "mode": h.mode, "confidence": h.confidence,
+                    "song_id": h.song_id, "playlists": [pl.name],
+                })
+        pg = paging.paginate(len(groups), page)  # paginate GROUPS, not raw rows
+        page_groups = groups[pg.offset:pg.offset + pg.per_page]
+        return TEMPLATES.TemplateResponse(request, "history.html",
+                                          {"groups": page_groups, "pg": pg})
+
+
+# --- Rejected songs -------------------------------------------------------
+
+@app.get("/rejected", response_class=HTMLResponse)
+def rejected_page(request: Request, page: int = 1, msg: str | None = None,
+                  tag: int | None = None):
+    from app.db.models import SongRejectionTag
+    with get_session() as s:
+        rows_q = (
+            select(Song, Link)
+            .join(LinkSong, LinkSong.song_id == Song.id)
+            .join(Link, Link.id == LinkSong.link_id)
+            .where(Song.status == "rejected")
+        )
+        if tag:  # filter to one rejection tag
+            rows_q = rows_q.join(SongRejectionTag, SongRejectionTag.song_id == Song.id) \
+                           .where(SongRejectionTag.tag_id == tag)
+        total = s.scalar(select(func.count()).select_from(rows_q.subquery()))
+        pg = paging.paginate(total, page)
+        rows = s.execute(
+            rows_q.order_by(Song.id.desc()).offset(pg.offset).limit(pg.per_page)
+        ).all()
+        items = [{"song": sg, "link": lk, "tags": review.tags_for_song(s, sg.id)}
+                 for sg, lk in rows]
+        return TEMPLATES.TemplateResponse(request, "rejected.html",
+                                          {"items": items, "pg": pg, "msg": msg,
+                                           "all_tags": review.list_tags(s), "cur_tag": tag})
+
+
+@app.post("/rejected/restore")
+def rejected_restore(song_id: int = Form(...)):
+    with get_session() as s:
+        review.restore_song(s, song_id)
+    return RedirectResponse("/rejected", status_code=303)
+
+
+@app.post("/rejected/redetect")
+def rejected_redetect(song_id: int = Form(...)):
+    from app.resolve import redetect
+    with get_session() as s:
+        res = redetect.redetect(s, song_id)
+    if res.get("ok"):
+        msg = f"Re-detected via {res['method']}: {res['created']} new candidate(s) — they'll appear in Review after matching."
+    else:
+        msg = f"Re-detect: {res.get('error', 'failed')}."
+    return RedirectResponse(f"/rejected?msg={quote(msg)}", status_code=303)
+
+
+@app.get("/bins", response_class=HTMLResponse)
+def bins_page(request: Request, tab: str = "do_later", page: int = 1):
+    kind = "rabbit_hole" if tab == "rabbit_hole" else "do_later"
+    with get_session() as s:
+        def count(k):
+            return s.scalar(select(func.count()).select_from(Bin).where(
+                Bin.kind == k, Bin.status == "open")) or 0
+        do_later_total, rabbit_total = count("do_later"), count("rabbit_hole")
+        total = rabbit_total if kind == "rabbit_hole" else do_later_total
+        pg = paging.paginate(total, page)
+        rows = s.execute(
+            select(Bin, Link).join(Link, Link.id == Bin.link_id)
+            .where(Bin.kind == kind, Bin.status == "open")
+            .order_by(Bin.priority.desc(), Bin.id.desc()).offset(pg.offset).limit(pg.per_page)
+        ).all()
+        items = [{"bin": b, "link": lk} for b, lk in rows]
+        return TEMPLATES.TemplateResponse(request, "bins.html", {
+            "items": items, "pg": pg, "tab": kind,
+            "do_later_total": do_later_total, "rabbit_total": rabbit_total})
+
+
+@app.post("/bins/remove")
+def bins_remove(bin_id: int = Form(...), tab: str = Form(default="do_later")):
+    with get_session() as s:
+        b = s.get(Bin, bin_id)
+        if b:
+            s.delete(b)
+    return RedirectResponse(f"/bins?tab={tab}", status_code=303)
+
+
+@app.get("/multisong", response_class=HTMLResponse)
+def multisong_list(request: Request, page: int = 1):
+    from app.db.models import MultiSongRun
+    with get_session() as s:
+        total = s.scalar(select(func.count()).select_from(MultiSongRun)) or 0
+        pg = paging.paginate(total, page)
+        rows = s.execute(
+            select(MultiSongRun, Link).join(Link, Link.id == MultiSongRun.link_id)
+            .order_by(MultiSongRun.created_at.desc()).offset(pg.offset).limit(pg.per_page)
+        ).all()
+        items = [{"run": r, "link": lk} for r, lk in rows]
+        return TEMPLATES.TemplateResponse(request, "multisong_list.html", {"items": items, "pg": pg})
+
+
+@app.get("/multisong/progress")
+def multisong_progress():
+    # Declared BEFORE /multisong/{run_id} so the int path-param doesn't shadow it.
+    import json as _json
+    from fastapi.responses import JSONResponse
+    from app.db.models import MultiSongRun
+    from app.multisong import pipeline
+    with get_session() as s:
+        rows = s.scalars(select(MultiSongRun).where(MultiSongRun.status == "running")).all()
+        out = {}
+        for r in rows:
+            p = pipeline.progress(r.id)
+            if not p and r.progress_json:
+                try:
+                    p = _json.loads(r.progress_json)
+                except Exception:
+                    p = None
+            out[str(r.id)] = {"status": r.status, **(p or {})}
+    return JSONResponse({"runs": out})
+
+
+@app.get("/multisong/{run_id}", response_class=HTMLResponse)
+def multisong_debug(request: Request, run_id: int):
+    import json as _json
+    from app.db.models import MultiSongRun
+    with get_session() as s:
+        run = s.get(MultiSongRun, run_id)
+        if not run:
+            return RedirectResponse("/multisong", status_code=303)
+        link = s.get(Link, run.link_id)
+        trace = _json.loads(run.trace_json) if run.trace_json else []
+        result = _json.loads(run.result_json) if run.result_json else {}
+        # the matched candidate songs for this link (resolution_method multisong)
+        songs = s.scalars(
+            select(Song).join(LinkSong, LinkSong.song_id == Song.id)
+            .where(LinkSong.link_id == run.link_id, Song.resolution_method == "multisong",
+                   Song.status != "superseded")
+        ).all()
+        embed = review.embed_for_link(link)
+        return TEMPLATES.TemplateResponse(request, "multisong_debug.html",
+                                          {"run": run, "link": link, "trace": trace,
+                                           "result": result, "songs": songs, "embed": embed})
+
+
+@app.post("/multisong/run")
+def multisong_run(link_id: int = Form(...)):
+    from app.multisong import pipeline
+    pipeline.start(link_id)  # background thread; returns immediately
+    return RedirectResponse("/multisong", status_code=303)
+
+
+@app.post("/multisong/revert")
+def multisong_revert(link_id: int = Form(...)):
+    from app.multisong import pipeline
+    pipeline.revert_to_rejected(link_id)
+    return RedirectResponse("/rejected", status_code=303)
+
+
+@app.get("/llm", response_class=HTMLResponse)
+def llm_page(request: Request, page: int = 1):
+    from app.db.models import LlmCache
+    with get_session() as s:
+        total = s.scalar(select(func.count()).select_from(LlmCache)) or 0
+        pg = paging.paginate(total, page)
+        rows = s.scalars(
+            select(LlmCache).order_by(LlmCache.created_at.desc())
+            .offset(pg.offset).limit(pg.per_page)
+        ).all()
+        mode = get_setting(s, "llm_mode", "pure_only")
+        from app.llm import api_anthropic, local_ollama
+        # available_cached(): non-blocking. A raw Ollama probe blocks ~4.5s when it's
+        # off (Windows loopback doesn't fast-refuse), which used to make this page slow.
+        status = {"mode": mode, "ollama": local_ollama.available_cached(), "api": api_anthropic.available()}
+        return TEMPLATES.TemplateResponse(request, "llm.html",
+                                          {"rows": rows, "pg": pg, "status": status})
+
+
+@app.get("/tags", response_class=HTMLResponse)
+def tags_page(request: Request):
+    with get_session() as s:
+        return TEMPLATES.TemplateResponse(request, "tags.html", {"tags": review.list_tags(s)})
+
+
+@app.post("/tags/create")
+def tags_create(name: str = Form(...), description: str = Form(default="")):
+    with get_session() as s:
+        review.create_tag(s, name, description)
+    return RedirectResponse("/tags", status_code=303)
+
+
+@app.post("/tags/create-json")
+def tags_create_json(name: str = Form(...), description: str = Form(default="")):
+    """Create a tag and return it as JSON — lets review mode add a tag inline (via
+    fetch) without navigating away and losing the drawn item."""
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        res = review.create_tag(s, name, description)
+    # 'exists' still returns the tag's id/name, so the UI can just select it.
+    ok = res.get("id") is not None
+    return JSONResponse({"ok": ok, "id": res.get("id"), "name": res.get("name"),
+                         "existed": res.get("error") == "exists"},
+                        status_code=200 if ok else 400)
+
+
+@app.post("/tags/edit")
+def tags_edit(tag_id: int = Form(...), name: str = Form(...), description: str = Form(default="")):
+    with get_session() as s:
+        review.update_tag(s, tag_id, name, description)
+    return RedirectResponse("/tags", status_code=303)
+
+
+@app.post("/tags/delete")
+def tags_delete(tag_id: int = Form(...)):
+    with get_session() as s:
+        review.delete_tag(s, tag_id)
+    return RedirectResponse("/tags", status_code=303)
+
+
+@app.get("/ignored", response_class=HTMLResponse)
+def ignored_page(request: Request, page: int = 1):
+    with get_session() as s:
+        total = s.scalar(select(func.count()).select_from(Link).where(Link.fetch_status == "ignored"))
+        pg = paging.paginate(total, page)
+        items = s.scalars(
+            select(Link).where(Link.fetch_status == "ignored")
+            .order_by(Link.times_mentioned.desc(), Link.id).offset(pg.offset).limit(pg.per_page)
+        ).all()
+        return TEMPLATES.TemplateResponse(request, "ignored.html", {"items": items, "pg": pg})
+
+
+@app.post("/ignored/restore")
+def ignored_restore(link_id: int = Form(...)):
+    with get_session() as s:
+        review.restore_link(s, link_id)
+    return RedirectResponse("/ignored", status_code=303)
+
+
+# --- Setup ----------------------------------------------------------------
+
+@app.get("/setup", response_class=HTMLResponse)
+def setup_page(request: Request, msg: str | None = None):
+    with get_session() as s:
+        # Exclude the "Liked Music" stand-in — it's an internal target for the ♥ Like
+        # action, not a syncable/selectable playlist.
+        playlists = s.scalars(select(Playlist).where(
+            Playlist.ytmusic_playlist_id != review._LIKED_MUSIC_PID)).all()
+        selected_count = sum(1 for p in playlists if p.is_selected)
+        settings_keys = ["ig_strategy", "auto_add_enabled", "auto_add_threshold",
+                         "llm_mode", "llm_difficulty_threshold",
+                         "picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
+                         "others_mode", "others_threshold", "others_coverage", "others_buffer",
+                         "already_in_behavior",
+                         "dedup_match_mode",
+                         "skip_delay_mode", "skip_delay_value", "llm_local_model",
+                         "ms_ocr_fps", "ms_ocr_max_frames", "ms_shazam_windows"]
+        ms_defaults = {"ms_ocr_fps": "1.0", "ms_ocr_max_frames": "80",
+                       "ms_shazam_windows": "[[10, 5]]", "picker_stepdown": "0.5",
+                       "pick_dup_bonus": "1.0", "pick_already_in_factor": "0.5",
+                       "others_mode": "threshold", "others_threshold": "0.01",
+                       "others_coverage": "0.5", "others_buffer": "0.1"}
+        settings = {k: (get_setting(s, k) or ms_defaults.get(k)) for k in settings_keys}
+        from app.multisong import pipeline as _msp
+        ms_windows = _msp._shazam_pairs(s)  # [(window, stride), ...] for the UI
+        from app.db.models import RawMention as _RM
+        sources_info = [
+            {"src": sf,
+             "mentions": s.scalar(select(func.count()).select_from(_RM)
+                                  .where(_RM.source_file_id == sf.id)) or 0}
+            for sf in s.scalars(select(SourceFile).order_by(SourceFile.id)).all()
+        ]
+        from app import config as _cfg
+        ig_ready = _cfg.IG_COOKIES_PATH.exists()
+        ig_pending = s.scalar(select(func.count()).select_from(Link).where(
+            Link.kind.in_(["ig_reel", "ig_post"]), Link.fetch_status == "pending"))
+        from app.llm import api_anthropic, local_ollama
+        # Non-blocking (see /llm note): keep the Setup page from waiting on a dead Ollama.
+        llm_status = {"ollama": local_ollama.available_cached(), "api": api_anthropic.available()}
+        return TEMPLATES.TemplateResponse(
+            request, "setup.html",
+            {"playlists": playlists, "msg": msg, "selected_count": selected_count,
+             "refreshing": workers.status().get("refreshing", False),
+             "ytm_configured": client.is_configured(),
+             "ig_ready": ig_ready, "ig_pending": ig_pending, "llm_status": llm_status,
+             "auth": client.backend_status(), "settings": settings,
+             "ms_windows": ms_windows, "sources_info": sources_info,
+             "ytm_health": client.connection_health()},
+        )
+
+
+@app.post("/setup/llm-test")
+def setup_llm_test():
+    from app.llm.resolver import llm_resolve
+    with get_session() as s:
+        mode = get_setting(s, "llm_mode", "pure_only")
+        if mode == "pure_only":
+            msg = "LLM mode is 'pure_only' — set it to local/api/auto in Settings to use the LLM."
+        else:
+            if mode in ("local", "auto"):
+                from app.llm import local_ollama
+                local_ollama.ensure_running()
+            res = llm_resolve(s, "clean_query",
+                              {"text": "300 memes in one song"}, difficulty=0.6)
+            msg = f"LLM test ({mode}): {res}" if res else f"LLM test ({mode}) returned nothing — check Ollama/API."
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.get("/setup/ig-progress")
+def ig_progress():
+    from fastapi.responses import JSONResponse
+    kinds = ["ig_reel", "ig_post"]
+    with get_session() as s:
+        def c(st):
+            return s.scalar(select(func.count()).select_from(Link).where(
+                Link.kind.in_(kinds), Link.fetch_status == st)) or 0
+        pending, fetched = c("pending"), c("fetched")
+        manual, failed = c("needs_manual"), c("failed")
+        shazam = s.scalar(select(func.count()).select_from(Song).where(Song.resolution_method == "shazam")) or 0
+        caption = s.scalar(select(func.count()).select_from(Song).where(Song.resolution_method == "ig_caption")) or 0
+    total = pending + fetched + manual + failed
+    return JSONResponse({"total": total, "pending": pending, "fetched": fetched,
+                         "manual": manual, "failed": failed,
+                         "by_shazam": shazam, "by_caption": caption,
+                         "processed": total - pending})
+
+
+@app.get("/setup/match-progress")
+def match_progress():
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        matched = s.scalar(select(func.count()).select_from(Song).where(
+            Song.status == "resolved", Song.ytmusic_video_id.is_not(None))) or 0
+        pending = s.scalar(select(func.count()).select_from(Song).where(
+            Song.status == "resolved", Song.ytmusic_video_id.is_(None))) or 0
+        failed = s.scalar(select(func.count()).select_from(Song).where(
+            Song.status == "unmatched")) or 0
+    return JSONResponse({"total": matched + pending + failed, "matched": matched,
+                         "pending": pending, "failed": failed})
+
+
+@app.post("/setup/rematch")
+def setup_rematch():
+    """Re-match ALL undecided songs to proper YouTube Music versions (clears their
+    videoId so the worker re-resolves them via YT Music search)."""
+    with get_session() as s:
+        from app.ytmusic import match
+        n = match.rematch_undecided(s)
+    return RedirectResponse(f"/setup?msg={quote(f'{n} songs queued for re-matching to YT Music versions.')}", status_code=303)
+
+
+@app.post("/setup/retry-unmatched")
+def setup_retry_unmatched():
+    """Retry only the songs that failed to match (status 'unmatched')."""
+    with get_session() as s:
+        from app.ytmusic import match
+        n = match.retry_unmatched(s)
+    return RedirectResponse(f"/setup?msg={quote(f'{n} failed songs queued to retry matching.')}", status_code=303)
+
+
+@app.post("/setup/reprocess-instagram")
+def reprocess_instagram():
+    """Reset Instagram reels/posts that couldn't be auto-resolved back to pending so
+    the worker re-runs them with the fingerprint+caption strategy."""
+    with get_session() as s:
+        from sqlalchemy import update
+        s.execute(
+            update(Link)
+            .where(Link.kind.in_(["ig_reel", "ig_post"]),
+                   Link.fetch_status.in_(["needs_manual", "failed"]),
+                   Link.resolution_exhausted.is_(False))
+            .values(fetch_status="pending", max_effort_tried=-1)
+        )
+    return RedirectResponse(f"/setup?msg={quote('Instagram reels queued for processing.')}", status_code=303)
+
+
+@app.get("/setup/cache-progress")
+def setup_cache_progress():
+    from fastapi.responses import JSONResponse
+    return JSONResponse(workers.cache_progress())
+
+
+@app.post("/setup/auth-mode")
+def setup_auth_mode(ytm_auth_mode: str = Form(...)):
+    with get_session() as s:
+        set_setting(s, "ytm_auth_mode", ytm_auth_mode)
+    client.reset_client()
+    return RedirectResponse(f"/setup?msg={quote('Auth mode set to ' + ytm_auth_mode)}", status_code=303)
+
+
+@app.post("/setup/sync-playlists")
+def setup_sync():
+    with get_session() as s:
+        try:
+            n = client.sync_library_playlists(s)
+            msg = (f"Synced {n} playlists. Note: this only updates the playlist list — "
+                   "use “Refresh playlist caches” below to pull their tracks for duplicate detection.")
+        except Exception:
+            msg = "Sync failed — check the YouTube Music connection in Auth method."
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/setup/refresh-caches")
+def setup_refresh_caches():
+    """Re-pull selected playlists' tracks into the cache + re-flag duplicates,
+    in the background (shows the cache-progress bar). Use after adding songs to a
+    playlist outside the app, or if a duplicate isn't being detected."""
+    if client.is_configured():
+        workers.refresh_selected_async()
+        msg = "Refreshing playlist track caches + re-checking duplicates in the background…"
+    else:
+        msg = "Connect YouTube Music first (Auth method)."
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/setup/stop-server")
+def setup_stop_server():
+    """Shut the app down (since it now runs windowless via the launcher, there's no
+    terminal to Ctrl+C). Exits the process shortly after this response is sent."""
+    import os
+    import threading
+
+    def _shutdown():
+        import time
+        time.sleep(0.6)  # let the HTTP response flush first
+        os._exit(0)
+
+    threading.Thread(target=_shutdown, daemon=True).start()
+    return HTMLResponse(
+        "<html><body style='font-family:system-ui;background:#14151a;color:#e8e8ee;"
+        "padding:40px'><h2>🛑 Music Backlog Adder is shutting down…</h2>"
+        "<p>You can close this tab. To start it again, run "
+        "<b>Start Music Backlog Adder</b>.</p></body></html>"
+    )
+
+
+@app.post("/setup/oauth/start")
+def setup_oauth_start():
+    """Begin in-app Google re-authentication (device flow). Returns the URL + code."""
+    from fastapi.responses import JSONResponse
+    from app.ytmusic import oauth_setup
+    try:
+        return JSONResponse(oauth_setup.start())
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:200]}, status_code=400)
+
+
+@app.get("/setup/oauth/poll")
+def setup_oauth_poll():
+    """Poll whether the user approved the device flow; writes the token when done."""
+    from fastapi.responses import JSONResponse
+    from app.ytmusic import oauth_setup
+    return JSONResponse(oauth_setup.poll())
+
+
+@app.post("/setup/source/update")
+async def source_update(source_id: int = Form(...), file: UploadFile = File(...)):
+    """Replace an existing source with a newer version (a superset) and re-import.
+    Re-import is idempotent (id-based content hash), so only genuinely new lines add
+    new items; the background worker then resolves them."""
+    import os
+    from app.ingest.runner import _resolve_path, import_source
+    content = await file.read()
+    with get_session() as s:
+        src = s.get(SourceFile, source_id)
+        if not src:
+            return RedirectResponse(f"/setup?msg={quote('Source not found.')}", status_code=303)
+        dest = _resolve_path(src.path)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "wb") as f:
+            f.write(content)
+        res = import_source(s, src)
+        s.commit()
+        name = src.name
+    _log().info("source update '%s': +%d mentions, +%d links (file %d bytes)",
+                name, res["new_mentions"], res["new_links"], len(content))
+    workers.kick()
+    msg = (f"Updated “{name}”: +{res['new_mentions']} new items "
+           f"({res['new_links']} new unique). Resolving in the background.")
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/setup/source/add")
+async def source_add(name: str = Form(...), kind: str = Form(...), file: UploadFile = File(...)):
+    """Add a NEW source file: save it into data/sources/, register it, and import."""
+    import os
+    from app import config as _cfg
+    from app.ingest.runner import PARSERS, import_source
+    if kind not in PARSERS:
+        return RedirectResponse(f"/setup?msg={quote('Unknown source type.')}", status_code=303)
+    content = await file.read()
+    fname = os.path.basename(file.filename or "") or f"{name}.txt"
+    _cfg.SOURCES_DIR.mkdir(parents=True, exist_ok=True)
+    dest = _cfg.SOURCES_DIR / fname
+    i = 1
+    while dest.exists():
+        stem, ext = os.path.splitext(fname)
+        dest = _cfg.SOURCES_DIR / f"{stem} ({i}){ext}"
+        i += 1
+    dest.write_bytes(content)
+    rel = os.path.relpath(str(dest), _cfg.ROOT).replace("\\", "/")
+    with get_session() as s:
+        src = SourceFile(name=name.strip() or fname, kind=kind, path=rel)
+        s.add(src)
+        s.flush()
+        res = import_source(s, src)
+        s.commit()
+    workers.kick()
+    msg = (f"Added “{name}”: {res['new_mentions']} items "
+           f"({res['new_links']} new unique). Resolving in the background.")
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/setup/verify-added")
+def setup_verify_added():
+    """Re-pull the playlists, then check every 'added' song is REALLY in its playlist;
+    revert phantom adds (e.g. made while disconnected) so they return to review."""
+    if client.is_configured():
+        workers.refresh_selected_async(verify=True)
+        msg = ("Re-pulling playlists and verifying your added songs in the background — "
+               "phantom adds (marked added but not actually in the playlist) will be sent "
+               "back to review.")
+    else:
+        msg = "Connect YouTube Music first (Auth method)."
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/setup/select-playlists")
+def setup_select(selected: list[int] = Form(default=[])):
+    with get_session() as s:
+        chosen = set(selected)
+        for pl in s.scalars(select(Playlist)).all():
+            pl.is_selected = pl.id in chosen
+    # Heavy work (caching thousands of tracks + bootstrap) runs in the background
+    # so this request returns immediately.
+    if client.is_configured():
+        workers.refresh_selected_async()
+    msg = "Saved. Refreshing playlist caches + learning in the background…"
+    return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@app.post("/setup/settings")
+def setup_settings(request: Request,
+                   ig_strategy: str = Form(...), auto_add_enabled: str = Form(...),
+                   auto_add_threshold: str = Form(...), llm_mode: str = Form(...),
+                   llm_difficulty_threshold: str = Form(...),
+                   picker_stepdown: str = Form(...),
+                   pick_dup_bonus: str = Form(default="1.0"),
+                   pick_already_in_factor: str = Form(default="0.5"),
+                   others_mode: str = Form(default="threshold"),
+                   others_threshold: str = Form(default="0.01"),
+                   others_coverage: str = Form(default="0.5"),
+                   others_buffer: str = Form(default="0.1"),
+                   already_in_behavior: str = Form(...),
+                   skip_delay_mode: str = Form(...), skip_delay_value: str = Form(...),
+                   llm_local_model: str = Form(default="qwen2.5:3b"),
+                   dedup_match_mode: str = Form(default="videoid"),
+                   ms_ocr_fps: str = Form(default="1.0"),
+                   ms_ocr_max_frames: str = Form(default="80"),
+                   ms_win: list[str] = Form(default=[]),
+                   ms_stride: list[str] = Form(default=[])):
+    # Build the Shazam window/stride passes from the repeatable rows.
+    pairs = []
+    for w, st in zip(ms_win, ms_stride):
+        try:
+            wi, si = int(float(w)), int(float(st))
+        except (TypeError, ValueError):
+            continue
+        if wi > 0 and si > 0:
+            pairs.append([wi, si])
+    ms_shazam_windows = json.dumps(pairs or [[10, 5]])
+    with get_session() as s:
+        for k, v in {
+            "ig_strategy": ig_strategy, "auto_add_enabled": auto_add_enabled,
+            "auto_add_threshold": auto_add_threshold, "llm_mode": llm_mode,
+            "llm_difficulty_threshold": llm_difficulty_threshold,
+            "picker_stepdown": picker_stepdown,
+            "pick_dup_bonus": pick_dup_bonus,
+            "pick_already_in_factor": pick_already_in_factor,
+            "others_mode": others_mode,
+            "others_threshold": others_threshold,
+            "others_coverage": others_coverage,
+            "others_buffer": others_buffer,
+            "already_in_behavior": already_in_behavior,
+            "skip_delay_mode": skip_delay_mode, "skip_delay_value": skip_delay_value,
+            "llm_local_model": llm_local_model, "dedup_match_mode": dedup_match_mode,
+            "ms_ocr_fps": ms_ocr_fps, "ms_ocr_max_frames": ms_ocr_max_frames,
+            "ms_shazam_windows": ms_shazam_windows,
+        }.items():
+            set_setting(s, k, v)
+    return RedirectResponse("/setup", status_code=303)

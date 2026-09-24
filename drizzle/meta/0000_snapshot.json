@@ -1,0 +1,1201 @@
+{
+  "id": "00000000-0000-0000-0000-000000000000",
+  "prevId": "",
+  "version": "6",
+  "dialect": "sqlite",
+  "tables": {
+    "source_files": {
+      "name": "source_files",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "autoincrement": false,
+          "name": "name",
+          "type": "text(255)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "autoincrement": false,
+          "name": "kind",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "path": {
+          "autoincrement": false,
+          "name": "path",
+          "type": "text(1024)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_imported_at": {
+          "autoincrement": false,
+          "name": "last_imported_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "links": {
+      "name": "links",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "autoincrement": false,
+          "name": "kind",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "canonical_url": {
+          "autoincrement": false,
+          "name": "canonical_url",
+          "type": "text(2048)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "text_key": {
+          "autoincrement": false,
+          "name": "text_key",
+          "type": "text(1024)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dedup_key": {
+          "autoincrement": false,
+          "name": "dedup_key",
+          "type": "text(1024)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "times_mentioned": {
+          "autoincrement": false,
+          "name": "times_mentioned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "priority_score": {
+          "autoincrement": false,
+          "name": "priority_score",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fetch_status": {
+          "autoincrement": false,
+          "name": "fetch_status",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "classification": {
+          "autoincrement": false,
+          "name": "classification",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metadata_json": {
+          "autoincrement": false,
+          "name": "metadata_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_effort_tried": {
+          "autoincrement": false,
+          "name": "max_effort_tried",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolution_exhausted": {
+          "autoincrement": false,
+          "name": "resolution_exhausted",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_note": {
+          "autoincrement": false,
+          "name": "user_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snoozed_until_ts": {
+          "autoincrement": false,
+          "name": "snoozed_until_ts",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "snoozed_until_pick": {
+          "autoincrement": false,
+          "name": "snoozed_until_pick",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "songs": {
+      "name": "songs",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "title": {
+          "autoincrement": false,
+          "name": "title",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "artist": {
+          "autoincrement": false,
+          "name": "artist",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "album": {
+          "autoincrement": false,
+          "name": "album",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context": {
+          "autoincrement": false,
+          "name": "context",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ytmusic_video_id": {
+          "autoincrement": false,
+          "name": "ytmusic_video_id",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ytmusic_url": {
+          "autoincrement": false,
+          "name": "ytmusic_url",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confidence": {
+          "autoincrement": false,
+          "name": "confidence",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolution_method": {
+          "autoincrement": false,
+          "name": "resolution_method",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "autoincrement": false,
+          "name": "status",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "max_effort_tried": {
+          "autoincrement": false,
+          "name": "max_effort_tried",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resolution_exhausted": {
+          "autoincrement": false,
+          "name": "resolution_exhausted",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mention_count": {
+          "autoincrement": false,
+          "name": "mention_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_note": {
+          "autoincrement": false,
+          "name": "user_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "default": "'detected'",
+          "autoincrement": false,
+          "name": "role",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "variant_of": {
+          "autoincrement": false,
+          "name": "variant_of",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "playlists": {
+      "name": "playlists",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "ytmusic_playlist_id": {
+          "autoincrement": false,
+          "name": "ytmusic_playlist_id",
+          "type": "text(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "autoincrement": false,
+          "name": "name",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_selected": {
+          "autoincrement": false,
+          "name": "is_selected",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "track_cache_updated_at": {
+          "autoincrement": false,
+          "name": "track_cache_updated_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_tracks": {
+          "autoincrement": false,
+          "name": "total_tracks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "llm_cache": {
+      "name": "llm_cache",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "input_hash": {
+          "autoincrement": false,
+          "name": "input_hash",
+          "type": "text(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "task_type": {
+          "autoincrement": false,
+          "name": "task_type",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_json": {
+          "autoincrement": false,
+          "name": "result_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode_used": {
+          "autoincrement": false,
+          "name": "mode_used",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_json": {
+          "autoincrement": false,
+          "name": "input_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "key": {
+          "autoincrement": false,
+          "name": "key",
+          "type": "text(64)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value": {
+          "autoincrement": false,
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "raw_mentions": {
+      "name": "raw_mentions",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "source_file_id": {
+          "autoincrement": false,
+          "name": "source_file_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raw_text": {
+          "autoincrement": false,
+          "name": "raw_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "extracted_url": {
+          "autoincrement": false,
+          "name": "extracted_url",
+          "type": "text(2048)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "msg_timestamp": {
+          "autoincrement": false,
+          "name": "msg_timestamp",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "line_ref": {
+          "autoincrement": false,
+          "name": "line_ref",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content_hash": {
+          "autoincrement": false,
+          "name": "content_hash",
+          "type": "text(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "link_id": {
+          "autoincrement": false,
+          "name": "link_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "raw_mentions_link_id_links_id_fk": {
+          "name": "raw_mentions_link_id_links_id_fk",
+          "tableFrom": "raw_mentions",
+          "tableTo": "links",
+          "columnsFrom": [
+            "link_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "raw_mentions_source_file_id_source_files_id_fk": {
+          "name": "raw_mentions_source_file_id_source_files_id_fk",
+          "tableFrom": "raw_mentions",
+          "tableTo": "source_files",
+          "columnsFrom": [
+            "source_file_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "link_songs": {
+      "name": "link_songs",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "link_id": {
+          "autoincrement": false,
+          "name": "link_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "song_id": {
+          "autoincrement": false,
+          "name": "song_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "link_songs_song_id_songs_id_fk": {
+          "name": "link_songs_song_id_songs_id_fk",
+          "tableFrom": "link_songs",
+          "tableTo": "songs",
+          "columnsFrom": [
+            "song_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "link_songs_link_id_links_id_fk": {
+          "name": "link_songs_link_id_links_id_fk",
+          "tableFrom": "link_songs",
+          "tableTo": "links",
+          "columnsFrom": [
+            "link_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "playlist_track_cache": {
+      "name": "playlist_track_cache",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "playlist_id": {
+          "autoincrement": false,
+          "name": "playlist_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "video_id": {
+          "autoincrement": false,
+          "name": "video_id",
+          "type": "text(32)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "autoincrement": false,
+          "name": "title",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "artist": {
+          "autoincrement": false,
+          "name": "artist",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "norm_key": {
+          "autoincrement": false,
+          "name": "norm_key",
+          "type": "text(600)",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {
+        "ix_ptc_norm_key": {
+          "name": "ix_ptc_norm_key",
+          "columns": [
+            "norm_key"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "playlist_track_cache_playlist_id_playlists_id_fk": {
+          "name": "playlist_track_cache_playlist_id_playlists_id_fk",
+          "tableFrom": "playlist_track_cache",
+          "tableTo": "playlists",
+          "columnsFrom": [
+            "playlist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "song_playlists": {
+      "name": "song_playlists",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "song_id": {
+          "autoincrement": false,
+          "name": "song_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "playlist_id": {
+          "autoincrement": false,
+          "name": "playlist_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "autoincrement": false,
+          "name": "status",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confidence": {
+          "autoincrement": false,
+          "name": "confidence",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "autoincrement": false,
+          "name": "added_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reverted_at": {
+          "autoincrement": false,
+          "name": "reverted_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "song_playlists_playlist_id_playlists_id_fk": {
+          "name": "song_playlists_playlist_id_playlists_id_fk",
+          "tableFrom": "song_playlists",
+          "tableTo": "playlists",
+          "columnsFrom": [
+            "playlist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "song_playlists_song_id_songs_id_fk": {
+          "name": "song_playlists_song_id_songs_id_fk",
+          "tableFrom": "song_playlists",
+          "tableTo": "songs",
+          "columnsFrom": [
+            "song_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "add_history": {
+      "name": "add_history",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "song_id": {
+          "autoincrement": false,
+          "name": "song_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "playlist_id": {
+          "autoincrement": false,
+          "name": "playlist_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "autoincrement": false,
+          "name": "mode",
+          "type": "text(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confidence": {
+          "autoincrement": false,
+          "name": "confidence",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "autoincrement": false,
+          "name": "action",
+          "type": "text(8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timestamp": {
+          "autoincrement": false,
+          "name": "timestamp",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "add_history_playlist_id_playlists_id_fk": {
+          "name": "add_history_playlist_id_playlists_id_fk",
+          "tableFrom": "add_history",
+          "tableTo": "playlists",
+          "columnsFrom": [
+            "playlist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "add_history_song_id_songs_id_fk": {
+          "name": "add_history_song_id_songs_id_fk",
+          "tableFrom": "add_history",
+          "tableTo": "songs",
+          "columnsFrom": [
+            "song_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "bins": {
+      "name": "bins",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "link_id": {
+          "autoincrement": false,
+          "name": "link_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "song_id": {
+          "autoincrement": false,
+          "name": "song_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "autoincrement": false,
+          "name": "kind",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "priority": {
+          "autoincrement": false,
+          "name": "priority",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "autoincrement": false,
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "autoincrement": false,
+          "name": "status",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "bins_song_id_songs_id_fk": {
+          "name": "bins_song_id_songs_id_fk",
+          "tableFrom": "bins",
+          "tableTo": "songs",
+          "columnsFrom": [
+            "song_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bins_link_id_links_id_fk": {
+          "name": "bins_link_id_links_id_fk",
+          "tableFrom": "bins",
+          "tableTo": "links",
+          "columnsFrom": [
+            "link_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "suggestion_stats": {
+      "name": "suggestion_stats",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "feature_type": {
+          "autoincrement": false,
+          "name": "feature_type",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "feature_value": {
+          "autoincrement": false,
+          "name": "feature_value",
+          "type": "text(512)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "playlist_id": {
+          "autoincrement": false,
+          "name": "playlist_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "add_count": {
+          "autoincrement": false,
+          "name": "add_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reject_count": {
+          "autoincrement": false,
+          "name": "reject_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "autoincrement": false,
+          "name": "source",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bootstrap_count": {
+          "default": 0,
+          "autoincrement": false,
+          "name": "bootstrap_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "suggestion_stats_playlist_id_playlists_id_fk": {
+          "name": "suggestion_stats_playlist_id_playlists_id_fk",
+          "tableFrom": "suggestion_stats",
+          "tableTo": "playlists",
+          "columnsFrom": [
+            "playlist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "rejection_tags": {
+      "name": "rejection_tags",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "autoincrement": false,
+          "name": "name",
+          "type": "text(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "autoincrement": false,
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "song_rejection_tags": {
+      "name": "song_rejection_tags",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "song_id": {
+          "autoincrement": false,
+          "name": "song_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tag_id": {
+          "autoincrement": false,
+          "name": "tag_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "song_rejection_tags_tag_id_rejection_tags_id_fk": {
+          "name": "song_rejection_tags_tag_id_rejection_tags_id_fk",
+          "tableFrom": "song_rejection_tags",
+          "tableTo": "rejection_tags",
+          "columnsFrom": [
+            "tag_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "song_rejection_tags_song_id_songs_id_fk": {
+          "name": "song_rejection_tags_song_id_songs_id_fk",
+          "tableFrom": "song_rejection_tags",
+          "tableTo": "songs",
+          "columnsFrom": [
+            "song_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "multisong_runs": {
+      "name": "multisong_runs",
+      "columns": {
+        "id": {
+          "autoincrement": false,
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "link_id": {
+          "autoincrement": false,
+          "name": "link_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "autoincrement": false,
+          "name": "status",
+          "type": "text(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "autoincrement": false,
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trace_json": {
+          "autoincrement": false,
+          "name": "trace_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_json": {
+          "autoincrement": false,
+          "name": "result_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "autoincrement": false,
+          "name": "created_at",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "progress_json": {
+          "autoincrement": false,
+          "name": "progress_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "compositePrimaryKeys": {},
+      "indexes": {},
+      "foreignKeys": {
+        "multisong_runs_link_id_links_id_fk": {
+          "name": "multisong_runs_link_id_links_id_fk",
+          "tableFrom": "multisong_runs",
+          "tableTo": "links",
+          "columnsFrom": [
+            "link_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  }
+}

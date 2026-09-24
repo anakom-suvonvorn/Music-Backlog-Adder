@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Logs{% endblock %}
+{% block body %}
+<div class="panel">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h1 style="margin:0">App log</h1>
+    <div class="row">
+      <a class="btn" href="/logs?n=200">last 200</a>
+      <a class="btn" href="/logs?n=400">last 400</a>
+      <a class="btn" href="/logs?n=1500">last 1500</a>
+      <a class="btn primary" href="/logs?n={{ n }}">↻ refresh</a>
+    </div>
+  </div>
+  <p class="muted" style="margin:8px 0 0">Every request/action the app handled, newest at the bottom.
+    Full file: <code>{{ path }}</code> (rotates automatically). Uvicorn's own output +
+    yt-dlp noise live separately in <code>data/server.log</code>.</p>
+</div>
+<div class="panel" style="padding:0">
+  <pre style="margin:0;padding:14px;max-height:70vh;overflow:auto;white-space:pre-wrap;
+              word-break:break-word;font-size:12.5px;line-height:1.5">{{ text }}</pre>
+</div>
+{% endblock %}

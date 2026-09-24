@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="panel">
+  <h1 style="margin-top:0">Nothing to review 🎉</h1>
+  <p class="muted">No resolved items are waiting{% if source_id %} for this source{% endif %}.</p>
+  <div class="row">
+    <a class="btn" href="/">Dashboard</a>
+    {% if source_id %}<a class="btn" href="/review">Review all sources</a>{% endif %}
+    <a class="btn" href="/manual">Check the manual bin</a>
+  </div>
+</div>
+{% endblock %}

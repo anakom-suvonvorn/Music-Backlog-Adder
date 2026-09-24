@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% block body %}
+<style>
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; }
+  /* overflow:hidden — belt-and-suspenders so no chart/legend content ever escapes the card */
+  .card { background:var(--panel2); border-radius:12px; padding:16px; overflow:hidden; }
+  .card h3 { margin:0 0 4px; font-size:15px; }
+  .card .sub { color:var(--muted); font-size:12px; margin:0 0 12px; }
+  .scrollx { overflow-x:auto; overflow-y:hidden; border-radius:10px;
+             background:var(--panel2); padding:10px 6px 6px; }
+  .scrollx canvas { display:block; }
+  .donutwrap { display:flex; gap:16px; align-items:center; flex-wrap:wrap; min-width:0; }
+  /* #probDonut holds the svg + legend; make it the constrained flex container so it
+     can't grow past the card (min-width:0) — that's what lets the legend truncate. */
+  #probDonut { display:flex; flex-wrap:wrap; align-items:center; gap:16px;
+               min-width:0; width:100%; }
+  /* min-width here forces the legend to wrap BELOW the donut on narrow cards (so it
+     gets full width instead of a squished 60px column); the ROWS still truncate via
+     .lgl min-width:0. On wide cards it sits beside the donut. */
+  .legend { display:flex; flex-direction:column; gap:5px; max-height:200px;
+            overflow-y:auto; flex:1 1 200px; min-width:200px; }
+  /* min-width:0 on the flex chain lets the long song name shrink so text-overflow
+     ellipsis actually engages instead of pushing the legend past the card edge. */
+  .lgrow { display:flex; align-items:center; gap:8px; font-size:12.5px; min-width:0; }
+  .lgrow.clickable { cursor:pointer; }
+  .lgrow.clickable:hover .lgl { text-decoration:underline; }
+  .lgrow .sw { width:11px; height:11px; border-radius:3px; flex:0 0 auto; }
+  .lgrow .lgl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hb { display:flex; align-items:center; gap:9px; margin:5px 0; font-size:13px; }
+  .hb .hbl { flex:0 0 34%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hb .hbbar { flex:1; height:14px; background:#00000033; border-radius:7px; overflow:hidden; }
+  .hb .hbfill { display:block; height:100%; border-radius:7px; min-width:2px; }
+  .hb .hbv { flex:0 0 auto; text-align:right; min-width:52px; }
+  .klegend { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; margin-top:10px; }
+  .klegend span.k { display:inline-flex; align-items:center; gap:6px; }
+  .klegend .sw { width:11px; height:11px; border-radius:3px; }
+  #tip { position:fixed; z-index:50; display:none; pointer-events:none;
+         background:#0b0c10; border:1px solid #ffffff22; border-radius:8px;
+         padding:8px 10px; font-size:12.5px; line-height:1.45; max-width:320px;
+         box-shadow:0 6px 24px #000a; }
+  .empty { color:var(--muted); padding:24px; text-align:center; }
+  .scalebtn { padding:5px 12px; font-size:13px; }
+  .scalebtn.on { background:var(--accent); color:#fff; }
+  .filterbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .filterbar input, .filterbar select { width:auto; }
+  .filterbar .fgrow { flex:1 1 260px; min-width:200px; }
+  .tablewrap { max-height:540px; overflow:auto; border-radius:10px; }
+  .tablewrap table { font-size:13px; }
+  .tablewrap th { position:sticky; top:0; background:var(--panel); z-index:1; }
+  .tablewrap td.ellip { max-width:280px; overflow:hidden; text-overflow:ellipsis;
+                        white-space:nowrap; }
+</style>
+<div id="tip"></div>
+
+{% if msg %}<div class="panel" style="border-color:var(--good)">✓ {{ msg }}</div>{% endif %}
+<div class="panel">
+  <h1 style="margin-top:0">Dashboard</h1>
+  <div class="grid">
+    <div class="stat"><b>{{ stats.mentions }}</b><span class="muted">unique items</span></div>
+    <div class="stat"><b>{{ stats.raw }}</b><span class="muted">raw mentions</span></div>
+    <div class="stat"><b>{{ stats.fetched }}</b><span class="muted">resolved</span></div>
+    <div class="stat"><b>{{ stats.pending }}</b><span class="muted">pending</span></div>
+    <div class="stat"><b>{{ stats.needs_manual }}</b><span class="muted">needs manual</span></div>
+    <div class="stat"><b>{{ stats.songs }}</b><span class="muted">songs</span></div>
+    <div class="stat"><b>{{ stats.pool }}</b><span class="muted">in review pool</span></div>
+    <div class="stat"><b>{{ stats.added }}</b><span class="muted">added</span></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <form method="post" action="/ingest"><button class="primary">Import / re-import sources</button></form>
+    <form method="post" action="/resolve-now"><button>Resolve a batch now</button></form>
+    <span class="muted">Worker: {{ "running" if worker.running else "idle" }}</span>
+  </div>
+</div>
+
+{% if not ytm_configured %}
+<div class="panel" style="border-color:var(--warn)">
+  ⚠️ YouTube Music isn't connected yet — search, dedup and adding are disabled.
+  <a href="/setup">Set it up →</a>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>Start sorting</h2>
+  <p class="muted">Pick a source to work through, or review everything.</p>
+  <div class="row">
+    <a class="btn primary" href="/review">Review all</a>
+    {% for src in sources %}
+      <a class="btn" href="/review?source_id={{ src.id }}">{{ src.name }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ============================ EXPLORE ============================ -->
+<div class="panel">
+  <h2 style="margin-top:0">🔎 Explore items</h2>
+  <p class="muted" style="margin-top:0">Filter & search across everything — song name,
+    original title/caption/uploader/description, plain-text items, and more.</p>
+  <form method="get" action="/" class="filterbar">
+    <input type="text" name="q" value="{{ data.filters.q }}" class="fgrow"
+           placeholder="Search song, title, caption, uploader, artist, text…">
+    <select name="kind">
+      <option value="">any kind</option>
+      {% for k in data.filter_options.kinds %}
+        <option value="{{ k }}" {{ 'selected' if data.filters.kind == k }}>{{ k }}</option>
+      {% endfor %}
+    </select>
+    <select name="status">
+      <option value="">any status</option>
+      {% for st in data.filter_options.statuses %}
+        <option value="{{ st }}" {{ 'selected' if data.filters.status == st }}>{{ st }}</option>
+      {% endfor %}
+    </select>
+    <select name="resolution_method">
+      <option value="">resolved via — any</option>
+      {% for me in data.filter_options.methods %}
+        <option value="{{ me }}" {{ 'selected' if data.filters.resolution_method == me }}>{{ me }}</option>
+      {% endfor %}
+    </select>
+    <select name="source_id">
+      <option value="">any source</option>
+      {% for src in data.filter_options.sources %}
+        <option value="{{ src.id }}" {{ 'selected' if data.filters.source_id == src.id }}>{{ src.name }}</option>
+      {% endfor %}
+    </select>
+    <span class="row" style="gap:4px;align-items:center">
+      <span class="muted">sends</span>
+      <input type="number" name="min_sends" min="1" style="width:64px"
+             value="{{ data.filters.min_sends if data.filters.min_sends is not none else '' }}" placeholder="min">
+      <span class="muted">–</span>
+      <input type="number" name="max_sends" min="1" style="width:64px"
+             value="{{ data.filters.max_sends if data.filters.max_sends is not none else '' }}" placeholder="max">
+    </span>
+    <button class="primary">Filter</button>
+    {% if data.explore.active %}<a class="btn" href="/">Clear</a>{% endif %}
+  </form>
+
+  <p class="muted" style="margin:12px 0 6px">
+    <b>{{ data.explore.total }}</b> matching item{{ '' if data.explore.total == 1 else 's' }}
+    {%- if data.explore.capped %} · showing top {{ data.explore.shown }} by send count{% endif -%}
+    {%- if data.explore.active %} ·
+      {% for k, c in data.explore.by_kind %}<span class="pill">{{ k }} {{ c }}</span> {% endfor %}
+    {% endif %}
+  </p>
+
+  <div class="tablewrap">
+    <table>
+      <tr>
+        <th>song / item</th><th>kind</th><th style="text-align:right">sends</th>
+        <th>source</th><th>resolved via</th><th>status</th><th></th>
+      </tr>
+      {% for it in data.explore.rows %}
+        <tr>
+          <td class="ellip" title="{{ it.t }}">{{ it.t }}</td>
+          <td><span class="pill">{{ it.k }}</span></td>
+          <td style="text-align:right">{{ it.m }}</td>
+          <td class="muted ellip" title="{{ it.sources|join(', ') }}">{{ it.sources|join(', ') }}</td>
+          <td class="muted">{{ it.method }}</td>
+          <td><span class="pill">{{ it.status }}</span></td>
+          <td>{% if it.in_pool %}<a href="/review?link_id={{ it.id }}">Review →</a>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">No matching items. Try loosening the filters.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<!-- ============================ INSIGHTS ============================ -->
+<div class="panel">
+  <h2 style="margin-top:0">Review pool — songs to be added, by send count</h2>
+  <p class="muted" style="margin-top:0">
+    Each bar is one item waiting in review. <b>Bar height = its chance of being shown
+    next.</b> Items are grouped into send-count tiers (higher send-count on the left,
+    marked by the <b>N×</b> labels and divider lines); within a tier they're sorted by
+    chance. Scroll sideways → hover any bar for details. Bar colour = where it came from.
+    <b>Click a bar to jump to that item in review.</b>
+  </p>
+  <div class="row" style="gap:6px;margin-bottom:8px;align-items:center">
+    <span class="muted">Height scale:</span>
+    <button type="button" class="btn scalebtn" data-scale="global">Global max</button>
+    <button type="button" class="btn scalebtn" data-scale="tier">Per-tier max</button>
+    <span class="muted" id="scaleHint"></span>
+  </div>
+  <div class="scrollx"><canvas id="poolCanvas"></canvas></div>
+  <div class="klegend" id="kindLegend"></div>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <h3>Odds of being shown next</h3>
+    <p class="sub">Probability each item is the next one the picker serves. Low-probability
+      items fold into “Others” (threshold or coverage, set in Setup). Shaped by the
+      send-count curve (<code>picker_stepdown = {{ '%.2f'|format(data.stepdown) }}</code>)
+      <b>and</b> song affinity — items whose song appears in several pending items are
+      boosted, songs already in a playlist are damped. Click a slice or name to review it.</p>
+    <div class="donutwrap"><div id="probDonut"></div></div>
+  </div>
+
+  <div class="card">
+    <h3>How many items at each send count</h3>
+    <p class="sub">The review-pool distribution, and each send-count tier’s total share of picks.</p>
+    <div id="hist"></div>
+  </div>
+
+  <div class="card">
+    <h3>Items by kind</h3>
+    <p class="sub">Every unique item, by where/what it is.</p>
+    <div id="byKind"></div>
+  </div>
+
+  <div class="card">
+    <h3>Items by resolution status</h3>
+    <p class="sub">Where each unique item sits in the pipeline.</p>
+    <div id="linkStatus"></div>
+  </div>
+
+  <div class="card">
+    <h3>Songs by status</h3>
+    <p class="sub">Resolved detections and their state.</p>
+    <div id="songStatus"></div>
+  </div>
+
+  <div class="card">
+    <h3>How songs were resolved</h3>
+    <p class="sub">Which resolver produced each song.</p>
+    <div id="resMethod"></div>
+  </div>
+
+  <div class="card">
+    <h3>Playlist decisions</h3>
+    <p class="sub">Every song↔playlist decision recorded so far.</p>
+    <div id="decisions"></div>
+  </div>
+
+  <div class="card">
+    <h3>Where items come from</h3>
+    <p class="sub">Raw mentions per source (bar), and unique items reached.</p>
+    <div id="bySource"></div>
+  </div>
+
+  <div class="card">
+    <h3>Selected playlists</h3>
+    <p class="sub">Cached tracks per playlist (bar), and how many we’ve added into each.</p>
+    <div id="playlists"></div>
+  </div>
+</div>
+
+<script>
+const D = {{ data|tojson }};
+const PAL = ['#7c5cff','#34c77b','#e0a64a','#e0556a','#4aa8e0','#c77bd8','#7bd8c1','#d8c77b','#e08a4a','#8a90a0'];
+const KCOL = {yt_video:'#e0556a',yt_shorts:'#e07a4a',yt_music:'#e0556a',youtube:'#e0556a',
+              spotify:'#34c77b',ig_reel:'#c77bd8',ig_post:'#a86fd0',instagram:'#c77bd8',
+              text:'#4aa8e0',other:'#8a90a0'};
+const kcol = k => KCOL[k] || '#8a90a0';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct = (v,dp) => (v*100).toFixed(dp==null ? (v<0.001?3:2) : dp) + '%';
+
+const TIP = document.getElementById('tip');
+function showTip(html, x, y){
+  TIP.innerHTML = html; TIP.style.display = 'block';
+  const pad = 14, w = TIP.offsetWidth, h = TIP.offsetHeight;
+  let tx = x + pad, ty = y + pad;
+  if (tx + w > window.innerWidth)  tx = x - w - pad;
+  if (ty + h > window.innerHeight) ty = y - h - pad;
+  TIP.style.left = Math.max(4,tx) + 'px'; TIP.style.top = Math.max(4,ty) + 'px';
+}
+function hideTip(){ TIP.style.display = 'none'; }
+
+// --- scrollable vertical-bar canvas with per-bar hover --------------------
+function barCanvas(canvas, values, tipFn, opts){
+  opts = opts || {};
+  const barW = opts.barW || 4, gap = opts.gap || 1, H = opts.h || 240;
+  const n = values.length;
+  if (!n){ canvas.parentElement.innerHTML = '<div class="empty">Nothing here yet.</div>'; return; }
+  const cssW = Math.max(n*(barW+gap), 1);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = cssW+'px'; canvas.style.height = H+'px';
+  canvas.width = Math.round(cssW*dpr); canvas.height = Math.round(H*dpr);
+  const ctx = canvas.getContext('2d'); ctx.scale(dpr,dpr);
+  // Height scaling. 'global' (default): every bar vs the single tallest value —
+  // fallback 1 only if all zero (using concat([1]) crushed probability bars since
+  // every value is < 1). 'tier': each group scaled to ITS OWN max, so every tier's
+  // tallest bar fills the height (the top tier looks identical to global).
+  const globalMax = Math.max.apply(null, values) || 1;
+  let denomOf;
+  if (opts.scaleMode === 'tier' && opts.groups){
+    const g = opts.groups, tierMax = {};
+    for (let i=0;i<n;i++){ const k=g[i]; if(tierMax[k]==null || values[i]>tierMax[k]) tierMax[k]=values[i]; }
+    denomOf = i => tierMax[g[i]] || 1;
+  } else {
+    denomOf = () => globalMax;
+  }
+  const padTop = 8, padBot = 4, plot = H - padTop - padBot;
+  const colf = (typeof opts.color === 'function') ? opts.color : (()=>opts.color||'#7c5cff');
+  for (let i=0;i<n;i++){
+    const bh = Math.max((values[i]/denomOf(i))*plot, 2);
+    ctx.fillStyle = colf(i);
+    ctx.fillRect(i*(barW+gap), padTop+plot-bh, barW, bh);
+  }
+  // Tier dividers + labels: a vertical line and a "N×" tag wherever the group changes
+  // (used for the send-count tiers, since prob heights vary smoothly across them).
+  if (opts.groups){
+    const g = opts.groups, lab = opts.groupLabel || (v=>v);
+    ctx.font = '10px system-ui,sans-serif'; ctx.textBaseline = 'top';
+    for (let i=0;i<n;i++){
+      if (i===0 || g[i]!==g[i-1]){
+        const x = i*(barW+gap);
+        if (i>0){
+          ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x-gap/2, 0); ctx.lineTo(x-gap/2, H); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(232,232,238,0.85)';
+        ctx.fillText(lab(g[i]), x+3, 1);
+      }
+    }
+  }
+  const idxAt = e => {
+    const r = canvas.getBoundingClientRect();
+    return Math.floor((e.clientX - r.left)/(barW+gap));
+  };
+  canvas.onmousemove = e => {
+    const i = idxAt(e);
+    if (i<0 || i>=n){ hideTip(); return; }
+    showTip(tipFn(i), e.clientX, e.clientY);
+  };
+  canvas.onmouseleave = hideTip;
+  if (opts.onClick){
+    canvas.style.cursor = 'pointer';
+    canvas.onclick = e => { const i = idxAt(e); if (i>=0 && i<n) opts.onClick(i); };
+  }
+}
+
+// --- SVG donut with hover + legend ----------------------------------------
+function arcRing(cx,cy,ro,ri,a0,a1){
+  const large = (a1-a0) > Math.PI ? 1 : 0;
+  const p = (r,a) => [cx+r*Math.cos(a), cy+r*Math.sin(a)];
+  const [x0,y0]=p(ro,a0),[x1,y1]=p(ro,a1),[x2,y2]=p(ri,a1),[x3,y3]=p(ri,a0);
+  return `M${x0} ${y0} A${ro} ${ro} 0 ${large} 1 ${x1} ${y1} `+
+         `L${x2} ${y2} A${ri} ${ri} 0 ${large} 0 ${x3} ${y3} Z`;
+}
+function donut(el, slices, fmt){
+  el.innerHTML = '';
+  const total = slices.reduce((a,s)=>a+s.value,0);
+  if (!slices.length || total<=0){ el.innerHTML = '<div class="empty">No data.</div>'; return; }
+  const NS='http://www.w3.org/2000/svg', size=190, r=size/2, ir=r*0.58;
+  const svg = document.createElementNS(NS,'svg');
+  svg.setAttribute('viewBox',`0 0 ${size} ${size}`);
+  svg.setAttribute('width',size); svg.setAttribute('height',size);
+  svg.style.flex='0 0 auto';
+  // clicking a slice/legend row (that maps to a single item) jumps to it in review
+  const go = sl => { if (sl.id != null) location.href = '/review?link_id=' + sl.id; };
+  let a0 = -Math.PI/2;
+  slices.forEach((sl,i)=>{
+    let frac = sl.value/total; if (frac>0.9999) frac=0.9999;
+    const a1 = a0 + frac*2*Math.PI;
+    const path = document.createElementNS(NS,'path');
+    path.setAttribute('d', arcRing(r,r,r-1,ir,a0,a1));
+    path.setAttribute('fill', PAL[i%PAL.length]);
+    if (sl.id != null){ path.style.cursor='pointer'; path.addEventListener('click', ()=>go(sl)); }
+    path.addEventListener('mousemove', e => showTip(
+      `<b>${esc(sl.label)}</b><br>${fmt(sl.value)} · ${pct(sl.value/total,1)}`+
+      (sl.id!=null?`<br><span class="muted">click to review →</span>`:''), e.clientX, e.clientY));
+    path.addEventListener('mouseleave', hideTip);
+    svg.appendChild(path);
+    a0 = a1;
+  });
+  const leg = document.createElement('div'); leg.className='legend';
+  slices.forEach((sl,i)=>{
+    const row = document.createElement('div');
+    row.className = 'lgrow' + (sl.id!=null ? ' clickable' : '');
+    row.innerHTML = `<span class="sw" style="background:${PAL[i%PAL.length]}"></span>`+
+      `<span class="lgl" title="${esc(sl.label)}">${esc(sl.label)}</span>`+
+      `<span class="muted">${pct(sl.value/total,1)}</span>`;
+    if (sl.id != null) row.addEventListener('click', ()=>go(sl));
+    leg.appendChild(row);
+  });
+  el.appendChild(svg); el.appendChild(leg);
+}
+
+// --- categorical horizontal bars ------------------------------------------
+function hbars(elId, rows, opt){
+  opt = opt || {};
+  const el = document.getElementById(elId); el.innerHTML='';
+  if (!rows.length){ el.innerHTML='<div class="empty">No data.</div>'; return; }
+  const max = Math.max.apply(null, rows.map(r=>r.value).concat([1]));
+  rows.forEach((r,i)=>{
+    const d = document.createElement('div'); d.className='hb';
+    d.innerHTML = `<span class="hbl" title="${esc(r.label)}">${esc(r.label)}</span>`+
+      `<span class="hbbar"><span class="hbfill" style="width:${r.value/max*100}%;`+
+      `background:${opt.color?opt.color(r,i):PAL[i%PAL.length]}"></span></span>`+
+      `<span class="hbv">${r.text!=null?r.text:r.value}</span>`;
+    el.appendChild(d);
+  });
+}
+const pairRows = arr => arr.map(([label,value])=>({label:String(label),value}));
+
+// === RENDER ===============================================================
+// Review-pool distribution — bar HEIGHT = pick chance (prob); grouped by send-count
+// tier (dividers + "N×" labels), sorted by chance within each tier. The Height-scale
+// toggle switches between one global max and a per-tier max (each tier fills the height).
+const poolVals = D.pool.map(x=>x.p);
+const poolTip = i=>{
+  const it = D.pool[i];
+  const oneIn = it.p>0 ? Math.round(1/it.p).toLocaleString() : '∞';
+  const more = it.n>1 ? ` <span class="muted">(+${it.n-1} more song${it.n>2?'s':''})</span>` : '';
+  const dupNote = it.dup>1 ? `<br><span class="muted">↑ this song is in ${it.dup} pending items</span>` : '';
+  const aiNote = it.already_in ? `<br><span class="muted">↓ already in a playlist</span>` : '';
+  return `<b>${esc(it.t)}</b>${more}<br><span class="muted">${esc(it.k)}</span><br>`+
+    `sent <b>${it.m}×</b> · shown-next chance <b>${pct(it.p)}</b>`+ dupNote + aiNote +
+    `<br><span class="muted">≈ 1 in ${oneIn} picks</span><br>`+
+    `<span class="muted">click to review →</span>`;
+};
+const poolOpts = {barW:4, gap:1, h:240, color:i=>kcol(D.pool[i].k),
+    groups:D.pool.map(x=>x.m), groupLabel:m=>m+'×',
+    onClick:i=>{ const id=D.pool[i].id; if(id!=null) location.href='/review?link_id='+id; }};
+function renderPool(mode){
+  poolOpts.scaleMode = mode;
+  barCanvas(document.getElementById('poolCanvas'), poolVals, poolTip, poolOpts);
+  document.querySelectorAll('.scalebtn').forEach(b=>b.classList.toggle('on', b.dataset.scale===mode));
+  const hint = document.getElementById('scaleHint');
+  if (hint) hint.textContent = mode==='tier'
+    ? '— each send-count tier scaled to its own tallest bar'
+    : '— all bars scaled to the single tallest';
+  try { localStorage.setItem('poolScale', mode); } catch(e){}
+}
+let poolScale = 'global';
+try { poolScale = localStorage.getItem('poolScale') || 'global'; } catch(e){}
+renderPool(poolScale);
+document.querySelectorAll('.scalebtn').forEach(b=>{ b.onclick = ()=>renderPool(b.dataset.scale); });
+
+// kind legend under the pool chart (only kinds present in the pool)
+(function(){
+  const el = document.getElementById('kindLegend');
+  const kinds = Array.from(new Set(D.pool.map(x=>x.k)));
+  if (!kinds.length){ el.innerHTML='<span class="muted">Review pool is empty 🎉</span>'; return; }
+  el.innerHTML = kinds.map(k =>
+    `<span class="k"><span class="sw" style="background:${kcol(k)}"></span>${esc(k)}</span>`).join('');
+})();
+
+// Probability donut
+// pass prob_slices straight through (keeps each slice's `id` for click-to-review)
+donut(document.getElementById('probDonut'), D.prob_slices, v => pct(v,2));
+
+// Send-count histogram (most-sent first): #items + that tier's total pick share
+(function(){
+  const el = document.getElementById('hist');
+  const rows = D.tier_hist.slice().sort((a,b)=>b.m-a.m);
+  if (!rows.length){ el.innerHTML='<div class="empty">Review pool is empty.</div>'; return; }
+  const max = Math.max.apply(null, rows.map(r=>r.c).concat([1]));
+  rows.forEach(t=>{
+    const d = document.createElement('div'); d.className='hb';
+    d.innerHTML = `<span class="hbl">${t.m}× sent</span>`+
+      `<span class="hbbar"><span class="hbfill" style="width:${t.c/max*100}%;background:#34c77b"></span></span>`+
+      `<span class="hbv">${t.c} <span class="muted">· ${pct(t.share)} of picks</span></span>`;
+    el.appendChild(d);
+  });
+})();
+
+// Categorical breakdowns
+hbars('byKind',     pairRows(D.by_kind),     {color:r=>kcol(r.label)});
+hbars('linkStatus', pairRows(D.link_status));
+hbars('songStatus', pairRows(D.song_status));
+hbars('resMethod',  pairRows(D.res_method));
+hbars('decisions',  pairRows(D.decisions));
+hbars('bySource',   D.by_source.map(s=>({label:s.name, value:s.mentions,
+                      text:`${s.mentions} <span class="muted">· ${s.links} items</span>`})));
+hbars('playlists',  D.playlists.map(p=>({label:p.name, value:p.cached,
+                      text:`${p.cached} <span class="muted">· +${p.added}</span>`})));
+</script>
+{% endblock %}

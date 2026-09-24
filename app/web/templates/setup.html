@@ -1,0 +1,440 @@
+{% extends "base.html" %}
+{% block body %}
+{% if msg %}<div class="panel" style="border-color:var(--good)">✓ {{ msg }}</div>{% endif %}
+
+<div id="cache-progress" class="panel" style="display:none; border-color:var(--warn)">
+  <h3 style="margin-top:0">⏳ Caching playlist tracks…</h3>
+  <div id="cache-bars"></div>
+</div>
+<script>
+(function () {
+  const panel = document.getElementById('cache-progress');
+  const bars = document.getElementById('cache-bars');
+  function bar(it) {
+    const total = it.total || 0;
+    const pct = it.error ? 100 : (total ? Math.min(100, Math.round(it.cached / total * 100)) : (it.done ? 100 : 0));
+    const label = it.error ? 'failed' : (total ? `${it.cached}/${total}` : `${it.cached}`);
+    const color = it.error ? 'var(--bad)' : (it.done ? 'var(--good)' : 'var(--accent)');
+    return `<div style="margin:8px 0">
+      <div style="display:flex;justify-content:space-between;font-size:13px">
+        <span>${it.error ? '⚠ ' : (it.done ? '✓ ' : '')}${it.name}</span><span class="muted">${label}</span></div>
+      <div style="height:8px;background:var(--panel2);border-radius:6px;overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:${color};transition:width .3s"></div></div>
+    </div>`;
+  }
+  async function poll() {
+    try {
+      const r = await fetch('/setup/cache-progress');
+      const d = await r.json();
+      if ((d.items && d.items.length) && (d.active || d.items.some(i => !i.done))) {
+        panel.style.display = 'block';
+        bars.innerHTML = d.items.map(bar).join('');
+      } else if (d.items && d.items.length && d.items.every(i => i.done)) {
+        panel.style.display = 'block';
+        let tail;
+        if (d.error) {
+          tail = '<p style="color:var(--bad)">⚠ ' + d.error + '</p>';
+        } else {
+          tail = '<p style="color:var(--good)">Done — duplicates flagged & preferences learned.</p>';
+          if (d.verify) tail += '<p style="color:var(--good)">Re-checked ' + d.verify.checked +
+            ' added songs · reverted ' + d.verify.reverted + ' phantom add(s) back to review.</p>';
+        }
+        bars.innerHTML = d.items.map(bar).join('') + tail;
+        return; // stop polling
+      } else {
+        panel.style.display = 'none';
+      }
+    } catch (e) {}
+    setTimeout(poll, 1000);
+  }
+  poll();
+})();
+</script>
+<div class="panel">
+  <h1 style="margin-top:0">Setup</h1>
+  <p>YouTube Music:
+     {% if ytm_health.ok %}<span style="color:var(--good)">connected ✓</span>
+     {% elif ytm_health.transient %}<span style="color:var(--warn)">⚠ {{ ytm_health.detail }}</span>
+     {% else %}<span style="color:var(--bad)">not connected — {{ ytm_health.detail }}</span>{% endif %}
+     <span class="muted">(active mode: {{ auth.active }})</span>
+     <span class="muted">· checked live</span></p>
+
+  {% if not ytm_health.ok and ytm_health.transient %}
+  <div class="panel" style="background:var(--panel2);border-color:var(--warn);margin:8px 0">
+    <p style="margin:0">This is a <b>network/connection blip</b> (often after the laptop sleeps), <b>not</b> a login problem —
+       no need to reconnect. The app auto-retries; just reload this page in a moment.
+       <a href="/setup">↻ reload</a></p>
+  </div>
+  {% elif not ytm_health.ok %}
+  <div class="panel" style="background:var(--panel2);border-color:var(--warn);margin:8px 0">
+    <p style="margin-top:0"><b>Reconnect YouTube</b> — your Google login is expired or missing. Reconnect right here, no terminal needed.</p>
+    <button class="primary" id="oauthStart">🔑 Reconnect YouTube</button>
+    <div id="oauthFlow" style="margin-top:10px;display:none"></div>
+  </div>
+  {% else %}
+  <details style="margin:6px 0"><summary class="muted">Reconnect / switch Google account</summary>
+    <div style="margin-top:8px">
+      <button class="primary" id="oauthStart">🔑 Reconnect YouTube</button>
+      <div id="oauthFlow" style="margin-top:10px;display:none"></div>
+    </div>
+  </details>
+  {% endif %}
+
+  <form method="post" action="/setup/sync-playlists" style="margin-top:6px"><button class="primary">Sync my playlists</button></form>
+</div>
+
+<script>
+(function(){
+  const startBtn=document.getElementById('oauthStart');
+  const flow=document.getElementById('oauthFlow');
+  if(!startBtn) return;
+  let timer=null;
+  async function poll(){
+    try{
+      const d=await (await fetch('/setup/oauth/poll')).json();
+      if(d.status==='connected'){ flow.innerHTML='<p style="color:var(--good)">✓ Connected! Reloading…</p>'; setTimeout(()=>location.reload(),1200); return; }
+      if(d.status==='expired'){ flow.innerHTML='<p style="color:var(--bad)">Code expired — click Reconnect again.</p>'; startBtn.disabled=false; return; }
+      if(d.status==='error'){ flow.innerHTML='<p style="color:var(--bad)">Error: '+(d.detail||'')+'</p>'; startBtn.disabled=false; return; }
+    }catch(e){}
+    timer=setTimeout(poll,4000);
+  }
+  startBtn.onclick=async()=>{
+    startBtn.disabled=true; flow.style.display='block'; flow.innerHTML='<p class="muted">Starting…</p>';
+    try{
+      const d=await (await fetch('/setup/oauth/start',{method:'POST'})).json();
+      if(d.error){ flow.innerHTML='<p style="color:var(--bad)">'+d.error+'</p>'; startBtn.disabled=false; return; }
+      flow.innerHTML=
+        '<p>1. Open <a href="'+d.verification_url+'" target="_blank"><b>'+d.verification_url+'</b></a></p>'+
+        '<p>2. Enter this code: <b style="font-size:20px;letter-spacing:3px">'+d.user_code+'</b></p>'+
+        '<p class="muted">3. Approve access — this page will update automatically. Waiting…</p>';
+      if(timer) clearTimeout(timer);
+      poll();
+    }catch(e){ flow.innerHTML='<p style="color:var(--bad)">Failed to start.</p>'; startBtn.disabled=false; }
+  };
+})();
+</script>
+
+<div class="panel">
+  <h2 style="margin-top:0">App</h2>
+  <p class="muted" style="margin-top:0">The app runs in the background (no terminal). Use the
+    <b>Start Music Backlog Adder</b> shortcut to open it; use the button below to stop it.</p>
+  <div class="row">
+    <form method="post" action="/setup/stop-server"
+          onsubmit="return confirm('Stop the Music Backlog Adder server? The web app will close until you start it again.')">
+      <button type="submit" class="bad">🛑 Stop the app (shut down server)</button>
+    </form>
+  </div>
+  <p class="muted" style="margin-bottom:0">🔎 <b>Inspect the database yourself:</b> run
+    <code>Open DB Studio.bat</code> to browse every table in Drizzle Studio
+    (opens <code>local.drizzle.studio</code>).</p>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Sources</h2>
+  <p class="muted" style="margin-top:0">The files your backlog is imported from (stored in
+    <code>data/sources/</code>). <b>Update</b> one with a newer export — it keeps everything you
+    already have and only adds the new items. Or <b>add a new source</b>. After importing, new
+    items resolve automatically in the background (no re-cache/re-match needed).</p>
+  <table>
+    <tr><th>source</th><th>type</th><th>items</th><th>last imported</th><th>update with newer file</th></tr>
+    {% for it in sources_info %}
+    <tr>
+      <td><b>{{ it.src.name }}</b></td>
+      <td class="muted">{{ it.src.kind }}</td>
+      <td>{{ it.mentions }}</td>
+      <td class="muted">{{ it.src.last_imported_at.strftime('%Y-%m-%d %H:%M') if it.src.last_imported_at else '—' }}</td>
+      <td>
+        <form method="post" action="/setup/source/update" enctype="multipart/form-data" class="row" style="gap:6px;margin:0;align-items:center">
+          <input type="hidden" name="source_id" value="{{ it.src.id }}">
+          <input type="file" name="file" required style="max-width:230px">
+          <button class="primary" type="submit">Update</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No sources yet.</td></tr>
+    {% endfor %}
+  </table>
+
+  <h3 style="margin-bottom:6px">Add a new source</h3>
+  <p class="muted" style="margin:0 0 8px">Pick the format that matches the file — that's the parser used to read it.</p>
+  <form method="post" action="/setup/source/add" enctype="multipart/form-data">
+    <div class="row" style="gap:8px;align-items:center">
+      <input type="text" name="name" placeholder="name (e.g. LINE 2026 export)" required style="max-width:220px">
+      <select name="kind" style="max-width:230px">
+        <option value="line">LINE chat export (.txt)</option>
+        <option value="iphone">iPhone notes / plain text (.txt)</option>
+        <option value="obsidian">Obsidian / markdown (.md)</option>
+      </select>
+      <input type="file" name="file" required style="max-width:230px">
+      <button class="primary" type="submit">Add source</button>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Instagram (reels)</h2>
+  <p>Cookies: {% if ig_ready %}<span style="color:var(--good)">found ✓</span>
+     {% else %}<span style="color:var(--bad)">missing</span>{% endif %}
+     <span class="muted">— export instagram.com cookies to <code>instagram_cookies.txt</code> (re-export if it stops working).</span></p>
+  <p class="muted"><b>Stage 1 — Resolve</b> (figure out <i>what song</i> a reel is), via audio
+     fingerprint (Shazam) + caption text. In the bar:
+     <b>auto-resolved</b> = a song was identified · <b>manual</b> = couldn't identify it (→ Manual bin) ·
+     <b>failed</b> = couldn't open the reel (deleted/private/cookies). Identified songs then go to
+     <b>Stage 2 — Match</b> (find them on YouTube Music) in the Maintenance section below.</p>
+
+  <div id="ig-progress"></div>
+
+  <form method="post" action="/setup/reprocess-instagram" style="margin-top:10px">
+    <button {{ 'disabled' if not ig_ready }}>↻ Re-try only the failed + manual reels</button>
+  </form>
+  <p class="muted" style="margin-top:6px">Re-runs only the ✗ failed and 🕓 manual reels — never the ones
+     already auto-resolved.</p>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('ig-progress');
+  function render(d) {
+    if (!d.total) { box.innerHTML = '<p class="muted">No Instagram reels yet.</p>'; return; }
+    const pct = Math.round(d.processed / d.total * 100);
+    const active = d.pending > 0;
+    const barColor = active ? 'var(--accent)' : 'var(--good)';
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-size:13px">
+        <span>${active ? '⏳ Processing reels…' : '✓ All reels processed'}</span>
+        <span class="muted">${d.processed}/${d.total} (${pct}%)</span>
+      </div>
+      <div style="height:9px;background:var(--panel2);border-radius:6px;overflow:hidden;margin:6px 0">
+        <div style="height:100%;width:${pct}%;background:${barColor};transition:width .4s"></div>
+      </div>
+      <div class="row" style="gap:14px;font-size:13px">
+        <span style="color:var(--good)">✓ auto-resolved: ${d.fetched}</span>
+        <span class="muted">(Shazam ${d.by_shazam} · caption ${d.by_caption})</span>
+        <span style="color:var(--warn)">🕓 manual: ${d.manual}</span>
+        <span style="color:var(--bad)">✗ failed: ${d.failed}</span>
+        ${active ? `<span class="muted">⏳ queued: ${d.pending}</span>` : ''}
+      </div>`;
+  }
+  async function poll() {
+    try { render(await (await fetch('/setup/ig-progress')).json()); } catch (e) {}
+    setTimeout(poll, 3000);
+  }
+  poll();
+})();
+</script>
+
+<div class="panel">
+  <h2 style="margin-top:0">LLM (for messy text & multi-song videos)</h2>
+  <p>Mode: <b>{{ settings.llm_mode }}</b>
+     {% if settings.llm_mode == "pure_only" %}<span class="muted">— LLM off; set local/api/auto in Settings below</span>{% endif %}</p>
+  <p>Local (Ollama): {% if llm_status.ollama[0] %}<span style="color:var(--good)">reachable ✓</span>
+       <span class="muted">— models: {{ llm_status.ollama[1] }}</span>
+     {% else %}<span style="color:var(--bad)">not reachable</span>
+       <span class="muted">— run <code>ollama serve</code> & <code>ollama pull qwen2.5:3b</code></span>{% endif %}</p>
+  <p>API (Anthropic): {% if llm_status.api[0] %}<span style="color:var(--good)">key set ✓</span>
+     {% else %}<span class="muted">no key — set ANTHROPIC_API_KEY or create anthropic_key.txt (only needed for api/auto)</span>{% endif %}</p>
+  <form method="post" action="/setup/llm-test"><button>Test LLM</button></form>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Stage 2 — Match (find songs on YouTube Music)</h2>
+  <p class="muted">Every identified song (from any source) is searched on YouTube Music to get a
+     playable track. This is <b>separate</b> from Stage 1 above: Stage 1 finds <i>what song</i>;
+     this finds it <i>on YT Music</i>. New songs match automatically; the buttons below only
+     touch ones that need it. The bar shows matched / waiting / ✗ couldn't-match.</p>
+
+  <div id="match-progress" style="margin:10px 0"></div>
+
+  <div class="row" style="gap:10px">
+    <form method="post" action="/setup/retry-unmatched">
+      <button class="primary">↻ Retry only the failed (unmatched) songs</button>
+    </form>
+    <form method="post" action="/setup/rematch"
+          onsubmit="return confirm('Re-match ALL undecided songs (incl. already-matched ones) to YT Music versions?')">
+      <button>↻ Re-match ALL songs (incl. already matched)</button>
+    </form>
+  </div>
+  <p class="muted" style="margin-top:8px">First button only retries the ✗ failed ones (and new ones match
+     automatically). Second one re-does the whole undecided list — use after a search improvement.</p>
+</div>
+<script>
+(function () {
+  const box = document.getElementById('match-progress');
+  function render(d) {
+    if (!d.total) { box.innerHTML = ''; return; }
+    const pct = Math.round(d.matched / d.total * 100);
+    const active = d.pending > 0;
+    const color = active ? 'var(--accent)' : 'var(--good)';
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-size:13px">
+        <span>${active ? '⏳ Matching songs to YouTube Music…' : '✓ All songs matched'}</span>
+        <span class="muted">${d.matched}/${d.total} (${pct}%)</span>
+      </div>
+      <div style="height:9px;background:var(--panel2);border-radius:6px;overflow:hidden;margin:6px 0">
+        <div style="height:100%;width:${pct}%;background:${color};transition:width .4s"></div>
+      </div>
+      <div class="muted" style="font-size:13px">
+        ${active ? `⏳ ${d.pending} waiting to match · ` : ''}${d.failed ? `✗ ${d.failed} no YT Music match (Re-match to retry)` : ''}
+      </div>`;
+  }
+  async function poll() {
+    try { render(await (await fetch('/setup/match-progress')).json()); } catch (e) {}
+    setTimeout(poll, 3000);
+  }
+  poll();
+})();
+</script>
+
+<div class="panel">
+  <h2 style="margin-top:0">Auth method</h2>
+  {% set ready = auth.modes %}
+  <form method="post" action="/setup/auth-mode">
+    <table>
+      <tr><th></th><th>mode</th><th>status</th><th>what it is</th></tr>
+      {% for m, desc in [
+        ("hybrid", "yt-dlp search (free) + Data API adds — durable, low quota. Recommended."),
+        ("oauth", "Official Data API v3 for everything — durable; search uses quota (~100/day)."),
+        ("cookie_manual", "Paste browser cookies — unlimited, but expires fast (re-paste)."),
+        ("cookie_auto", "Playwright auto-cookie — best-effort; needs one-time browser login.")] %}
+        <tr>
+          <td><input type="radio" name="ytm_auth_mode" value="{{ m }}" {{ "checked" if auth.active==m }}></td>
+          <td><b>{{ m }}</b></td>
+          <td>{% if ready[m] %}<span style="color:var(--good)">ready</span>{% else %}<span class="muted">not set up</span>{% endif %}</td>
+          <td class="muted">{{ desc }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+    <div style="margin-top:10px"><button class="primary">Use selected mode</button></div>
+  </form>
+  <details style="margin-top:12px">
+    <summary>How to set each up</summary>
+    <ul class="muted">
+      <li><b>hybrid / oauth</b>: <code>python scripts\setup_dataapi.py</code> (one device login; durable).</li>
+      <li><b>cookie_manual</b>: paste request headers into <code>data\_headers_raw.txt</code>, then <code>python scripts\setup_ytmusic.py</code>.</li>
+      <li><b>cookie_auto</b>: <code>pip install playwright</code> + <code>playwright install chromium</code>, then <code>python scripts\setup_auto_cookie.py</code> and log in once.</li>
+    </ul>
+  </details>
+</div>
+
+<div class="panel">
+  <h2>Playlists to sort into</h2>
+  <form method="post" action="/setup/select-playlists">
+    <div style="max-height:320px;overflow:auto">
+      {% for pl in playlists %}
+        <label class="chk"><input type="checkbox" name="selected" value="{{ pl.id }}" {{ "checked" if pl.is_selected }}>
+          {{ pl.name }}</label>
+      {% else %}
+        <p class="muted">No playlists yet — sync first.</p>
+      {% endfor %}
+    </div>
+    <div style="margin-top:10px"><button class="good">Save selection (+ refresh cache & learn from them)</button></div>
+  </form>
+  <div class="row" style="margin-top:10px;gap:8px">
+    <form method="post" action="/setup/refresh-caches" style="margin:0">
+      <button>↻ Refresh playlist caches now (re-pull tracks + re-check duplicates)</button>
+    </form>
+    <form method="post" action="/setup/verify-added" style="margin:0">
+      <button class="primary">🔍 Re-check my added songs (fix phantom adds)</button>
+    </form>
+  </div>
+  <p class="muted" style="margin-top:6px">Refresh: use if a song you've already added isn't being flagged as a duplicate.<br>
+     Re-check added songs: re-pulls your playlists and finds songs that were marked "added" but
+     <b>aren't actually in the playlist</b> (e.g. added while YT Music was disconnected) — those are
+     sent back to review so you can add them for real.</p>
+</div>
+
+<div class="panel">
+  <h2>Settings</h2>
+  <form method="post" action="/setup/settings">
+    <div class="grid">
+      <div><label>Instagram strategy<select name="ig_strategy">
+        <option value="fingerprint_caption" {{ "selected" if settings.ig_strategy=="fingerprint_caption" }}>fingerprint + caption</option>
+        <option value="max_scrape" {{ "selected" if settings.ig_strategy=="max_scrape" }}>max scrape</option>
+      </select></label></div>
+      <div><label>LLM mode<select name="llm_mode">
+        {% for m in ["pure_only","local","api","auto"] %}
+          <option value="{{ m }}" {{ "selected" if settings.llm_mode==m }}>{{ m }}</option>
+        {% endfor %}
+      </select></label></div>
+      <div><label>LLM difficulty threshold<input type="text" name="llm_difficulty_threshold" value="{{ settings.llm_difficulty_threshold }}"></label></div>
+      <div><label>Local model (Ollama)<input type="text" name="llm_local_model" value="{{ settings.llm_local_model }}"></label></div>
+      <div><label>Auto-add enabled<select name="auto_add_enabled">
+        <option value="false" {{ "selected" if settings.auto_add_enabled=="false" }}>off</option>
+        <option value="true" {{ "selected" if settings.auto_add_enabled=="true" }}>on</option>
+      </select></label></div>
+      <div><label>Auto-add threshold<input type="text" name="auto_add_threshold" value="{{ settings.auto_add_threshold }}"></label></div>
+      <div><label>Already-in-playlist songs<select name="already_in_behavior">
+        <option value="confirm" {{ "selected" if settings.already_in_behavior=="confirm" }}>show with already-in marked (confirm to clear)</option>
+        <option value="skip" {{ "selected" if settings.already_in_behavior=="skip" }}>skip (don't show)</option>
+      </select></label></div>
+      <div><label>Dedup match (how "already in" is detected)<select name="dedup_match_mode">
+        <option value="videoid" {{ "selected" if settings.dedup_match_mode=="videoid" }}>videoId only (exact)</option>
+        <option value="videoid_name" {{ "selected" if settings.dedup_match_mode=="videoid_name" }}>videoId + name (title/artist key)</option>
+      </select></label></div>
+      <div><label>Picker stepdown <span class="muted">(0–1; higher = favour most-sent items more)</span><input type="text" name="picker_stepdown" value="{{ settings.picker_stepdown }}"></label></div>
+      <div><label>Song popularity bonus <span class="muted">(extra weight per additional item that resolves to the same song)</span><input type="text" name="pick_dup_bonus" value="{{ settings.pick_dup_bonus }}"></label></div>
+      <div><label>Already-in-playlist factor <span class="muted">(&lt;1 shows already-added songs less; e.g. 0.5 = half; never 0)</span><input type="text" name="pick_already_in_factor" value="{{ settings.pick_already_in_factor }}"></label></div>
+      <div><label>Dashboard "Others" folding<select name="others_mode">
+        <option value="threshold" {{ "selected" if settings.others_mode=="threshold" }}>threshold (fold below a % share)</option>
+        <option value="coverage" {{ "selected" if settings.others_mode=="coverage" }}>coverage (show ~X% of the chart)</option>
+      </select></label></div>
+      <div><label>Others threshold <span class="muted">(threshold mode; e.g. 0.01 = fold items under 1%)</span><input type="text" name="others_threshold" value="{{ settings.others_threshold }}"></label></div>
+      <div><label>Others coverage <span class="muted">(coverage mode; e.g. 0.5 ≈ show half the chart, rest folded)</span><input type="text" name="others_coverage" value="{{ settings.others_coverage }}"></label></div>
+      <div><label>Others buffer <span class="muted">(coverage mode; overshoot tolerance for the last tie group, e.g. 0.1)</span><input type="text" name="others_buffer" value="{{ settings.others_buffer }}"></label></div>
+      <div><label>Skip/Do-later snooze<select name="skip_delay_mode">
+        <option value="items" {{ "selected" if settings.skip_delay_mode=="items" }}>by items shown</option>
+        <option value="minutes" {{ "selected" if settings.skip_delay_mode=="minutes" }}>by minutes</option>
+        <option value="off" {{ "selected" if settings.skip_delay_mode=="off" }}>off (reappears immediately)</option>
+      </select></label></div>
+      <div><label>Snooze amount (items or minutes)<input type="text" name="skip_delay_value" value="{{ settings.skip_delay_value }}"></label></div>
+    </div>
+
+    <h3 style="margin-bottom:6px">🎬 Multi-song detection</h3>
+    <p class="muted" style="margin-top:0">Tuning for the comments→OCR→Shazam pipeline.</p>
+    <div class="grid">
+      <div><label>OCR frames per second<input type="text" name="ms_ocr_fps" value="{{ settings.ms_ocr_fps }}"></label>
+        <span class="muted" style="font-size:12px">higher = catch fast captions, slower</span></div>
+      <div><label>OCR max frames (cap)<input type="text" name="ms_ocr_max_frames" value="{{ settings.ms_ocr_max_frames }}"></label>
+        <span class="muted" style="font-size:12px">if a video would yield more frames than this, it evenly samples down to this many (spread across the whole video)</span></div>
+    </div>
+
+    <p style="margin:14px 0 4px"><b>Shazam window passes</b></p>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">Each pass sweeps the audio with its own clip length (window) and step (stride). Add several so you catch both fast cuts (short window, small stride) and long-playing songs. <code>stride &lt; window</code> = overlap. More/finer passes = more clips = slower.</p>
+    <div id="shazamPasses">
+      {% for w, st in ms_windows %}
+      <div class="row shazam-pass" style="gap:8px;margin-bottom:6px;align-items:center">
+        <span class="muted" style="font-size:13px">window</span>
+        <input type="text" name="ms_win" value="{{ w }}" style="max-width:90px"><span class="muted">s</span>
+        <span class="muted" style="font-size:13px">stride</span>
+        <input type="text" name="ms_stride" value="{{ st }}" style="max-width:90px"><span class="muted">s</span>
+        <button type="button" class="btn bad rm" style="padding:5px 10px">✕</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn" id="addPass">＋ Add a window pass</button>
+
+    <div style="margin-top:12px"><button class="primary">Save settings</button></div>
+  </form>
+</div>
+
+<script>
+(function(){
+  const wrap=document.getElementById('shazamPasses');
+  const addBtn=document.getElementById('addPass');
+  if(!wrap) return;
+  function wire(b){ b.onclick=()=>b.closest('.shazam-pass').remove(); }
+  function row(w,s){
+    const d=document.createElement('div');
+    d.className='row shazam-pass'; d.style.cssText='gap:8px;margin-bottom:6px;align-items:center';
+    d.innerHTML='<span class="muted" style="font-size:13px">window</span>'+
+      '<input type="text" name="ms_win" value="'+(w||'')+'" style="max-width:90px"><span class="muted">s</span>'+
+      '<span class="muted" style="font-size:13px">stride</span>'+
+      '<input type="text" name="ms_stride" value="'+(s||'')+'" style="max-width:90px"><span class="muted">s</span>'+
+      '<button type="button" class="btn bad rm" style="padding:5px 10px">✕</button>';
+    wire(d.querySelector('.rm')); wrap.appendChild(d);
+  }
+  wrap.querySelectorAll('.shazam-pass .rm').forEach(wire);
+  if(addBtn) addBtn.onclick=()=>row('','');
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,92 @@
+"""Filesystem paths and a few static defaults.
+
+Runtime-tunable settings (llm_mode, auto-add threshold, picker curve, etc.)
+live in the DB `settings` table, not here. This module only knows where
+things are on disk and the seed defaults for first run.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+# Project root = the folder that contains this app/ package.
+ROOT = Path(__file__).resolve().parent.parent
+
+DATA_DIR = ROOT / "data"
+CACHE_DIR = DATA_DIR / "cache"
+MULTISONG_DIR = DATA_DIR / "multisong"   # per-run artifacts (OCR frames, audio clips)
+SOURCES_DIR = DATA_DIR / "sources"       # imported source files (LINE/notes/obsidian)
+DB_PATH = DATA_DIR / "backlog.db"
+
+# Auth material for the unofficial YouTube Music client (created during setup).
+# OAuth (durable, preferred) needs both a token file (oauth.json) and the OAuth
+# client credentials (oauth_client.json: {client_id, client_secret}). Browser
+# cookies (browser_auth.json) are the fragile fallback.
+YTMUSIC_AUTH_PATH = ROOT / "browser_auth.json"
+OAUTH_TOKEN_PATH = ROOT / "oauth.json"
+OAUTH_CLIENT_PATH = ROOT / "oauth_client.json"
+
+# Official YouTube Data API v3 (durable OAuth) — a "Desktop app" OAuth client's
+# downloaded JSON, and the refresh-token store we create after the login flow.
+DATAAPI_CLIENT_PATH = ROOT / "dataapi_client.json"
+DATAAPI_TOKEN_PATH = ROOT / "dataapi_token.json"
+
+# Playwright persistent profile dir for best-effort auto-cookie mode.
+AUTO_COOKIE_PROFILE = DATA_DIR / "yt_profile"
+
+# Instagram cookies (Netscape cookies.txt) for yt-dlp — needed to read reels.
+IG_COOKIES_PATH = ROOT / "instagram_cookies.txt"
+
+# Anthropic API key for the `api`/`auto` LLM path (env ANTHROPIC_API_KEY wins).
+ANTHROPIC_KEY_PATH = ROOT / "anthropic_key.txt"
+
+# The three "main" source files the user provided, with their parser kind.
+# Paths are relative to ROOT so the project stays portable.
+DEFAULT_SOURCES = [
+    {"name": "LINE - Music stuff", "kind": "line", "path": "data/sources/[LINE]Music stuff.txt"},
+    {"name": "iPhone notes", "kind": "iphone", "path": "data/sources/From iPhone notes.txt"},
+    {"name": "Obsidian note", "kind": "obsidian", "path": "data/sources/music to add to da playlist.md"},
+]
+
+# Default values seeded into the `settings` table on first run.
+DEFAULT_SETTINGS = {
+    "ytm_auth_mode": "cookie_manual",       # cookie_manual | cookie_auto | oauth | hybrid
+    "ig_strategy": "fingerprint_caption",   # fingerprint_caption | max_scrape
+    "auto_add_enabled": "false",
+    "auto_add_threshold": "0.9",            # min confidence to auto-add
+    "already_in_behavior": "confirm",       # confirm | skip (songs already in a playlist)
+    "dedup_match_mode": "videoid",          # videoid | videoid_name (how 'already in' is matched)
+    "skip_delay_mode": "items",             # items | minutes | off (snooze on Skip/Do-later)
+    "skip_delay_value": "20",               # how many items / minutes to snooze
+    "pick_counter": "0",                    # internal: items shown so far (for items-mode)
+    "llm_mode": "pure_only",                # pure_only | local | api | auto
+    "llm_difficulty_threshold": "0.6",      # auto: escalate above this difficulty
+    "llm_local_model": "qwen2.5:3b",        # Ollama model for the local path
+    "llm_api_model": "claude-haiku-4-5-20251001",  # Anthropic model for the api path
+    # Weighted picker. Rarity curve: each lower send-count tier gets (1-stepdown)x
+    # the share of the one above it. Within a tier, items are weighted by song
+    # affinity: +dup_bonus of weight per EXTRA pending item that resolves to the same
+    # song (so a song you saved many times shows up more), and x already_in_factor
+    # if the song is already in a selected playlist (shows up less, but never zero).
+    "picker_stepdown": "0.5",
+    "pick_dup_bonus": "1.0",
+    "pick_already_in_factor": "0.5",
+    # Dashboard "Odds of being shown next" donut — how the "Others" slice is decided.
+    #  threshold: fold any item below `others_threshold` share into Others (the classic).
+    #  coverage:  show the top items until they cover ~`others_coverage` of the chart,
+    #             folding the rest; `others_buffer` is how far past coverage the LAST
+    #             equal-probability group may push before it's dropped instead.
+    "others_mode": "threshold",
+    "others_threshold": "0.01",
+    "others_coverage": "0.5",
+    "others_buffer": "0.1",
+    # Multi-song Shazam passes: JSON list of [window_s, stride_s] pairs. Each pair is a
+    # separate sweep (short windows catch fast cuts; longer ones catch sustained songs).
+    "ms_shazam_windows": "[[10, 5]]",
+}
+
+
+def ensure_dirs() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    MULTISONG_DIR.mkdir(parents=True, exist_ok=True)
+    SOURCES_DIR.mkdir(parents=True, exist_ok=True)

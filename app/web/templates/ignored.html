@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block body %}
+<div class="panel">
+  <h1 style="margin-top:0">Ignored items</h1>
+  <p class="muted">Items you permanently skipped (never show in review). Restore one
+     to send it back to the review pool.</p>
+  <table>
+    <tr><th>kind</th><th>item</th><th>sent</th><th></th></tr>
+    {% for l in items %}
+      <tr>
+        <td>{{ l.kind }}</td>
+        <td>{% if l.canonical_url %}<a href="{{ l.canonical_url }}" target="_blank">{{ l.canonical_url[:60] }}</a>{% else %}{{ l.text_key }}{% endif %}</td>
+        <td>×{{ l.times_mentioned }}</td>
+        <td>
+          <form method="post" action="/ignored/restore" style="margin:0">
+            <input type="hidden" name="link_id" value="{{ l.id }}">
+            <button type="submit">↩ Restore</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">Nothing ignored.</td></tr>
+    {% endfor %}
+  </table>
+  {{ m.pager(pg, "/ignored?") }}
+</div>
+{% endblock %}

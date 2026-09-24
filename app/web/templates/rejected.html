@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block body %}
+{% if msg %}<div class="panel" style="border-color:var(--good)">✓ {{ msg }}</div>{% endif %}
+<div class="panel">
+  <h1 style="margin-top:0">Rejected detections</h1>
+  <p class="muted">Songs where you rejected the auto-detection. They're out of the
+     review queue (they do <b>not</b> go to the manual bin). Restore one to send it
+     back to review.</p>
+  <p class="muted"><a href="/tags">Manage rejection tags →</a></p>
+  {% if all_tags %}
+  <div class="row" style="gap:6px;margin-bottom:4px;align-items:center">
+    <span class="muted">Filter by tag:</span>
+    <a class="btn {{ 'primary' if not cur_tag }}" href="/rejected">All</a>
+    {% for t in all_tags %}
+      <a class="btn {{ 'primary' if cur_tag == t.id }}" href="/rejected?tag={{ t.id }}"
+         title="{{ t.description or '' }}">{{ t.name }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <table>
+    <tr><th>song</th><th>source</th><th>tags</th><th>note</th><th></th></tr>
+    {% for it in items %}
+      {% set song = it.song %}{% set link = it.link %}
+      <tr>
+        <td>{{ song.title }}{% if song.artist %} — {{ song.artist }}{% endif %}</td>
+        <td class="muted">{% if link.canonical_url %}<a href="{{ link.canonical_url }}" target="_blank">{{ link.kind }}</a>{% else %}{{ link.text_key }}{% endif %}</td>
+        <td>{% for t in it.tags %}<span class="tag" title="{{ t.description or '' }}">{{ t.name }}</span> {% endfor %}</td>
+        <td class="muted">{{ song.user_note or "" }}</td>
+        <td>
+          {% set is_multi = it.tags | selectattr("name", "equalto", "multiple not just one") | list | length > 0 %}
+          <div class="row" style="gap:6px">
+            {% if is_multi %}
+            <form method="post" action="/multisong/run" style="margin:0"
+                  title="Run the full multi-song pipeline (comments→OCR→Shazam→LLM) and inspect every step"
+                  onsubmit="this.querySelector('button').innerText='⏳ running…'">
+              <input type="hidden" name="link_id" value="{{ link.id }}">
+              <button type="submit">🎬 Find all songs</button>
+            </form>
+            {% else %}
+            <form method="post" action="/rejected/redetect" style="margin:0"
+                  title="Try again at higher effort using the tag(s) to pick the right method">
+              <input type="hidden" name="song_id" value="{{ song.id }}">
+              <button class="primary" type="submit">🔁 Re-detect</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/rejected/restore" style="margin:0">
+              <input type="hidden" name="song_id" value="{{ song.id }}">
+              <button type="submit">↩ Restore</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No rejected songs{% if cur_tag %} with this tag{% endif %}.</td></tr>
+    {% endfor %}
+  </table>
+  {{ m.pager(pg, "/rejected?" ~ ("tag=" ~ cur_tag ~ "&" if cur_tag else "")) }}
+</div>
+{% endblock %}

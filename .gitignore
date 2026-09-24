@@ -1,0 +1,58 @@
+# ==========================================================================
+# Music Backlog Adder — .gitignore
+#
+# HARD RULE: no secrets, no personal backlog data, no runtime state in git.
+# Only *.example.* placeholder versions of the secret files are committed.
+# ==========================================================================
+
+# --- Secrets / auth material (NEVER commit — see config.py) --------------
+# Google OAuth / YouTube Data API
+oauth_client.json
+oauth.json
+dataapi_client.json
+dataapi_token.json
+# YouTube Music browser-cookie auth (fragile fallback)
+browser_auth.json
+# Instagram login cookies for yt-dlp
+instagram_cookies.txt
+# Anthropic API key (multi-song LLM combine)
+anthropic_key.txt
+# Generic secret catch-alls
+.env
+*.pem
+*.key
+
+# Keep the committed placeholder templates (belt-and-suspenders: the rules
+# above use exact names, but make doubly sure examples are never ignored)
+!*.example.json
+!*.example.txt
+
+# --- Runtime data & personal backlog (all of data/) ----------------------
+# DB (WAL/SHM), logs, cache, multisong artifacts, your source files,
+# playwright profile — all regenerated at runtime by config.ensure_dirs().
+/data/
+# DB / log catch-alls (in case one ever lands outside data/)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+*.log
+
+# --- Dependencies / build ------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+node_modules/
+
+# --- Scratch / nested project (its own git repo + personal export) -------
+just testing/
+
+# --- OS / editor cruft ---------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+.vscode/

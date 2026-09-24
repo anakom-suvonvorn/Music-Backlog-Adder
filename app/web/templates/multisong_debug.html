@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Multi-song run #{{ run.id }}{% endblock %}
+{% block body %}
+<div class="panel">
+  <div class="row" style="justify-content:space-between">
+    <h1 style="margin:0">Multi-song run #{{ run.id }}</h1>
+    <span class="pill">{{ run.status }}</span>
+  </div>
+  <p class="muted">{{ run.summary }}</p>
+  {% if embed.type == "youtube" %}
+    <iframe class="embed" src="https://www.youtube.com/embed/{{ embed.video_id }}" allow="encrypted-media" allowfullscreen></iframe>
+  {% elif embed.type == "instagram" %}
+    <p><a href="{{ embed.url }}" target="_blank">open reel ↗</a> (open it to scrub to the timestamps below)</p>
+  {% endif %}
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Result — songs found ({{ songs|length }})</h2>
+  {% for song in songs %}
+  <div class="row" style="justify-content:space-between;border-bottom:1px solid #0004;padding:8px 0">
+    <div>
+      <b>{{ song.title }}</b>{% if song.artist %} <span class="muted">— {{ song.artist }}</span>{% endif %}
+      <span class="muted">· {{ "%.0f"|format(song.confidence*100) }}%
+      {% if song.ytmusic_video_id %}· matched{% else %}· <span style="color:var(--warn)">no YT Music match</span>{% endif %}</span>
+    </div>
+    <a class="btn" href="/review?link_id={{ run.link_id }}">review →</a>
+  </div>
+  {% else %}<p class="muted">No songs produced.</p>{% endfor %}
+  {% if result.reasoning %}<p class="muted" style="margin-top:10px">LLM reasoning: {{ result.reasoning }}</p>{% endif %}
+</div>
+
+<h2>Step-by-step trace</h2>
+{% for st in trace %}
+<div class="panel">
+  <div class="row" style="justify-content:space-between">
+    <h3 style="margin:0">{{ loop.index }}. {{ st.step }}</h3>
+    <span class="muted">{{ st.duration_ms }} ms{% if st.llm_model %} · model: {{ st.llm_model }}{% endif %}</span>
+  </div>
+
+  {# --- tool steps --- #}
+  {% if st.step == "download" %}
+    <pre style="white-space:pre-wrap;font-size:12px">{{ st.output }}</pre>
+
+  {% elif st.step == "comments" %}
+    <p class="muted">source: {{ st.output.source }}{% if st.output.error %} · error: {{ st.output.error }}{% endif %}
+       · {{ st.output.comments|length }} comments</p>
+    <div style="max-height:200px;overflow:auto">
+      {% for c in st.output.comments %}<div style="font-size:13px;border-bottom:1px solid #0003;padding:3px 0">{{ c }}</div>{% endfor %}
+    </div>
+
+  {% elif st.step == "ocr" %}
+    {% set per = st.output.per_frame | default(st.output.by_frame) | default(st.output.segments) | default({}) %}
+    <p class="muted">{{ st.input.frames }} frames extracted (fps={{ st.input.fps }}, cap {{ st.input.max_frames }}) ·
+       {{ st.artifacts.frames|length }} had text · {{ per|length }} non-empty frames fed to LLM</p>
+    <p class="muted" style="margin:6px 0 2px">Exactly what was fed to the LLM (raw per-frame text, keyed by frame):</p>
+    <pre style="white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto;background:var(--panel2);padding:8px;border-radius:6px">{{ per | tojson(indent=2) }}</pre>
+    <p class="muted" style="margin:10px 0 2px">Each frame's image + the text read from it:</p>
+    <div class="row" style="flex-wrap:wrap;gap:10px;max-height:420px;overflow:auto">
+      {% for fr in st.artifacts.frames %}
+        <div style="width:180px;background:var(--panel2);border-radius:8px;padding:6px">
+          <img src="/msfiles/{{ fr.img }}" style="width:168px;border-radius:6px" loading="lazy">
+          <div class="muted" style="font-size:11px">t={{ fr.t }}s</div>
+          {% for t in fr.texts %}<div style="font-size:11px">• {{ t }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+
+  {% elif st.step == "shazam" %}
+    {% if st.input.pairs %}<p class="muted">Window/stride passes: {% for p in st.input.pairs %}<span class="pill">{{ p[0] }}s / {{ p[1] }}s</span> {% endfor %}· {{ st.input.windows }} clips total</p>{% endif %}
+    <table>
+      <tr><th>window</th><th>pass</th><th>Shazam result</th><th>listen</th></tr>
+      {% for w in st.artifacts.windows %}
+      <tr>
+        <td>{{ w.start }}–{{ w.end }}s</td>
+        <td class="muted">{% if w.win_s %}{{ w.win_s }}s/{{ w.stride_s }}s{% endif %}</td>
+        <td>{% if w.result %}<b>{{ w.result.title }}</b> — {{ w.result.artist }}{% else %}<span class="muted">no match</span>{% endif %}</td>
+        <td>{% if w.clip %}<audio controls preload="none" src="/msfiles/{{ w.clip }}" style="height:28px"></audio>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+
+  {# --- LLM steps --- #}
+  {% elif st.llm_model is defined %}
+    <p class="muted">LLM concluded {{ (st.songs or [])|length }} song(s){% if st.reasoning %} — “{{ st.reasoning }}”{% endif %}</p>
+    {% for sg in st.songs or [] %}
+      <div style="font-size:13px">• {{ sg.title }}{% if sg.artist %} — {{ sg.artist }}{% endif %}
+        <span class="muted">[{{ sg.source }}, {{ "%.0f"|format((sg.confidence or 0)*100) }}%]</span></div>
+    {% endfor %}
+    <details style="margin-top:8px">
+      <summary class="muted">prompt fed to model + raw output</summary>
+      <p class="muted" style="margin:6px 0 2px">INPUT:</p>
+      <pre style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto">{{ st.llm_input }}</pre>
+      <p class="muted" style="margin:6px 0 2px">OUTPUT:</p>
+      <pre style="white-space:pre-wrap;font-size:11px;color:var(--good)">{{ st.llm_output }}</pre>
+    </details>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

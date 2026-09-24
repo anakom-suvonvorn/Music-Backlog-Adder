@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="panel">
+  <h1 style="margin-top:0">Rejection tags</h1>
+  <p class="muted">Reusable reasons for rejecting a detection. When you reject, pick
+     any of these (and/or write a note). Future resolution/escalation can use them.</p>
+  <form method="post" action="/tags/create">
+    <div class="row">
+      <input type="text" name="name" placeholder="tag name (e.g. wrong song)" required style="max-width:240px">
+      <input type="text" name="description" placeholder="what this tag means (optional)">
+      <button class="primary" type="submit">Add tag</button>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <p class="muted">Edit a tag's name or description and Save. Renaming updates it on every
+     item that uses it automatically (items reference the tag by id, not its text).</p>
+  <table>
+    <tr><th>tag</th><th>description</th><th></th></tr>
+    {% for t in tags %}
+      <tr>
+        <td colspan="3" style="padding:0">
+          <form method="post" action="/tags/edit" class="row" style="gap:8px;margin:0;padding:7px 8px;align-items:center">
+            <input type="hidden" name="tag_id" value="{{ t.id }}">
+            <input type="text" name="name" value="{{ t.name }}" required style="max-width:240px">
+            <input type="text" name="description" value="{{ t.description or '' }}" placeholder="description (optional)" style="flex:1">
+            <button class="primary" type="submit">Save</button>
+          </form>
+        </td>
+      </tr>
+      <tr>
+        <td colspan="3" style="padding:0 8px 10px;border-bottom:1px solid #00000044">
+          <form method="post" action="/tags/delete" style="margin:0"
+                onsubmit="return confirm('Delete tag {{ t.name }}? (removes it from all items)')">
+            <input type="hidden" name="tag_id" value="{{ t.id }}">
+            <button class="bad" type="submit" style="padding:5px 10px;font-size:13px">Delete tag</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="3" class="muted">No tags yet — add a few common reasons above.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

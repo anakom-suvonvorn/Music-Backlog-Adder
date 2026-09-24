@@ -1,0 +1,24 @@
+{% macro pager(pg, base) %}
+{% if pg.pages > 1 %}
+<div class="row" style="margin-top:14px; gap:6px; align-items:center">
+  {% if pg.has_prev %}
+    <a class="btn" href="{{ base }}page=1">« first</a>
+    <a class="btn" href="{{ base }}page={{ pg.page - 1 }}">‹ prev</a>
+  {% endif %}
+  {% for n in pg.window %}
+    {% if n == pg.page %}
+      <span class="btn primary">{{ n }}</span>
+    {% else %}
+      <a class="btn" href="{{ base }}page={{ n }}">{{ n }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if pg.has_next %}
+    <a class="btn" href="{{ base }}page={{ pg.page + 1 }}">next ›</a>
+    <a class="btn" href="{{ base }}page={{ pg.pages }}">last »</a>
+  {% endif %}
+  <span class="muted">page {{ pg.page }} / {{ pg.pages }} · {{ pg.total }} items</span>
+</div>
+{% else %}
+<p class="muted" style="margin-top:10px">{{ pg.total }} item{{ "s" if pg.total != 1 }}</p>
+{% endif %}
+{% endmacro %}

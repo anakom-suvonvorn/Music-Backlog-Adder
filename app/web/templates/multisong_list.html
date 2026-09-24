@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block body %}
+<div class="panel">
+  <h1 style="margin-top:0">Multi-song runs</h1>
+  <p class="muted">Detailed runs of the multi-song pipeline (comments → OCR → windowed-Shazam → final LLM combine).
+     Click one to inspect every step. Trigger a run from the Rejected page
+     (items tagged "multiple not just one") via "🎬 Find all songs".</p>
+  <table>
+    <tr><th>when</th><th>item</th><th>status</th><th>result / progress</th><th></th></tr>
+    {% for it in items %}
+      <tr data-run="{{ it.run.id }}" data-status="{{ it.run.status }}">
+        <td class="muted">{{ it.run.created_at.strftime("%m-%d %H:%M") }}</td>
+        <td class="muted">{% if it.link.canonical_url %}<a href="{{ it.link.canonical_url }}" target="_blank">{{ it.link.kind }}</a>{% else %}{{ it.link.text_key }}{% endif %}</td>
+        <td class="ms-status"><span class="pill">{{ it.run.status }}</span></td>
+        <td class="ms-result">
+          {% if it.run.status == "running" %}
+            <div class="ms-label muted" style="font-size:12px">starting…</div>
+            <div style="height:8px;background:var(--panel2);border-radius:6px;overflow:hidden;margin-top:3px">
+              <div class="ms-bar" style="height:100%;width:0%;background:var(--accent);transition:width .3s"></div>
+            </div>
+          {% else %}
+            <span class="muted">{{ it.run.summary }}</span>
+          {% endif %}
+        </td>
+        <td class="ms-action">
+          {% if it.run.status == "running" %}
+            <span class="muted">⏳ processing…</span>
+          {% else %}
+            <div class="row" style="gap:6px">
+              <a class="btn primary" href="/multisong/{{ it.run.id }}">inspect</a>
+              <form method="post" action="/multisong/run" style="margin:0"
+                    title="Run the detection pipeline again (replaces this run)"
+                    onsubmit="this.querySelector('button').innerText='⏳…'">
+                <input type="hidden" name="link_id" value="{{ it.link.id }}">
+                <button type="submit">🔄 Re-run</button>
+              </form>
+              <form method="post" action="/multisong/revert" style="margin:0"
+                    title="Discard this run and send the item back to the Rejected page"
+                    onsubmit="return confirm('Send this item back to Rejected? The detected songs from this run will be discarded (songs you already added are kept).')">
+                <input type="hidden" name="link_id" value="{{ it.link.id }}">
+                <button type="submit" class="bad">↩ Back to rejected</button>
+              </form>
+            </div>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">No runs yet.</td></tr>
+    {% endfor %}
+  </table>
+  {{ m.pager(pg, "/multisong?") }}
+</div>
+
+<script>
+(function () {
+  function anyRunning() { return document.querySelectorAll('tr[data-status="running"]').length > 0; }
+  async function poll() {
+    if (!anyRunning()) return;
+    try {
+      const d = await (await fetch('/multisong/progress')).json();
+      const runs = d.runs || {};
+      let finished = false;
+      document.querySelectorAll('tr[data-status="running"]').forEach(tr => {
+        const p = runs[tr.getAttribute('data-run')];
+        if (!p) { finished = true; return; }  // no longer running -> done/failed
+        const pct = Math.min(100, Math.round((p.done || 0) / (p.total || 1) * 100));
+        const label = tr.querySelector('.ms-label');
+        const bar = tr.querySelector('.ms-bar');
+        if (label) label.textContent = p.label || p.phase || 'working…';
+        if (bar) bar.style.width = pct + '%';
+      });
+      if (finished) { location.reload(); return; }  // surface inspect buttons + summaries
+    } catch (e) {}
+    setTimeout(poll, 1000);
+  }
+  poll();
+})();
+</script>
+{% endblock %}
