@@ -22,7 +22,8 @@ def fetch_comments(url: str, max_c: int = 25) -> dict:
         from yt_dlp import YoutubeDL
         opts = {"quiet": True, "no_warnings": True, "skip_download": True,
                 "getcomments": True, "noplaylist": True,
-                "extractor_args": {"youtube": {"max_comments": [str(max_c)]}}}
+                "extractor_args": {"youtube": {"max_comments": [str(max_c)]}},
+                **config.YTDLP_YOUTUBE_OPTS}
         with YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
         comments = [(c.get("text") or "").strip() for c in (info.get("comments") or [])]

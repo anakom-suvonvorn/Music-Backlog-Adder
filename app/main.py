@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
@@ -24,7 +25,6 @@ from app.db.models import (
     LinkSong,
     Playlist,
     Song,
-    SongPlaylist,
     SourceFile,
 )
 from app.db.session import get_session, init_db, set_setting, get_setting
@@ -45,15 +45,19 @@ app_static_dir.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Music Backlog Adder")
 app.mount("/msfiles", StaticFiles(directory=str(app_static_dir)), name="msfiles")
+_det_audio_dir = _config_static.DATA_DIR / "detector" / "audio"
+_det_audio_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/detfiles", StaticFiles(directory=str(_det_audio_dir)), name="detfiles")
 
 # High-frequency endpoints we DON'T log per-hit (progress polls, static, live search)
 # so app.log stays about real actions, not noise.
-_LOG_SKIP = ("/msfiles", "/logs")
+_LOG_SKIP = ("/msfiles", "/detfiles", "/logs")
 
 
 def _skip_log(path: str) -> bool:
     return (path.startswith(_LOG_SKIP) or "progress" in path
-            or path in ("/review/search", "/favicon.ico"))
+            or path in ("/review/search", "/review/like-status", "/review/like-check",
+                        "/favicon.ico"))
 
 
 @app.middleware("http")
@@ -97,6 +101,8 @@ def _startup() -> None:
             pass
     threading.Thread(target=_warm_ytm, daemon=True).start()
     workers.start()
+    from app.multisong.detector import screener
+    screener.start()
     _log().info("startup complete; worker running")
 
 
@@ -115,7 +121,7 @@ def logs_page(request: Request, n: int = 400):
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str = "",
               source_id: str = "", resolution_method: str = "", status: str = "",
-              min_sends: str = "", max_sends: str = ""):
+              min_sends: str = "", max_sends: str = "", state: str | None = None):
     # Filters are strings (empty = unset) so a blank <select>/<input> never fails to
     # parse; the Explore panel consumes them, the overview charts ignore them.
     filters = {
@@ -123,6 +129,8 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
         "kind": kind.strip(),
         "resolution_method": resolution_method.strip(),
         "status": status.strip(),
+        # Not in the URL = opening the page fresh: show what still needs doing.
+        "state": (state or "").strip() or analytics.DEFAULT_STATE,
         "source_id": int(source_id) if source_id.strip().isdigit() else None,
         "min_sends": int(min_sends) if min_sends.strip().isdigit() else None,
         "max_sends": int(max_sends) if max_sends.strip().isdigit() else None,
@@ -166,7 +174,8 @@ def resolve_now():
 
 @app.get("/review", response_class=HTMLResponse)
 def review_page(request: Request, source_id: int | None = None, link_id: int | None = None,
-                force: int = 0, err: str | None = None):
+                force: int = 0, err: str | None = None, msg: str | None = None,
+                fail: str | None = None):
     with get_session() as s:
         link = None
         if link_id:  # stay on a specific item (e.g. after binning, or manual-bin review)
@@ -182,6 +191,8 @@ def review_page(request: Request, source_id: int | None = None, link_id: int | N
                 request, "review_empty.html", {"source_id": source_id}
             )
         card = review.build_card(s, link)
+        from app.multisong.detector import service as det_service
+        card["detector_hint"] = det_service.hint_for_link(s, link)
         playlists = s.scalars(select(Playlist).where(Playlist.is_selected.is_(True))).all()
         ytm = client.connection_health()  # cached; drives the "adding disabled" banner
         return TEMPLATES.TemplateResponse(
@@ -191,7 +202,7 @@ def review_page(request: Request, source_id: int | None = None, link_id: int | N
              "playlists_js": [{"id": p.id, "name": p.name} for p in playlists],
              "reject_tags": review.list_tags(s),
              "force_multi": bool(force),
-             "ytm_ok": ytm["ok"], "err": err},
+             "ytm_ok": ytm["ok"], "err": err, "msg": msg, "fail": fail},
         )
 
 
@@ -211,6 +222,35 @@ def review_search(q: str, artist: str = ""):
             pls = client.playlists_containing(s, r["videoId"]) if r.get("videoId") else []
             r["already_in"] = [{"id": p.id, "name": p.name} for p in pls]
     return JSONResponse({"ytmusic": ytm, "youtube": yt})
+
+
+@app.get("/review/op-progress")
+def review_op_progress(op: str):
+    """Polled while an add POST is in flight, so the page can show "Adding 2/5"."""
+    from fastapi.responses import JSONResponse
+    return JSONResponse(review.op_progress(op) or {})
+
+
+@app.post("/review/like-check")
+def review_like_check(link_id: int = Form(...)):
+    """Called by the review page after it loads: which of this item's songs are already
+    liked on YouTube? Network call, so it happens here and not during the render (B17)."""
+    from fastapi.responses import JSONResponse
+    try:
+        with get_session() as s:
+            res = review.sync_liked_for_link(s, link_id)
+    except Exception:
+        _log().exception("like-check failed for link %s", link_id)
+        res = {}
+    return JSONResponse({"liked": {str(k): v for k, v in res.items()}})
+
+
+@app.get("/review/like-status")
+def review_like_status(vids: str):
+    """Ratings for search results that aren't songs in the DB yet (manual song slots)."""
+    from fastapi.responses import JSONResponse
+    ids = [v for v in vids.split(",") if v][:50]
+    return JSONResponse({"ratings": client.get_ratings(ids)})
 
 
 @app.post("/review/manual-replace")
@@ -253,53 +293,55 @@ async def review_resolve(request: Request):
     """Process a whole item (per-song add/reject/confirm + notes + manual add) and
     advance. This is the single 'Confirm & next' action."""
     form = await request.form()
+    # The adds are slow network calls. In this async route they'd run on the event loop
+    # and freeze the whole server, including the progress poll, so use a worker thread.
+    return await run_in_threadpool(_review_resolve_sync, form)
+
+
+def _review_resolve_sync(form):
     link_id = int(form.get("link_id"))
     sid_raw = form.get("source_id")
     source_id = int(sid_raw) if sid_raw and str(sid_raw).isdigit() else None
+    op = form.get("op_id") or None
     with get_session() as s:
-        res = review.resolve_item(s, link_id, form)
-    if res.get("add_failed"):
-        # Some adds couldn't reach YT Music — those songs were NOT marked added and
-        # stay in review. Keep the user on the item with a clear warning.
-        url = _review_url(source_id)
-        sep = "&" if "?" in url else "?"
-        return RedirectResponse(f"{url}{sep}link_id={link_id}&err=addfail", status_code=303)
-    return RedirectResponse(_review_url(source_id), status_code=303)
+        review.op_begin(op, review.count_resolve_steps(s, link_id, form))
+        res = review.resolve_item(s, link_id, form, op=op)
+    if not res.get("outcome"):
+        return RedirectResponse(_review_url(source_id), status_code=303)
+    return _after_add(source_id, link_id, res["outcome"])
 
 
 @app.post("/review/add")
 def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=[]),
-               source_id: int | None = Form(default=None), action: str = Form(default="add")):
-    def _stay(err):
-        url = _review_url(source_id)
-        sep = "&" if "?" in url else "?"
-        return RedirectResponse(f"{url}{sep}link_id={link_id}&err={err}", status_code=303)
-
+               source_id: int | None = Form(default=None), action: str = Form(default="add"),
+               op_id: str = Form(default="")):
+    op = op_id or None
     with get_session() as s:
         link_id = s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id))
+        song = s.get(Song, song_id)
+        out = review.new_outcome()
+        review.op_begin(op, len(playlist_ids) + (1 if action == "like" else 0))
         if action == "like":
             # ♥ Like → Liked Music (+ any ticked playlists). Liking alone is valid.
             if playlist_ids:
-                r = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual")
-                if r.get("failed"):
-                    return _stay("addfail")
-            if not review.like_song(s, song_id).get("ok"):
-                return _stay("likefail")
-            return RedirectResponse(_review_url(source_id), status_code=303)
+                review.collect_add(s, out, song, review.add_song_to_playlists(
+                    s, song_id, playlist_ids, mode="manual", op=op))
+            review._op_label(op, f"{song.title} → ♥ Liked Music")
+            review.collect_like(out, song, review.like_song(s, song_id))
+            review._op_done(op)
+            return _after_add(source_id, link_id, out)
 
-        if not playlist_ids:
-            # No playlists ticked. Only valid as a "confirm it's already saved" action;
-            # otherwise it's an accidental empty submit — don't decide/advance and lose
-            # the item, keep the user here with a nudge (belt to the client-side check).
-            has_already = s.scalar(select(SongPlaylist.id).where(
-                SongPlaylist.song_id == song_id,
-                SongPlaylist.status == "already_present").limit(1))
-            if not has_already:
-                return _stay("nopick")
-        res = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual")
-    if res.get("failed"):  # couldn't add to YT — stay on the item and warn
-        return _stay("addfail")
-    return RedirectResponse(_review_url(source_id), status_code=303)
+        already = review._has_already_present(s, song_id)
+        if not playlist_ids and not already:
+            # An accidental empty submit: don't decide/advance and lose the item, keep the
+            # user here with a nudge (belt to the client-side check).
+            return RedirectResponse(_with_params(_review_url(source_id), link_id=link_id,
+                                                 err="nopick"), status_code=303)
+        res = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual", op=op)
+        review.collect_add(s, out, song, res)
+        if already and not res.get("added") and not res.get("failed"):
+            out["confirmed"].append(song.title)
+    return _after_add(source_id, link_id, out)
 
 
 @app.post("/review/reject")
@@ -365,6 +407,21 @@ def review_manual(link_id: int = Form(...), title: str = Form(...),
 
 def _review_url(source_id: int | None) -> str:
     return f"/review?source_id={source_id}" if source_id else "/review"
+
+
+def _with_params(url: str, **params) -> str:
+    q = "&".join(f"{k}={quote(str(v))}" for k, v in params.items() if v not in (None, ""))
+    return f"{url}{'&' if '?' in url else '?'}{q}" if q else url
+
+
+def _after_add(source_id: int | None, link_id: int | None, out: dict):
+    """Where to go after an add, carrying what really happened. Anything failed: stay on
+    the item so it can be retried. All good: next item, with a success banner."""
+    ok, bad = review.feedback_text(out)
+    url = _review_url(source_id)
+    if bad:
+        return RedirectResponse(_with_params(url, link_id=link_id, msg=ok, fail=bad), status_code=303)
+    return RedirectResponse(_with_params(url, msg=ok), status_code=303)
 
 
 # --- Manual bin -----------------------------------------------------------
@@ -579,11 +636,135 @@ def multisong_run(link_id: int = Form(...)):
     return RedirectResponse("/multisong", status_code=303)
 
 
+@app.post("/review/find-all")
+def review_find_all(link_id: int = Form(...), source_id: int | None = Form(default=None)):
+    """Run the pipeline on the item in front of you. It keeps the current detection and only
+    adds songs, so moving on and coming back later loses nothing."""
+    from app.multisong import pipeline
+    pipeline.start(link_id)
+    msg = "Looking for all the songs in that video. See Multi-song for progress; the item comes back with whatever it finds."
+    return RedirectResponse(_with_params(_review_url(source_id), msg=msg), status_code=303)
+
+
 @app.post("/multisong/revert")
 def multisong_revert(link_id: int = Form(...)):
     from app.multisong import pipeline
     pipeline.revert_to_rejected(link_id)
     return RedirectResponse("/rejected", status_code=303)
+
+
+# --- Training -------------------------------------------------------------
+
+_train_job: dict = {"proc": None, "name": None, "log": None}
+
+
+def _train_job_state() -> dict:
+    proc, path = _train_job["proc"], _train_job["log"]
+    tail = ""
+    if path and path.exists():
+        tail = "".join(path.read_text(encoding="utf-8", errors="replace").splitlines(True)[-14:])
+    active = proc is not None and proc.poll() is None
+    return {"active": active, "name": _train_job["name"], "tail": tail,
+            "ok": proc is not None and proc.poll() == 0}
+
+
+@app.get("/train", response_class=HTMLResponse)
+def train_page(request: Request, msg: str | None = None):
+    from app.db.models import DetectorScore
+    from app.multisong.detector import gaps as det_gaps, model as det_model, screener, service as det_service
+    metrics = None
+    path = det_model.MODEL_DIR / "metrics.json"
+    if det_model.available() and path.exists():
+        metrics = json.loads(path.read_text(encoding="utf-8"))
+    gap_metrics = None
+    if det_gaps.METRICS.exists():
+        gap_metrics = json.loads(det_gaps.METRICS.read_text(encoding="utf-8"))
+    with get_session() as s:
+        scored = s.scalar(select(func.count()).select_from(DetectorScore)
+                          .where(DetectorScore.status == "scored")) or 0
+        flagged = s.scalar(select(func.count()).select_from(DetectorScore)
+                           .where(DetectorScore.is_multi.is_(True))) or 0
+        from sqlalchemy import exists as _exists
+        waiting = s.scalar(select(func.count()).select_from(Link).where(
+            *screener._reviewable(), ~_exists().where(DetectorScore.link_id == Link.id))) or 0
+        labels = det_service.label_counts(s)
+    can_train = (Path(__file__).parent.parent / ".venv-train" / "Scripts" / "python.exe").exists()
+    return TEMPLATES.TemplateResponse(request, "train.html", {
+        "metrics": metrics, "scored": scored, "flagged": flagged, "waiting": waiting,
+        "labels": labels, "msg": msg, "can_train": can_train, "job": _train_job_state(),
+        "gap_metrics": gap_metrics,
+        "gap_min": {"videos": det_gaps.GAP_MIN_VIDEOS, "seconds": det_gaps.GAP_MIN_SECONDS}})
+
+
+def _start_training(name: str, script: str) -> None:
+    """Training runs as its own process (GPU, separate venv), so even a hard crash in it can't
+    take the app down (B19), and the current model stays live until the new one is ready."""
+    import subprocess
+    root = Path(__file__).parent.parent
+    py = root / ".venv-train" / "Scripts" / "python.exe"
+    if not py.exists() or _train_job_state()["active"]:
+        return
+    log_path = _config_static.DATA_DIR / "detector" / "train.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    out = open(log_path, "w", encoding="utf-8")
+    env = {**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}
+    _train_job.update(name=name, log=log_path, proc=subprocess.Popen(
+        [str(py), script], cwd=str(root), stdout=out,
+        stderr=subprocess.STDOUT, env=env, creationflags=subprocess.CREATE_NO_WINDOW))
+    _log().info("%s started", name)
+
+
+@app.post("/train/retrain")
+def train_retrain():
+    _start_training("Training", "scripts/detector_train.py")
+    return RedirectResponse("/train", status_code=303)
+
+
+@app.post("/train/retrain-gaps")
+def train_retrain_gaps():
+    _start_training("Gap training", "scripts/gap_train.py")
+    return RedirectResponse("/train", status_code=303)
+
+
+@app.get("/train/job-progress")
+def train_job_progress():
+    from fastapi.responses import JSONResponse
+    return JSONResponse(_train_job_state())
+
+
+@app.get("/train/multisong", response_class=HTMLResponse)
+def train_label_page(request: Request, link_id: int | None = None, order: str = "multi",
+                     prev: int | None = None):
+    from app.multisong.detector import service as det_service
+    order = order if order in ("multi", "unsure") else "multi"
+    with get_session() as s:
+        link = s.get(Link, link_id) if link_id else det_service.next_to_label(s, order)
+        meta = json.loads(link.metadata_json) if link and link.metadata_json else {}
+        return TEMPLATES.TemplateResponse(request, "train_label.html", {
+            "link": link, "labels": det_service.label_counts(s), "order": order, "prev": prev,
+            "meta_title": (meta.get("title") or "") if meta else ""})
+
+
+@app.get("/train/multisong/{link_id}/data")
+def train_label_data(link_id: int):
+    from fastapi.responses import JSONResponse
+    from app.multisong.detector import service as det_service
+    with get_session() as s:
+        return JSONResponse(det_service.label_page_data(s, link_id))
+
+
+@app.post("/train/multisong/label")
+def train_label_save(link_id: int = Form(...), label: str = Form(...), sections: str = Form(default=""),
+                     duration: float = Form(default=0.0), order: str = Form(default="multi")):
+    from app.multisong.detector import service as det_service
+    if label in ("multi", "single", "unsure", "sections"):
+        marked = det_service.parse_sections(sections) if label == "sections" else []
+        # "Save the songs" with nothing marked says nothing, so it isn't saved.
+        if label != "sections" or marked:
+            with get_session() as s:
+                det_service.save_label(s, link_id, label, marked, duration)
+    order = order if order in ("multi", "unsure") else "multi"
+    return RedirectResponse(f"/train/multisong?order={order}&prev={link_id}", status_code=303)
 
 
 @app.get("/llm", response_class=HTMLResponse)
@@ -682,12 +863,17 @@ def setup_page(request: Request, msg: str | None = None):
                          "already_in_behavior",
                          "dedup_match_mode",
                          "skip_delay_mode", "skip_delay_value", "llm_local_model",
-                         "ms_ocr_fps", "ms_ocr_max_frames", "ms_shazam_windows"]
+                         "ms_ocr_fps", "ms_ocr_max_frames", "ms_shazam_windows",
+                         "ms_shazam_mode", "ms_gap_skip", "ms_screen_enabled", "ms_screen_gap_s",
+                         "ms_auto_run", "ms_auto_daily_limit", "ms_auto_min_hit_rate"]
         ms_defaults = {"ms_ocr_fps": "1.0", "ms_ocr_max_frames": "80",
                        "ms_shazam_windows": "[[10, 5]]", "picker_stepdown": "0.5",
                        "pick_dup_bonus": "1.0", "pick_already_in_factor": "0.5",
                        "others_mode": "threshold", "others_threshold": "0.01",
-                       "others_coverage": "0.5", "others_buffer": "0.1"}
+                       "others_coverage": "0.5", "others_buffer": "0.1",
+                       "ms_shazam_mode": "smart", "ms_gap_skip": "true", "ms_screen_enabled": "true",
+                       "ms_screen_gap_s": "30", "ms_auto_run": "true", "ms_auto_daily_limit": "10",
+                       "ms_auto_min_hit_rate": "0.1"}
         settings = {k: (get_setting(s, k) or ms_defaults.get(k)) for k in settings_keys}
         from app.multisong import pipeline as _msp
         ms_windows = _msp._shazam_pairs(s)  # [(window, stride), ...] for the UI
@@ -985,6 +1171,13 @@ def setup_settings(request: Request,
                    dedup_match_mode: str = Form(default="videoid"),
                    ms_ocr_fps: str = Form(default="1.0"),
                    ms_ocr_max_frames: str = Form(default="80"),
+                   ms_shazam_mode: str = Form(default="smart"),
+                   ms_gap_skip: str = Form(default="true"),
+                   ms_screen_enabled: str = Form(default="true"),
+                   ms_screen_gap_s: str = Form(default="30"),
+                   ms_auto_run: str = Form(default="true"),
+                   ms_auto_daily_limit: str = Form(default="10"),
+                   ms_auto_min_hit_rate: str = Form(default="0.1"),
                    ms_win: list[str] = Form(default=[]),
                    ms_stride: list[str] = Form(default=[])):
     # Build the Shazam window/stride passes from the repeatable rows.
@@ -1014,6 +1207,9 @@ def setup_settings(request: Request,
             "llm_local_model": llm_local_model, "dedup_match_mode": dedup_match_mode,
             "ms_ocr_fps": ms_ocr_fps, "ms_ocr_max_frames": ms_ocr_max_frames,
             "ms_shazam_windows": ms_shazam_windows,
+            "ms_shazam_mode": ms_shazam_mode, "ms_gap_skip": ms_gap_skip, "ms_screen_enabled": ms_screen_enabled,
+            "ms_screen_gap_s": ms_screen_gap_s, "ms_auto_run": ms_auto_run,
+            "ms_auto_daily_limit": ms_auto_daily_limit, "ms_auto_min_hit_rate": ms_auto_min_hit_rate,
         }.items():
             set_setting(s, k, v)
     return RedirectResponse("/setup", status_code=303)

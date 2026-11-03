@@ -5,11 +5,18 @@ sqlalchemy>=2.0
 jinja2>=3.1
 python-multipart>=0.0.9
 httpx>=0.27
-yt-dlp>=2024.0.0
+yt-dlp>=2026.10.26
+yt-dlp-ejs>=0.8       # YouTube's JavaScript challenges; also needs Node (or Deno) on PATH
 ytmusicapi>=1.7.0
 
 # --- Phase 2 (Instagram fingerprint) --- (requires ffmpeg on PATH)
 shazamio>=0.7
+
+# --- Multi-song pipeline + detector ---
+rapidocr-onnxruntime>=1.4
+# (Training the detector uses its own venv: see requirements-train.txt.)
+numpy>=2.0
+onnxruntime>=1.20
 
 # --- Auth: official YouTube Data API v3 (OAuth) backend ---
 google-api-python-client>=2.0
@@ -20,6 +27,6 @@ google-auth-httplib2>=0.2
 # playwright>=1.40   # uncomment + `playwright install chromium` for cookie_auto mode
 
 # --- Phase 3+ (LLM multi-path + web search) ---
-# anthropic>=0.40       # api LLM path
+anthropic>=0.40         # api LLM path + the multi-song final combine
 # ddgs>=6.0             # web search tool
 # ollama is used via its local HTTP API (no python dep required)

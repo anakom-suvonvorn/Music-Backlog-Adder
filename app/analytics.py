@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -37,8 +37,47 @@ def _fnum(val, default: float) -> float:
 # match COUNT is always exact.
 _EXPLORE_CAP = 300
 
+# Explore's "where is this item at" filter. Opening the dashboard defaults to `todo`, so
+# it isn't mostly a list of things already dealt with.
+DEFAULT_STATE = "todo"
+EXPLORE_STATES = [
+    ("todo", "Still to do (review + manual)"),
+    ("reviewable", "In the review queue"),
+    ("manual", "Needs manual (no song found)"),
+    ("added", "Added to a playlist / liked"),
+    ("done", "Decided (nothing left to review)"),
+    ("rejected", "Has a rejected detection"),
+    ("all", "All items"),
+]
 
-def _filter_conditions(f: dict) -> list:
+
+def _state_condition(state: str, decided: tuple[str, ...]):
+    """SQL condition for one EXPLORE_STATES value. `reviewable` is the picker's own pool
+    query (minus transient snooze), so it can't disagree with what review actually serves."""
+    reviewable = and_(Link.fetch_status == "fetched",
+                      exists(_pending_song_exists_for_link(decided)))
+    manual = Link.fetch_status.in_(("needs_manual", "failed"))
+    if state == "reviewable":
+        return reviewable
+    if state == "manual":
+        return manual
+    if state == "todo":
+        return or_(reviewable, manual)
+    if state == "added":
+        return Link.id.in_(
+            select(LinkSong.link_id)
+            .join(SongPlaylist, SongPlaylist.song_id == LinkSong.song_id)
+            .where(SongPlaylist.status.in_(("added", "auto_added"))))
+    if state == "done":
+        return and_(Link.fetch_status == "fetched", not_(reviewable))
+    if state == "rejected":
+        return Link.id.in_(
+            select(LinkSong.link_id).join(Song, Song.id == LinkSong.song_id)
+            .where(Song.status == "rejected"))
+    return None  # "all"
+
+
+def _filter_conditions(f: dict, decided: tuple[str, ...] = _DECIDED) -> list:
     """Build the WHERE clauses for the Explore filter, reusable across queries.
 
     Text search (`q`) spans every text surface of an item: the link's text_key
@@ -47,6 +86,9 @@ def _filter_conditions(f: dict) -> list:
     the user note, AND the resolved song fields (title/artist/album/context).
     """
     conds: list = []
+    state_cond = _state_condition(f.get("state") or DEFAULT_STATE, decided)
+    if state_cond is not None:
+        conds.append(state_cond)
     if f.get("kind"):
         conds.append(Link.kind == f["kind"])
     if f.get("status"):
@@ -89,8 +131,13 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
     the whole match set. Pick-chance stays the GLOBAL value (from the full pool) so
     the number is truthful, not a renormalized subset figure.
     """
-    conds = _filter_conditions(f)
-    active = bool(conds)
+    behavior = get_setting(s, "already_in_behavior", "confirm") or "confirm"
+    conds = _filter_conditions(f, _DECIDED_SKIP if behavior == "skip" else _DECIDED)
+    state = f.get("state") or DEFAULT_STATE
+    # "active" = narrowed beyond what a fresh page shows (drives Clear + the breakdown).
+    active = state != DEFAULT_STATE or any(
+        f.get(k) not in (None, "") for k in
+        ("q", "kind", "status", "resolution_method", "source_id", "min_sends", "max_sends"))
 
     total = s.scalar(select(func.count()).select_from(Link).where(*conds))
     links = s.scalars(
@@ -126,14 +173,29 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
             if name not in src_map[lid]:
                 src_map[lid].append(name)
 
+    added_ids: set[int] = set()
+    if ids:
+        added_ids = set(s.scalars(
+            select(LinkSong.link_id)
+            .join(SongPlaylist, SongPlaylist.song_id == LinkSong.song_id)
+            .where(LinkSong.link_id.in_(ids),
+                   SongPlaylist.status.in_(("added", "auto_added")))).all())
+
     items = []
     for lk in links:
         label = title_map.get(lk.id) or (
             (lk.text_key or lk.canonical_url or "").strip()[:100] or f"[{lk.kind}]")
         chance = chance_by_link.get(lk.id)
+        if chance is not None:
+            state_label = "to review"
+        elif lk.fetch_status != "fetched":
+            state_label = lk.fetch_status
+        else:
+            state_label = "added" if lk.id in added_ids else "decided"
         items.append({
             "id": lk.id, "t": label, "k": lk.kind, "m": lk.times_mentioned,
-            "status": lk.fetch_status, "method": method_map.get(lk.id, "—"),
+            "status": lk.fetch_status, "state": state_label,
+            "method": method_map.get(lk.id, "—"),
             "sources": src_map.get(lk.id, []),
             "chance": chance, "in_pool": chance is not None,
         })
@@ -375,11 +437,13 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
             "kind": filters.get("kind", "") or "",
             "resolution_method": filters.get("resolution_method", "") or "",
             "status": filters.get("status", "") or "",
+            "state": filters.get("state") or DEFAULT_STATE,
             "source_id": filters.get("source_id"),
             "min_sends": filters.get("min_sends"),
             "max_sends": filters.get("max_sends"),
         },
         "filter_options": {
+            "states": EXPLORE_STATES,
             "kinds": [k for k, _ in by_kind],
             "statuses": [k for k, _ in link_status],
             "methods": [k for k, _ in res_method if k != "unknown"],

@@ -290,7 +290,51 @@ def like_song(video_id: str) -> bool:
     fn = getattr(get_backend(), "rate_song", None)
     if fn is None:
         raise RuntimeError("This YouTube Music mode can't 'like' songs.")
-    return bool(fn(video_id))
+    ok = bool(fn(video_id))
+    if ok:
+        _rating_cache[video_id] = (_time.time(), "like")
+    return ok
+
+
+# Ratings barely change and this is hit on every review page, so remember them briefly.
+_rating_cache: dict[str, tuple[float, str]] = {}
+_RATING_TTL = 600.0
+
+
+def get_ratings(video_ids: list[str]) -> dict[str, str]:
+    """{videoId: rating} from YouTube, cached. Missing ids mean "unknown" (cookie modes
+    can't tell, or the call failed), which must never read as liked or not liked. Makes a
+    network call on a cache miss, so never call this from a page render (B17)."""
+    ids = [v for v in dict.fromkeys(video_ids) if v]
+    now = _time.time()
+    out = {v: _rating_cache[v][1] for v in ids
+           if v in _rating_cache and now - _rating_cache[v][0] < _RATING_TTL}
+    missing = [v for v in ids if v not in out]
+    if not missing:
+        return out
+    try:
+        fn = getattr(get_backend(), "get_ratings", None)
+        fresh = fn(missing) if fn else {}
+    except Exception:
+        return out
+    for v, r in fresh.items():
+        _rating_cache[v] = (now, r)
+        out[v] = r
+    return out
+
+
+def describe_add_error(e: Exception) -> str:
+    """Short human reason for a failed add/like, shown on the review page."""
+    if "QuotaExceeded" in type(e).__name__ or "quotaExceeded" in str(e):
+        return "YouTube's daily API quota is used up (resets at midnight Pacific)"
+    kind = _classify_error(e)
+    if kind == "auth":
+        return "YouTube Music login expired, reconnect in Setup"
+    if kind == "unconfigured":
+        return "YouTube Music isn't connected"
+    if kind == "network":
+        return "couldn't reach YouTube (network problem), try again"
+    return f"YouTube refused it: {str(e)[:140]}"
 
 
 # --- Suggestion bootstrap -------------------------------------------------

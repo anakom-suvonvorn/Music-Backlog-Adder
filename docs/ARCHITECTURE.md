@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-07-06._
+_Last updated: 2026-11-02._
 
 ---
 
@@ -120,6 +120,9 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 - **Playlist cache refresh** (`workers.refresh_selected_async(verify=False)`): refresh each selected playlist's `playlist_track_cache` (with per-playlist progress), then `recheck_duplicates` + `bootstrap_suggestions`; optional `verify_added_songs`. State in `workers._cache_progress` (`{active, items[], error, verify}`), polled at `/setup/cache-progress`. Skips the dedup/learn passes and surfaces a friendly error if refresh failed (e.g. auth dead) — never claims success on stale data.
 - **Multi-song run** (`multisong.pipeline.start`): `_PROGRESS[run_id]` + `MultiSongRun.progress_json`, polled at `/multisong/progress`. The list page shows a per-run bar and swaps to "inspect" when done.
 - **Instagram / match reprocess** progress: `/setup/ig-progress`, `/setup/match-progress`.
+- **Add in flight** (`review._OPS`, D27): the form posts an `op_id`, the route runs in a threadpool, the page polls `/review/op-progress?op=` while the POST is still open. The one case where progress belongs to a request rather than a background thread.
+- **Detector retrain**: a subprocess in `.venv-train` (so a crash can't take the server, B19), its log polled at `/train/job-progress`.
+- **Detector screener** (`detector/screener.py`): its own daemon thread, one video every `ms_screen_gap_s`, started at app startup. No model = does nothing.
 
 ---
 
@@ -133,6 +136,8 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 - **Single-song item** (`card.songs` length == 1, unless `force_multi`): the **original UI** — per-song `/review/add` (checkboxes, auto-advance) + `/review/reject` (tags+note, auto-advance) + a live-search "replace this detection" (`/review/manual-replace`).
 - **Multi-song item** (length != 1): one big form → `/review/resolve` → `review.resolve_item`. Per-song `add_<sid>` (playlists), `reject_<sid>` (DISCARD that one detection → `status='discarded'`, item stays), `confirm_<sid>`, `note_<sid>`; plus `item_note` and manual live-searched songs (`m_indices`, `m_vid/title/artist/add_<i>`). One "Confirm & next"; a separate "Reject whole item" (`/review/reject-item` → for multisong-derived items, `pipeline.revert_to_rejected`, else reject all shown).
 - Shared: bin (rabbit_hole/do_later, non-terminal toggle), skip (snooze), do-later (snooze+bin), ignore (permanent, restorable).
+
+**Likes:** the page loads without asking YouTube (B17), then `POST /review/like-check` calls `videos.getRating` for its videoIds. A liked song gets an `already_present` row on the `LM` stand-in playlist (D23), and the page swaps the button for "already liked". An add to `LM` that fails is reported like any other (D10).
 
 **KEY invariant:** adding does **not** change `Song.status` (stays `resolved`); the decision lives on `SongPlaylist.status`. The picker's `_DECIDED` set is what removes an item from the queue.
 
@@ -152,22 +157,27 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 
 ## 12. Multi-song detection pipeline (`app/multisong/`)
 
-Deliberate, user-triggered (Rejected page "🎬 Find all songs" on items tagged "multiple not just one"). Plain Python (NOT LangGraph) so every step is recorded.
+Started three ways: by the user from the Rejected page on items tagged "multiple not just one", by the user from review ("🔍 Find all songs", when the detector flags an item), or by the screener (`auto=True`). Plain Python (NOT LangGraph) so every step is recorded.
 
 `pipeline.start(link_id)`:
 1. Delete any prior run for the link (+ its `data/multisong/<id>/` artifacts) — **one run per link**.
-2. Supersede the link's currently-`rejected` original detection (`status='superseded'`) so it leaves the Rejected page.
+2. Unless `auto`, supersede the link's currently-`rejected` original detection (`status='superseded'`) so it leaves the Rejected page. Compute `keep_live`: does a resolved, non-multisong song exist?
 3. Create `MultiSongRun(status='running')`, spawn a thread → `_run_core`.
 
 `_run_core` (records everything into `trace_json`, updates `progress_json`):
 - **download** (yt-dlp, IG cookies; keeps video + extracts mp3) → also captures title/caption/uploader as evidence meta.
 - **comments** (YT via yt-dlp; IG best-effort cookie scrape).
 - **OCR** — `media.extract_frames` (ffmpeg `fps=N`, cap `ms_ocr_max_frames`; if more frames than cap, evenly sample down across the WHOLE video) → `tools.ocr_frames` (RapidOCR) → `tools.ocr_by_frame` = raw per-frame `{frame_i: text}` fed to the LLM (no grouping/stripping — the LLM decides).
-- **windowed Shazam** — for EACH configured `(window, stride)` pass (`ms_shazam_windows` JSON), cut overlapping clips (`media.cut_audio_windows`, unique `prefix` per pass) → `tools.shazam_windows` → distinct songs.
+- **Shazam** — `ms_shazam_mode=smart` (default): `_smart_shazam` asks the detector for cuts and `gaps.find_gaps` for no-music ranges (silence, plus the gap model once trained; off with `ms_gap_skip`), makes segments that leave those ranges out (`signals.plan_segments`), probes one window per segment and retries up to 3 positions where nothing hit. If that recognises nothing, or there's no model, or mode is `exhaustive`: for EACH configured `(window, stride)` pass (`ms_shazam_windows` JSON), cut overlapping clips (`media.cut_audio_windows`, unique `prefix` per pass) → `tools.shazam_windows` → distinct songs. The trace's `mode` says which happened (`smart`, `smart+fallback`, `exhaustive`).
 - **final combine** — `llm_combine.combine(evidence)` — ONE LLM pass over {meta, comments, ocr(per-frame), shazam}. Prefers Claude API, falls back to local Ollama, then raw Shazam hits. Prompt: treat OCR titles as first-class evidence, only report evidence-backed songs, ignore UI/date/view-count noise.
-- **persist** — supersede prior songs on the link, create `Song(resolution_method='multisong')` per result, match synchronously.
+- **auto guard** (automatic runs only) — `_held_back`: Shazam hit rate under `ms_auto_min_hit_rate`, or fewer than 2 different songs heard, means nothing is applied; `result_json.held = true`, recorded as an `auto_guard` step. Review keeps offering "Find all songs anyway". (B24/D24)
+- **persist** — `keep_live`: found <=1 changes nothing; otherwise `_add_new_songs` adds next to the original (deduped by title + videoId, replaces only an earlier run's songs). Not `keep_live`: `_persist_songs` supersedes prior songs on the link, creates `Song(resolution_method='multisong')` per result, matches synchronously.
 
 Debug screen `/multisong/<id>` renders the full trace: per-frame OCR + images (served from `/msfiles` StaticFiles), per-window Shazam result + playable clip, the exact LLM prompt/output/model. "Back to rejected" (`/multisong/revert`) discards the run and restores the original rejected entry (keeps songs the user actually added).
+
+### The detector (`app/multisong/detector/`)
+
+Design and results: `docs/MULTISONG_DETECTOR.md`. Flow: `features` (ffmpeg → 16 kHz log-mel, shared with training) → `model.predict_mel` (ONNX on CPU, reloaded when the file changes; returns `p_multi`, `cuts`, `probe_cuts`) → `service.score_link` (fetch or reuse audio, write `detector_scores`). The screener loop calls that for the next unscored video (most-sent first), then `_auto_run_next` starts the highest-scoring flagged video that hasn't been run, within the daily cap. `service.hint_for_link` feeds the review banner: shown if flagged and no run has handled it (a held run hasn't).
 
 ---
 

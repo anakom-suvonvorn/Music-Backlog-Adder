@@ -28,8 +28,11 @@ def download(url: str, run_dir: str) -> dict:
         "keepvideo": True,
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3"}],
     }
-    if _is_instagram(url) and config.IG_COOKIES_PATH.exists():
-        opts["cookiefile"] = str(config.IG_COOKIES_PATH)
+    if _is_instagram(url):
+        if config.IG_COOKIES_PATH.exists():
+            opts["cookiefile"] = str(config.IG_COOKIES_PATH)
+    else:
+        opts.update(config.YTDLP_YOUTUBE_OPTS)
     try:
         with YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -74,6 +77,25 @@ def extract_frames(video: str, run_dir: str, fps: float = 1.0, max_frames: int =
         # frame index -> approx timestamp (seconds) given fps
         t = round((int(f.split("_")[1].split(".")[0]) - 1) / fps, 1)
         out.append({"t": t, "path": os.path.join(fdir, f), "name": f})
+    return out
+
+
+def cut_audio_at(audio: str, run_dir: str, starts: list[int], duration: float | None,
+                 window_s: int = 10, prefix: str = "smart-") -> list[dict]:
+    """Cut one window per requested start time (the smart Shazam plan). Same output shape as
+    cut_audio_windows, so the rest of the pipeline and the debug screen don't care which."""
+    if not audio or not os.path.exists(audio):
+        return []
+    wdir = os.path.join(run_dir, "windows")
+    os.makedirs(wdir, exist_ok=True)
+    out = []
+    for start in starts:
+        clip = os.path.join(wdir, f"w_{prefix}{start:03d}.mp3")
+        subprocess.run(["ffmpeg", "-y", "-ss", str(start), "-t", str(window_s), "-i", audio,
+                        "-acodec", "libmp3lame", clip], capture_output=True)
+        if os.path.exists(clip):
+            end = start + window_s
+            out.append({"start": start, "end": min(end, int(duration)) if duration else end, "path": clip})
     return out
 
 

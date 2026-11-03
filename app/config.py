@@ -36,6 +36,11 @@ AUTO_COOKIE_PROFILE = DATA_DIR / "yt_profile"
 # Instagram cookies (Netscape cookies.txt) for yt-dlp — needed to read reels.
 IG_COOKIES_PATH = ROOT / "instagram_cookies.txt"
 
+# yt-dlp needs a JavaScript runtime to fetch YouTube media, and only auto-detects Deno. Without
+# one it can still read a video's info, but its downloads fail with HTTP 403. Node is here anyway
+# (Drizzle Studio uses it), so point it there. Merge into any options used on YouTube.
+YTDLP_YOUTUBE_OPTS = {"js_runtimes": {"node": {}}}
+
 # Anthropic API key for the `api`/`auto` LLM path (env ANTHROPIC_API_KEY wins).
 ANTHROPIC_KEY_PATH = ROOT / "anthropic_key.txt"
 
@@ -82,6 +87,15 @@ DEFAULT_SETTINGS = {
     # Multi-song Shazam passes: JSON list of [window_s, stride_s] pairs. Each pair is a
     # separate sweep (short windows catch fast cuts; longer ones catch sustained songs).
     "ms_shazam_windows": "[[10, 5]]",
+    # Multi-song detector. smart = probe only around predicted cuts (falls back to the full
+    # sweep when there's no model, or when smart finds nothing); exhaustive = always sweep.
+    "ms_shazam_mode": "smart",
+    "ms_gap_skip": "true",           # smart mode doesn't probe parts with no music (the sweep still does)
+    "ms_screen_enabled": "true",     # score undecided videos in the background
+    "ms_screen_gap_s": "30",         # seconds between videos (each is an Instagram request)
+    "ms_auto_run": "true",           # run the pipeline by itself on flagged videos
+    "ms_auto_daily_limit": "10",     # most automatic runs per 24 h (each can use an LLM call)
+    "ms_auto_min_hit_rate": "0.1",   # an automatic run below this Shazam hit rate changes nothing
 }
 
 

@@ -24,11 +24,39 @@ from app.db.models import (
     SongPlaylist,
     SongRejectionTag,
 )
+from app.logsetup import log as _log
 from app.ytmusic import client
 
 
 def _now():
     return datetime.now(timezone.utc)
+
+
+# Live progress of an add action, polled by the review page while the form POST is in
+# flight ("Adding 2/5"). Keyed by a client-made op id; in-memory and best-effort.
+_OPS: dict[str, dict] = {}
+
+
+def op_begin(op: str | None, total: int) -> None:
+    if not op:
+        return
+    if len(_OPS) > 50:
+        _OPS.clear()
+    _OPS[op] = {"done": 0, "total": total, "label": "Starting…"}
+
+
+def _op_label(op: str | None, label: str) -> None:
+    if op and op in _OPS:
+        _OPS[op]["label"] = label
+
+
+def _op_done(op: str | None) -> None:
+    if op and op in _OPS:
+        _OPS[op]["done"] += 1
+
+
+def op_progress(op: str) -> dict | None:
+    return _OPS.get(op)
 
 
 def embed_for_link(link: Link) -> dict:
@@ -41,6 +69,24 @@ def embed_for_link(link: Link) -> dict:
     if link.kind == "spotify":
         return {"type": "spotify", "url": link.canonical_url}
     return {"type": "text", "text": link.text_key or link.canonical_url}
+
+
+def _source_video(s: Session, link: Link, meta: dict, songs: list[Song]) -> dict | None:
+    """The link's own YouTube video as an addable candidate, for when you want the video
+    itself rather than (or as well as) the song detected from it. None for non-YouTube
+    links, and when a detection already IS this exact video."""
+    embed = embed_for_link(link)
+    vid = embed.get("video_id") if embed["type"] == "youtube" else None
+    if not vid or any(sg.ytmusic_video_id == vid for sg in songs):
+        return None
+    return {
+        "videoId": vid,
+        "title": meta.get("title") or link.canonical_url,
+        "artist": meta.get("channel") or meta.get("uploader") or "",
+        "source": "youtube",
+        "already_in": [{"id": p.id, "name": p.name}
+                       for p in client.playlists_containing(s, vid)],
+    }
 
 
 def build_card(s: Session, link: Link) -> dict:
@@ -60,15 +106,22 @@ def build_card(s: Session, link: Link) -> dict:
     has_variants = any(sg.role == "original" for sg in songs)
     # Show detected versions first, then their originals.
     songs.sort(key=lambda sg: 0 if sg.role == "detected" else 1)
+    lm_id = s.scalar(select(Playlist.id).where(Playlist.ytmusic_playlist_id == _LIKED_MUSIC_PID))
 
     songs_out = []
     for song in songs:
         already_ids = {
             sp.playlist_id for sp in song.playlists if sp.status == "already_present"
         }
+        # Already added/confirmed here (e.g. the part of a multi-playlist add that worked
+        # before another failed). Offering these again would put a duplicate on YouTube.
+        done_ids = {
+            sp.playlist_id for sp in song.playlists
+            if sp.status in ("added", "auto_added", "confirmed")
+        }
         # Addable checkboxes = ranked selected playlists MINUS the ones it's already in.
         ranked = [(pl, sc) for pl, sc in suggest.rank_playlists(s, song)
-                  if pl.id not in already_ids]
+                  if pl.id not in already_ids and pl.id not in done_ids]
         if song.role == "original":
             role_label = "⭐ Original version"
         elif has_variants:
@@ -81,6 +134,8 @@ def build_card(s: Session, link: Link) -> dict:
                 "role_label": role_label,
                 "ranked_playlists": ranked,
                 "already_present": [s.get(Playlist, pid) for pid in already_ids],
+                "done_in": [s.get(Playlist, pid) for pid in done_ids],
+                "liked": lm_id is not None and lm_id in (already_ids | done_ids),
                 "yt_embed_id": song.ytmusic_video_id,
             }
         )
@@ -93,6 +148,7 @@ def build_card(s: Session, link: Link) -> dict:
     return {
         "link": link,
         "embed": embed_for_link(link),
+        "source_video": _source_video(s, link, meta, songs),
         "meta": meta,
         "songs": songs_out,
         "has_variants": has_variants,
@@ -104,7 +160,8 @@ def build_card(s: Session, link: Link) -> dict:
 
 
 def add_song_to_playlists(
-    s: Session, song_id: int, playlist_ids: list[int], *, mode: str = "manual"
+    s: Session, song_id: int, playlist_ids: list[int], *, mode: str = "manual",
+    op: str | None = None,
 ) -> dict:
     """Add the song to the given playlists, then mark it done.
 
@@ -131,6 +188,7 @@ def add_song_to_playlists(
     configured = client.is_configured()
     added: list[int] = []
     failed: list[int] = []
+    errors: dict[int, str] = {}
     for pid in playlist_ids:
         if pid in already_ids:
             continue  # already there; handled by the confirm pass below
@@ -140,14 +198,23 @@ def add_song_to_playlists(
         # A real add REQUIRES a videoId AND a working YT Music connection that actually
         # accepts it. If it doesn't truly land in the playlist, DON'T record it — that
         # was the phantom-add bug (marked 'added' + decided while not really in YT).
+        _op_label(op, f"{song.title} → {pl.name}")
         ok = False
-        if song.ytmusic_video_id and configured:
+        if not song.ytmusic_video_id:
+            errors[pid] = "no video to add"
+        elif not configured:
+            errors[pid] = "YouTube Music isn't connected"
+        else:
             try:
                 ok = bool(client.add_to_playlist(pl, song.ytmusic_video_id))
-            except Exception:
-                ok = False
+                if not ok:
+                    errors[pid] = "YouTube refused the add"
+            except Exception as e:
+                errors[pid] = client.describe_add_error(e)
+                _log().warning("add failed: song %s -> playlist %s: %s", song_id, pid, e)
         if not ok:
             failed.append(pid)
+            _op_done(op)
             continue
 
         # Success — record it and keep the local dedup cache in sync (only now that we
@@ -173,6 +240,10 @@ def add_song_to_playlists(
                          confidence=song.confidence, action="added"))
         suggest.record_decision(s, song, pid, added=True)
         added.append(pid)
+        # It IS on YouTube now, so record that immediately: a later failure or crash must
+        # not lose it, and slow network calls must not hold the SQLite write lock (B1).
+        s.commit()
+        _op_done(op)
 
     # Confirm the playlists it's already in so the song is decided (query-based so it
     # catches rows added in this same transaction). DB-only, always safe.
@@ -188,7 +259,7 @@ def add_song_to_playlists(
     # dedup normally only runs at match time or on a manual refresh — see match.py.)
     if added:
         _flag_added_twins(s, song, added)
-    return {"ok": not failed, "added": added, "failed": failed}
+    return {"ok": not failed, "added": added, "failed": failed, "errors": errors}
 
 
 def _flag_added_twins(s: Session, song: Song, playlist_ids: list[int]) -> None:
@@ -245,14 +316,13 @@ def like_song(s: Session, song_id: int) -> dict:
     if not song:
         return {"ok": False, "error": "song not found"}
     if not song.ytmusic_video_id or not client.is_configured():
-        return {"ok": False, "error": "no video / not connected"}
-    ok = False
+        return {"ok": False, "error": "YouTube Music isn't connected"}
     try:
-        ok = bool(client.like_song(song.ytmusic_video_id))
-    except Exception:
-        ok = False
-    if not ok:
-        return {"ok": False, "error": "like failed"}
+        if not client.like_song(song.ytmusic_video_id):
+            return {"ok": False, "error": "YouTube refused the like"}
+    except Exception as e:
+        _log().warning("like failed: song %s: %s", song_id, e)
+        return {"ok": False, "error": client.describe_add_error(e)}
     lm = _liked_music_playlist(s)
     sp = s.scalar(select(SongPlaylist).where(
         SongPlaylist.song_id == song_id, SongPlaylist.playlist_id == lm.id))
@@ -264,16 +334,110 @@ def like_song(s: Session, song_id: int) -> dict:
                            confidence=song.confidence, added_at=_now()))
     s.add(AddHistory(song_id=song_id, playlist_id=lm.id, mode="like",
                      confidence=song.confidence, action="added"))
+    s.flush()
+    _flag_added_twins(s, song, [lm.id])  # other copies of this track now read "already liked"
+    s.commit()
     return {"ok": True}
 
 
-def resolve_item(s: Session, link_id: int, form) -> dict:
+def _mark_already_liked(s: Session, song: Song) -> None:
+    """Record 'YouTube says this is already liked' as `already_present` in the Liked Music
+    stand-in, so it behaves exactly like "already in a playlist". Never overrides a row."""
+    lm = _liked_music_playlist(s)
+    have = s.scalar(select(SongPlaylist.id).where(
+        SongPlaylist.song_id == song.id, SongPlaylist.playlist_id == lm.id))
+    if not have:
+        s.add(SongPlaylist(song_id=song.id, playlist_id=lm.id, status="already_present"))
+        s.flush()
+
+
+def sync_liked_for_link(s: Session, link_id: int) -> dict[int, bool]:
+    """Ask YouTube which of this item's songs are ALREADY liked. Returns {song_id: liked}
+    for the songs it answered about. The page calls this in the background after it loads
+    (it's a network call, so it must stay off the render path — B17)."""
+    link = s.get(Link, link_id)
+    if not link:
+        return {}
+    songs = [ls.song for ls in link.link_songs
+             if ls.song.status == "resolved" and ls.song.ytmusic_video_id]
+    ratings = client.get_ratings([sg.ytmusic_video_id for sg in songs])
+    out: dict[int, bool] = {}
+    for sg in songs:
+        rating = ratings.get(sg.ytmusic_video_id)
+        if rating is None:
+            continue  # unknown: don't claim either way
+        out[sg.id] = rating == "like"
+        if rating == "like":
+            _mark_already_liked(s, sg)
+    return out
+
+
+def _has_already_present(s: Session, song_id: int) -> bool:
+    return s.scalar(select(SongPlaylist.id).where(
+        SongPlaylist.song_id == song_id,
+        SongPlaylist.status == "already_present").limit(1)) is not None
+
+
+def new_outcome() -> dict:
+    """Accumulates what really happened during one submit, for the feedback banner."""
+    return {"added": [], "failed": [], "confirmed": [], "discarded": []}
+
+
+def collect_add(s: Session, out: dict, song: Song, res: dict) -> None:
+    for pid in res.get("added", []):
+        out["added"].append((song.title, s.get(Playlist, pid).name))
+    for pid in res.get("failed", []):
+        pl = s.get(Playlist, pid)
+        out["failed"].append((song.title, pl.name if pl else "?",
+                              res.get("errors", {}).get(pid, "failed")))
+
+
+def collect_like(out: dict, song: Song, res: dict) -> None:
+    if res.get("ok"):
+        out["added"].append((song.title, "♥ Liked Music"))
+    else:
+        out["failed"].append((song.title, "♥ Liked Music", res.get("error", "failed")))
+
+
+def feedback_text(out: dict) -> tuple[str, str]:
+    """(success text, failure text) for the banner on the next page."""
+    grouped: dict[str, list[str]] = {}
+    for title, target in out["added"]:
+        grouped.setdefault(title, []).append(target)
+    ok = [f"{t} → {', '.join(names)}" for t, names in grouped.items()]
+    ok += [f"{t}: confirmed as already saved" for t in out["confirmed"]]
+    ok += [f"{t}: discarded" for t in out["discarded"]]
+    bad = [f"{t} → {target}: {why}" for t, target, why in out["failed"]]
+    return " · ".join(ok)[:1500], " · ".join(bad)[:1500]
+
+
+def count_resolve_steps(s: Session, link_id: int, form) -> int:
+    """How many YouTube calls a multi-song submit will make, for the progress display."""
+    link = s.get(Link, link_id)
+    if not link:
+        return 0
+    total = 0
+    for ls in link.link_songs:
+        sid = ls.song.id
+        if ls.song.status != "resolved" or form.get(f"reject_{sid}"):
+            continue
+        total += sum(1 for p in form.getlist(f"add_{sid}") if str(p).isdigit())
+        total += 1 if form.get(f"like_{sid}") else 0
+    for i in (x for x in (form.get("m_indices") or "").split(",") if x.strip().isdigit()):
+        total += sum(1 for p in form.getlist(f"m_add_{i}") if str(p).isdigit())
+        total += 1 if form.get(f"m_like_{i}") else 0
+    return total
+
+
+def resolve_item(s: Session, link_id: int, form, op: str | None = None) -> dict:
     """Process a WHOLE multi-song review item in one shot: per-song add / discard /
     confirm + per-song notes, a whole-item note, and any number of manually-searched
     songs. The single 'Confirm & next' action. Per-song reject here DISCARDS that one
     detection (it does NOT send the item to the Rejected page — that's 'Reject whole
-    item'). Field names keyed by song id: add_<sid>=<pl_id> (repeatable), reject_<sid>=1,
-    confirm_<sid>=1, note_<sid>; plus item_note and manual songs (m_indices, m_*_<i>).
+    item'). A song that's already saved somewhere and was on screen counts as confirmed by
+    this submit: "Add to more" is optional for those, so there's no separate confirm tick.
+    Field names keyed by song id: add_<sid>=<pl_id> (repeatable), reject_<sid>=1, like_<sid>=1,
+    shown_<sid>=1, note_<sid>; plus item_note and manual songs (m_indices, m_*_<i>).
     """
     link = s.get(Link, link_id)
     if not link:
@@ -283,7 +447,7 @@ def resolve_item(s: Session, link_id: int, form) -> dict:
     link.user_note = item_note or None
 
     decided = 0
-    add_failed = 0  # playlists we couldn't actually add to (YT not connected)
+    out = new_outcome()
     for ls in list(link.link_songs):
         song = ls.song
         if song.status != "resolved":
@@ -295,38 +459,40 @@ def resolve_item(s: Session, link_id: int, form) -> dict:
             song.status = "discarded"   # drop just this detection, item stays
             if note:
                 song.user_note = note
+            out["discarded"].append(song.title)
             decided += 1
             continue
 
-        wants_like = bool(form.get(f"like_{sid}"))
-        if wants_like and not like_song(s, sid).get("ok"):
-            add_failed += 1  # like failed (not connected) — surface it like an add failure
+        liked = False
+        if form.get(f"like_{sid}"):
+            _op_label(op, f"{song.title} → ♥ Liked Music")
+            res = like_song(s, sid)
+            _op_done(op)
+            collect_like(out, song, res)
+            liked = bool(res.get("ok"))
         playlist_ids = [int(p) for p in form.getlist(f"add_{sid}") if str(p).isdigit()]
-        wants_confirm = bool(form.get(f"confirm_{sid}"))
-        if playlist_ids or wants_confirm:
-            if note:
-                song.user_note = note
-            res = add_song_to_playlists(s, sid, playlist_ids)  # also confirms already_present
-            add_failed += len(res.get("failed", []))
-            decided += 1
-        elif wants_like:
-            if note:
-                song.user_note = note
-            decided += 1  # liking alone decides this song
-        elif note:
+        wants_confirm = bool(form.get(f"shown_{sid}")) and _has_already_present(s, sid)
+        if note:
             song.user_note = note
+        if playlist_ids or wants_confirm:
+            res = add_song_to_playlists(s, sid, playlist_ids, op=op)  # also confirms already_present
+            collect_add(s, out, song, res)
+            if wants_confirm and not res.get("added") and not res.get("failed") and not liked:
+                out["confirmed"].append(song.title)
+            decided += 1
+        elif liked:
+            decided += 1  # liking alone decides this song
 
-    add_failed += _add_manual_songs(s, link, form)
-    return {"ok": add_failed == 0, "decided": decided, "add_failed": add_failed}
+    _add_manual_songs(s, link, form, out, op)
+    add_failed = len(out["failed"])
+    return {"ok": add_failed == 0, "decided": decided, "add_failed": add_failed, "outcome": out}
 
 
-def _add_manual_songs(s: Session, link: Link, form) -> int:
+def _add_manual_songs(s: Session, link: Link, form, out: dict, op: str | None = None) -> None:
     """Create + add the songs the user found via the live manual search. Each finalized
     search slot i contributes m_vid_<i>, m_title_<i>, m_artist_<i>, m_add_<i> (playlist
-    ids). m_indices lists the active slot indices. Returns the number of playlist adds
-    that FAILED (couldn't reach YT Music)."""
+    ids), m_like_<i>. m_indices lists the active slot indices. Outcomes go into `out`."""
     created = 0
-    failed = 0
     indices = [x for x in (form.get("m_indices") or "").split(",") if x.strip().isdigit()]
     for i in indices:
         title = (form.get(f"m_title_{i}") or "").strip()
@@ -347,14 +513,19 @@ def _add_manual_songs(s: Session, link: Link, form) -> int:
                 match.match_song(s, song)
             except Exception:
                 pass
+            # Already liked on YouTube counts as already saved, like a playlist would.
+            if client.get_ratings([vid]).get(vid) == "like":
+                _mark_already_liked(s, song)
+        if form.get(f"m_like_{i}"):
+            _op_label(op, f"{song.title} → ♥ Liked Music")
+            collect_like(out, song, like_song(s, song.id))
+            _op_done(op)
         pls = [int(p) for p in form.getlist(f"m_add_{i}") if str(p).isdigit()]
-        if pls:
-            res = add_song_to_playlists(s, song.id, pls)
-            failed += len(res.get("failed", []))
+        if pls or _has_already_present(s, song.id):
+            collect_add(s, out, song, add_song_to_playlists(s, song.id, pls, op=op))
         created += 1
     if created:
         link.fetch_status = "fetched"  # so a manual-bin item leaves the bin once resolved
-    return failed
 
 
 def manual_replace(s: Session, link_id: int, video_id: str | None,
@@ -421,7 +592,9 @@ def reject_whole_item(s: Session, link_id: int) -> dict:
     if from_multisong:
         from app.multisong import pipeline
         pipeline.revert_to_rejected(link_id)
-        return {"ok": True, "reverted": True}
+        s.expire_all()  # that ran in its own session; see what it changed
+    # Reject whatever's still live: every detection when there was no run, or the detection a
+    # run kept alongside its own songs. Otherwise the item would just come straight back.
     for ls in link.link_songs:
         if ls.song.status == "resolved":
             ls.song.status = "rejected"

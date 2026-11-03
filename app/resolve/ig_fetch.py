@@ -18,6 +18,7 @@ from app import config
 # Be gentle: rapid bursts can get Instagram to block the cookies / rate-limit the
 # account, and the Shazam endpoint is unofficial. Throttle both.
 _SHAZAM_MIN_INTERVAL = 1.0
+_SHAZAM_TIMEOUT_S = 45
 _IG_MIN_INTERVAL = 2.5
 _last_shazam = [0.0]
 _last_ig = [0.0]
@@ -82,7 +83,9 @@ def shazam(path: str) -> dict | None:
         from shazamio import Shazam
 
         async def _run():
-            return await Shazam().recognize(path)
+            # The library has no overall timeout. A stuck request would otherwise hang here
+            # forever, and in a resolve pass that also means holding the pass lock forever.
+            return await asyncio.wait_for(Shazam().recognize(path), timeout=_SHAZAM_TIMEOUT_S)
 
         out = asyncio.run(_run())
     except Exception:

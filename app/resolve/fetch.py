@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import httpx
 
+from app import config
+
 _HTTP_TIMEOUT = 15.0
 
 
@@ -58,6 +60,7 @@ def ytdlp_info(url: str, *, with_comments: bool = False) -> dict | None:
         "skip_download": True,
         "noplaylist": True,
         "extract_flat": False,
+        **config.YTDLP_YOUTUBE_OPTS,
     }
     if with_comments:
         opts["getcomments"] = True

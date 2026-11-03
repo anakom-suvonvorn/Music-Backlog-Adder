@@ -40,6 +40,7 @@ anthropic_key.txt
 
 # --- Dependencies / build ------------------------------------------------
 .venv/
+.venv-train/
 venv/
 __pycache__/
 *.pyc

@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-07-15._
+_Last updated: 2026-11-02._
 
 ---
 
@@ -62,7 +62,11 @@ The generic skeleton (`source → mention → link → resolved item → action`
 **Review-and-add loop**
 - Weighted random picker: send-count tiers (rarer/higher-send-count favored, `picker_stepdown`) **plus within-tier song-affinity weighting** — a song saved across many pending items surfaces more (`pick_dup_bonus`), a song already in a playlist surfaces less but not never (`pick_already_in_factor`). `picker.pool_pick_info` is the single source of truth (picker + dashboard). Snooze on Skip/Do-later. (D20)
 - **♥ Like → Liked Music**: a Like button (single-song add form, `action=like`; multi-song per-song checkbox) rates the song `like` via the Data API (`videos.rate`, same scope as adds) — YT Music's auto "Liked Music". Recorded like an add to a local `is_selected=False` "Liked Music" stand-in playlist so it's decided + logged; only on a real success. (D21)
+- **Already liked** is checked in the background after the page loads (`videos.getRating`, per videoId), and replaces the Like button with "already liked". (D23)
 - **Single-song search: replace OR add**: the manual-search preview offers **Replace detection** *and* **Add as another (keep both)** (e.g. original + remix → item becomes multi-song). (D21)
+- **Source video as a song**: on a YouTube / YT Music link, "add the video itself" is offered as replace, add alongside, or into a manual slot.
+- **Feedback + progress**: "Adding 2 of 5" overlay during Confirm & next (D27); a success/fail banner afterwards (`?msg=`/`?fail=`) with real reasons from `client.describe_add_error`. A partly failed add stays on the item and offers only what's left (B23).
+- **Search keeps its results**: "← back to results" is instant in both single and multi review (no new search), and a new search stops whatever's playing. Multi-song "add missing songs" has a Like option.
 - **Inline tag creation in review**: add a new rejection tag without leaving the drawn item (`POST /tags/create-json` + fetch; the new tag appears pre-checked).
 - **"Add to selected" guard**: submitting with no playlists ticked (and nothing to confirm) warns instead of silently advancing — client-side check + server `?err=nopick` redirect that keeps you on the item.
 - **Single-song items** use the original per-song add/reject UI; **multi-song items** (or forced) use a combined whole-item form (per-song add / discard / confirm / note + whole-item note + live manual search to add missing songs + one "Confirm & next" + "Reject whole item").
@@ -75,6 +79,14 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - Runs in a background thread with a **live progress bar**; exactly **one run per link** (re-run replaces).
 - Full **debug screen** shows every step: tool I/O, OCR frame images, per-Shazam-window playable clips, the exact LLM prompt/output/model.
 - Configurable in Setup: OCR fps / max-frames, and **multiple Shazam window/stride passes**.
+- **Keeps a live detection**: on an item that's still undecided the run only adds songs, and finding one song or none leaves the item as it was. (D24)
+
+**Multi-song detector** (`app/multisong/detector/`, full write-up in `docs/MULTISONG_DETECTOR.md`)
+- A small audio model (ONNX, CPU) predicts "is this multi-song" and where the cuts are. Trained on real clips spliced together and judged on real held-out videos. (D25)
+- **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
+- **Smart Shazam** probes predicted segments instead of sweeping; `ms_shazam_mode` can go back to `exhaustive`, which also runs automatically if smart finds nothing. (D26)
+- **No-music gaps:** smart Shazam skips parts with no music (`ms_gap_skip`). Silence works now; talk and sound effects need a small model trained from the songs marked on `/train/multisong`, **which has no marks yet, so it isn't trained.** (D28, D29)
+- **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). Built to hold other models later (`training_labels.task`).
 
 **Dashboard visualizations** (`app/analytics.py` → `dashboard.html`)
 - One read-only `dashboard_data(s)` aggregate feeding dependency-free vanilla-JS charts (canvas / SVG / CSS bars, shared hover tooltip — no chart library, consistent with D1).
@@ -82,7 +94,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Next-pick probability donut** with a configurable "Others" fold — `others_mode`: `threshold` (fold items below `others_threshold` share, default 1%) or `coverage` (show the top items covering ~`others_coverage` of the chart, whole tie-groups at a time, `others_buffer` overshoot tolerance). Plus a **send-count histogram** (tier share) and horizontal-bar breakdowns by kind / link status / song status / resolution method / playlist decision / source / playlist.
 - The pick-chance replicates the picker exactly (tier weights `(1-picker_stepdown)^i`, normalized, split within tier; `picker_top_chance` cancels; snooze excluded as transient).
 - **Click-to-review**: clicking a pool bar / donut slice / legend name jumps to that item at `/review?link_id=<id>` (the "Others" bucket isn't clickable). Analytics carries the link `id` on pool items and individual slices.
-- **🔎 Explore panel**: a server-rendered filter bar + results table (`analytics.explore_items`, GET params on `/`). Filters: full-text search (`q` — spans song title/artist/album/context, link `text_key`, `canonical_url`, the raw `metadata_json` = video title/caption/uploader/description, and `user_note`), kind, resolution method, source, status, and a send-count **range** (`min_sends`–`max_sends`, either end open) — combinable (AND). Shows exact match count, top 300 by send count, per-match by-kind breakdown, each row's source(s)/resolution/status and a Review→ link when it's in the pool. The overview charts stay **global/unfiltered** (pick-chance is a global property).
+- **🔎 Explore panel**: a server-rendered filter bar + results table (`analytics.explore_items`, GET params on `/`). Filters: full-text search (`q` — spans song title/artist/album/context, link `text_key`, `canonical_url`, the raw `metadata_json` = video title/caption/uploader/description, and `user_note`), kind, resolution method, source, status, and a send-count **range** (`min_sends`–`max_sends`, either end open) — combinable (AND). Shows exact match count, top 300 by send count, per-match by-kind breakdown, each row's source(s)/resolution/status and a Review→ link when it's in the pool. The overview charts stay **global/unfiltered** (pick-chance is a global property). A **state** filter defaults to "to review" (`analytics.DEFAULT_STATE`), so finished items stay out of the way unless asked for, and every row with a song to review or a `needs_manual` item links into review.
 
 **Add history**
 - A single review action that added one song to several playlists shows as **one row** with playlist pills + "· N playlists" (adjacent `AddHistory` rows sharing song+action+mode within 120s are grouped). **Pagination is by group, not raw row** (group the whole history, then slice), so one action's adds are never split across a page boundary.
@@ -96,6 +108,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 ## 5. In progress / partially done
 
+- **Detector labels** — the model's timing labels are weak (from Shazam offsets) and YouTube examples are few. Labelling on `/train/multisong` is what improves it most.
 - **Multi-song detection accuracy** — the pipeline works end-to-end and its debug screen is trustworthy, but extraction quality on hard cases (grids, fast cuts, garbled OCR) is being tuned. The Claude-API final-combine path exists and is wired; local 3B is the fallback and hits a ceiling on messy inputs. **Deliberately deferred** — the user tests and directs adjustments.
 - **LLM resolution layer (Phase 3)** — built but **paused** (`llm_mode=pure_only`). Text-only single-shot LLM produces garbage for IG reels (song is in the audio, not the text). Needs a tool-using agent redesign before re-enabling for general resolution. The multi-song pipeline is the tool-using replacement for its niche.
 
@@ -131,6 +144,8 @@ The generic skeleton (`source → mention → link → resolved item → action`
 | YT Music | `app/ytmusic/client.py` (orchestration, health), `app/ytmusic/backends/*`, `app/ytmusic/match.py`, `app/ytmusic/{ytmusic_search,ytdlp_search}.py`, `app/ytmusic/oauth_setup.py` |
 | LLM | `app/llm/{resolver,prompts,local_ollama,api_anthropic}.py` |
 | Multi-song | `app/multisong/{pipeline,tools,media,llm_combine}.py` |
+| Multi-song detector | `app/multisong/detector/{features,signals,model,gaps,service,screener}.py`, `scripts/gap_train.py`, `data/detector/model/`, `data/detector/gap_model/` (gitignored) |
+| Detector training | `scripts/detector_harvest.py`, `scripts/detector_train.py`, `requirements-train.txt` (runs in `.venv-train`, never the app's venv) |
 | Launchers | `Start Music Backlog Adder.bat`, `Open DB Studio.bat`, `run_server.py` |
 | DB browser | `drizzle.config.ts`, `drizzle/` (introspected schema), `package.json` |
 | CLI | `manage.py` |
@@ -139,7 +154,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 ---
 
-## 8. Database overview (16 tables)
+## 8. Database overview (18 tables)
 
 Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `songs` → (`song_playlists`) → `playlists`.**
 
@@ -157,6 +172,8 @@ Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `s
 - **`llm_cache`** — memoized LLM results; `input_hash` (unique), `input_json`, `result_json`, `mode_used`.
 - **`rejection_tags`** + **`song_rejection_tags`** — reusable reject reasons (M:N).
 - **`multisong_runs`** — one row per detection run; `trace_json`, `result_json`, `progress_json`, `status`.
+- **`detector_scores`** — the detector's latest opinion per link; `p_multi`, `is_multi`, `cuts_json`, `model_version`, `auto_at` (when it auto-ran).
+- **`training_labels`** — labels from `/train`; `task` keeps the table open to other models. Unique (task, link_id). For `multisong`, `data_json` = `{cuts, sections: [{start, end, song}], duration}`; `cuts` is derived from `sections` when they exist (D29).
 - **`settings`** — key→value app config (see `DEFAULT_SETTINGS`).
 
 See ARCHITECTURE.md §"Database relationships" for the full ER picture and lifecycle.
@@ -167,6 +184,8 @@ See ARCHITECTURE.md §"Database relationships" for the full ER picture and lifec
 
 - **YouTube Music / YouTube Data API v3** — active mode `hybrid`. Playlist read/add via OAuth Data API (`dataapi_token.json`, client in `oauth_client.json`). Search via unauthenticated `ytmusicapi`. **Data API token expires ~every 7 days** (Google "testing" publishing status) — reconnect in-app (Setup). Transient SSL/network errors self-heal (see BUG_HISTORY).
 - **Instagram** — `yt-dlp` with `instagram_cookies.txt` (Netscape) to download reels. Comment scraping is best-effort/fragile.
+- **YouTube media** — `yt-dlp` needs Node on PATH + `yt-dlp-ejs`, or downloads 403 (B21).
+- **Shazam** — rate-limits by IP at roughly 100 requests in a few minutes; every call has a timeout (B20).
 - **Ollama** (local) — `llama3.2:3b` (better) / `qwen2.5:3b`. Auto-started when the multi-song pipeline needs it.
 - **Anthropic API** — `claude-haiku-4-5` for the multi-song final combine (needs `anthropic_key.txt` or `ANTHROPIC_API_KEY`). Optional.
 
@@ -180,7 +199,7 @@ Local secret files (gitignored, NOT in the repo): `oauth_client.json`, `dataapi_
 - Multi-song accuracy is imperfect on messy inputs (see §5).
 - General LLM resolution is paused (text-only produces garbage).
 - IG comment scraping is unreliable.
-- Not a git repository yet.
+- The detector has seen few YouTube videos, and its cut timing is approximate (see `docs/MULTISONG_DETECTOR.md`).
 - Re-import is **add-only** — deleting a line from a source file does NOT remove its mention/link (only additions propagate).
 - The venv's `pythonw.exe` is a launcher stub → the running app shows as **2 pythonw processes** (launcher + real server). Normal; the stop button kills both.
 
@@ -188,4 +207,4 @@ Local secret files (gitignored, NOT in the repo): `oauth_client.json`, `dataapi_
 
 ## 11. Real data scale (as of last check)
 
-3 sources · ~5,606 raw_mentions · ~3,931 links · ~2,760+ songs · 33 playlists (9 with cache; ~8 selected) · thousands of cached playlist tracks. `fetch_status`: ~2,832 fetched, ~682 needs_manual, ~412 failed, 0 pending. Song `resolution_method` is shazam-dominated (IG reels). Backlog has ~339 same-videoId twin groups. (Snapshot 2026-08-14.)
+3 sources · ~4,940 links · 33 playlists (9 with cache; ~8 selected) · thousands of cached playlist tracks. Explore on 2026-11-02: 4,461 to review (3,070 reviewable + 1,391 manual), 474 decided, 4 ignored, 1 not music. Song `resolution_method` is shazam-dominated (IG reels). Backlog has ~339 same-videoId twin groups (snapshot 2026-08-14). Detector data: see `docs/MULTISONG_DETECTOR.md`.

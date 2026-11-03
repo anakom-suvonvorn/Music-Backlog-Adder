@@ -305,6 +305,38 @@ class MultiSongRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
+class DetectorScore(Base):
+    """The multi-song detector's latest opinion of a link, plus when it auto-ran."""
+
+    __tablename__ = "detector_scores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id"), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(16), default="scored")  # scored|failed
+    p_multi: Mapped[float | None] = mapped_column(Float)      # final (stacked) probability
+    p_clip: Mapped[float | None] = mapped_column(Float)       # clip head alone
+    p_boundary: Mapped[float | None] = mapped_column(Float)   # boundary head alone
+    is_multi: Mapped[bool | None] = mapped_column(Boolean)    # at the model's own threshold
+    cuts_json: Mapped[str | None] = mapped_column(Text)       # predicted cut times (seconds)
+    model_version: Mapped[str | None] = mapped_column(String(32))
+    auto_at: Mapped[datetime | None] = mapped_column(DateTime)  # when the pipeline auto-started on it
+    scored_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class TrainingLabel(Base):
+    """A label given on the /train page. `task` keeps the table open to other models."""
+
+    __tablename__ = "training_labels"
+    __table_args__ = (UniqueConstraint("task", "link_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    task: Mapped[str] = mapped_column(String(32), default="multisong")
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id"), index=True)
+    label: Mapped[str] = mapped_column(String(16))            # multi|single|unsure
+    data_json: Mapped[str | None] = mapped_column(Text)       # {"cuts": [seconds, ...]}
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
 class Setting(Base):
     __tablename__ = "settings"
 

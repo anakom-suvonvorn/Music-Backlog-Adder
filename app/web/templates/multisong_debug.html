@@ -67,6 +67,8 @@
 
   {% elif st.step == "shazam" %}
     {% if st.input.pairs %}<p class="muted">Window/stride passes: {% for p in st.input.pairs %}<span class="pill">{{ p[0] }}s / {{ p[1] }}s</span> {% endfor %}· {{ st.input.windows }} clips total</p>{% endif %}
+    {% if st.input.mode %}<p class="muted">Mode: {{ st.input.mode }}{% if st.input.gaps %} · skipped as no music ({{ st.input.gap_model or "silence only" }}):
+      {% for g in st.input.gaps %}<span class="pill">{{ g[0]|int }}–{{ g[1]|int }}s</span> {% endfor %}{% endif %}</p>{% endif %}
     <table>
       <tr><th>window</th><th>pass</th><th>Shazam result</th><th>listen</th></tr>
       {% for w in st.artifacts.windows %}
@@ -78,6 +80,10 @@
       </tr>
       {% endfor %}
     </table>
+
+  {% elif st.step == "auto_guard" %}
+    <p class="muted">Automatic run: Shazam recognised {{ st.input.recognised }} of {{ st.input.windows }} windows (floor {{ "%.0f"|format(st.input.floor*100) }}%) and heard {{ st.input.songs_heard }} different song(s), so it needs at least 2.
+      {% if st.output.held %}<b>Held back</b>: the {{ st.output.candidates }} candidate(s) above were not added to the item.{% else %}Enough to trust, so the result was applied.{% endif %}</p>
 
   {# --- LLM steps --- #}
   {% elif st.llm_model is defined %}

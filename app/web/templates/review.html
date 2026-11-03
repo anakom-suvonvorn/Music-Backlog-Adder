@@ -8,7 +8,40 @@
   .like-btn { cursor:pointer; border:0; border-radius:8px; padding:9px 14px; font:inherit;
               background:#c2185b; color:#fff; white-space:nowrap; }
   label.chk.likechk { display:inline-flex; }
+  .liked-badge { display:inline-block; padding:9px 14px; border-radius:8px; color:#e05a8a;
+                 background:var(--panel2); white-space:nowrap; }
+  .song-panel.discarded { opacity:.55; }
+  .song-panel.discarded .song-controls { display:none; }
+  #opOverlay { position:fixed; inset:0; z-index:50; display:flex; align-items:center;
+               justify-content:center; background:#000a; padding:16px; }
+  #opOverlay[hidden] { display:none; }
+  #opOverlay .box { background:var(--panel); border-radius:12px; padding:20px; width:100%; max-width:440px; }
+  #opOverlay .track { height:10px; border-radius:6px; background:var(--panel2); overflow:hidden; margin:10px 0 8px; }
+  #opOverlay .fill { height:100%; width:0; background:var(--good); transition:width .25s; }
+  #opOverlay .fill.busy { width:35%; animation:opslide 1.1s ease-in-out infinite alternate; }
+  @keyframes opslide { from { margin-left:0 } to { margin-left:65% } }
+  #opOverlay .lbl { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 </style>
+
+<div id="opOverlay" hidden role="status" aria-live="polite">
+  <div class="box">
+    <b id="opTitle">Saving…</b>
+    <div class="track"><div class="fill busy" id="opFill"></div></div>
+    <div class="muted lbl" id="opLabel">&nbsp;</div>
+  </div>
+</div>
+
+{% if msg %}
+<div class="panel" style="border-color:var(--good);background:var(--panel2)">
+  <b style="color:var(--good)">✓ Done:</b> {{ msg }}
+</div>
+{% endif %}
+{% if fail %}
+<div class="panel" style="border-color:var(--bad);background:var(--panel2)">
+  <b style="color:var(--bad)">⚠ Didn't go through:</b> {{ fail }}
+  <div class="muted">Nothing was recorded for those, and the item is still here so you can try again.</div>
+</div>
+{% endif %}
 
 {% if err == 'likefail' %}
 <div class="panel" style="border-color:var(--bad);background:var(--panel2)">
@@ -65,7 +98,38 @@
   {% endif %}
   {% if card.meta.title %}<p class="muted">Title: {{ card.meta.title }}{% if card.meta.channel %} · {{ card.meta.channel }}{% endif %}</p>{% endif %}
   {% if card.user_note %}<p>📝 {{ card.user_note }}</p>{% endif %}
+  {% if card.source_video and ytm_ok %}
+    <div class="row" style="margin-top:8px" id="srcActions">
+      <span class="muted">Want this video itself?
+        {% if card.source_video.already_in %}<span class="pill" style="color:var(--good)">already in: {{ card.source_video.already_in|map(attribute='name')|join(', ') }}</span>{% endif %}
+      </span>
+      {% if multi %}
+        <button type="button" class="btn primary" id="srcToSlot"
+                title="Adds this video to the song list below so you can pick its playlists">＋ Add this video as a song</button>
+      {% else %}
+        <button type="button" class="btn primary" id="srcAddBoth"
+                title="Keep the detected song AND add this video as well">＋ Add it too (keep detection)</button>
+        <button type="button" class="btn" id="srcReplace"
+                title="Discard the detected song and use this video instead">Use it instead of the detection</button>
+      {% endif %}
+    </div>
+  {% endif %}
 </div>
+
+{% if card.detector_hint %}
+<div class="panel" style="border-color:var(--accent)">
+  <div class="row" style="justify-content:space-between">
+    <div>🎬 <b>This looks like more than one song</b> <span class="muted">({{ "%.0f"|format(card.detector_hint.p*100) }}% sure{% if card.detector_hint.cuts %}, changes near
+      {% for c in card.detector_hint.cuts[:6] %}{{ (c//60)|int }}:{{ "%02d"|format((c%60)|int) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %})</span></div>
+    <form method="post" action="/review/find-all" style="margin:0">
+      <input type="hidden" name="link_id" value="{{ link.id }}">
+      <input type="hidden" name="source_id" value="{{ source_id or '' }}">
+      <button class="primary" type="submit" title="Runs the multi-song pipeline. Keeps the current detection and only adds songs.">🔍 Find all songs{% if card.detector_hint.held %} anyway{% endif %}</button>
+    </form>
+  </div>
+  {% if card.detector_hint.held %}<p class="muted" style="margin:6px 0 0">Already checked automatically: {{ card.detector_hint.held }}. <a href="/multisong/{{ card.detector_hint.run_id }}">See what it found ↗</a></p>{% endif %}
+</div>
+{% endif %}
 
 {% if card.has_variants %}
 <div class="panel" style="border-color:var(--accent)">
@@ -93,11 +157,15 @@
     <p style="color:var(--good)">✓ Already in (will be kept):
       {% for pl in item.already_present %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
   {% endif %}
+  {% if item.done_in %}
+    <p class="muted">Saved earlier in: {% for pl in item.done_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
+  {% endif %}
 
   {% if not have_playlists %}
     <p style="color:var(--warn)">Select playlists in <a href="/setup">Setup</a> to enable adding.</p>
   {% elif ytm_ok %}
-  <form method="post" action="/review/add"{% if not item.already_present %} data-require-pick="1"{% endif %}>
+  <form method="post" action="/review/add" class="add-form"{% if not item.already_present %} data-require-pick="1"{% endif %}>
+    <input type="hidden" name="op_id" value="">
     <input type="hidden" name="song_id" value="{{ song.id }}">
     <input type="hidden" name="source_id" value="{{ source_id or '' }}">
     <p class="muted">{% if item.already_present %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
@@ -108,18 +176,23 @@
       {% endfor %}
     </div>
     <div class="row" style="margin-top:10px">
-      <button class="good" type="submit" name="action" value="add">
+      <button class="good" type="submit" name="action" value="add" data-add-btn="1">
         {% if item.already_present %}✓ Confirm (keep where it is, + add any ticked){% else %}✓ Add to selected{% endif %}
       </button>
-      <button class="like-btn" type="submit" name="action" value="like"
-              title="Like — adds to your YouTube Music 'Liked Music' (plus any playlists ticked above)">
-        ♥ Like → Liked Music
-      </button>
+      {% if item.liked %}
+        <span class="liked-badge">♥ Already liked</span>
+      {% else %}
+        <button class="like-btn" type="submit" name="action" value="like" data-like-song="{{ song.id }}"
+                title="Like — adds to your YouTube Music 'Liked Music' (plus any playlists ticked above)">
+          ♥ Like → Liked Music
+        </button>
+      {% endif %}
     </div>
   </form>
   {% elif item.already_present %}
     {# offline: confirming it's already saved is a DB-only action, still allowed #}
-    <form method="post" action="/review/add">
+    <form method="post" action="/review/add" class="add-form">
+      <input type="hidden" name="op_id" value="">
       <input type="hidden" name="song_id" value="{{ song.id }}">
       <input type="hidden" name="source_id" value="{{ source_id or '' }}">
       <button class="good" type="submit">✓ Confirm it's already saved (keep where it is)</button>
@@ -176,14 +249,16 @@
   {% endif %}
 </div>
 
-<form method="post" action="/review/resolve" id="resolveForm">
+<form method="post" action="/review/resolve" id="resolveForm" class="add-form">
+<input type="hidden" name="op_id" value="">
 <input type="hidden" name="link_id" value="{{ link.id }}">
 <input type="hidden" name="source_id" value="{{ source_id or '' }}">
 <input type="hidden" name="m_indices" id="m_indices" value="">
 
 {% for item in card.songs %}
 {% set song = item.song %}
-<div class="panel" {% if song.role == 'original' %}style="border-color:var(--accent)"{% endif %}>
+<div class="panel song-panel" {% if song.role == 'original' %}style="border-color:var(--accent)"{% endif %}>
+  <input type="hidden" name="shown_{{ song.id }}" value="1">
   <h3 style="margin-top:0">{{ item.role_label }}: {{ song.title }}{% if song.artist %} <span class="muted">— {{ song.artist }}</span>{% endif %}</h3>
   <p class="muted">confidence {{ "%.0f"|format(song.confidence*100) }}% · via {{ song.resolution_method }}</p>
 
@@ -194,11 +269,14 @@
     <p class="muted">No YouTube Music match yet.</p>
   {% endif %}
 
+  {% if item.done_in %}
+    <p class="muted">Saved earlier in: {% for pl in item.done_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
+  {% endif %}
+
+  <div class="song-controls">
   {% if item.already_present %}
-    <p style="color:var(--good)">✓ Already in:
+    <p style="color:var(--good);margin-bottom:4px">✓ Already in (stays there):
       {% for pl in item.already_present %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
-    <label class="chk"><input type="checkbox" name="confirm_{{ song.id }}" value="1">
-      ✓ Confirm it's correctly already saved (mark this one done)</label>
   {% endif %}
 
   {% if not have_playlists %}
@@ -212,14 +290,17 @@
       {% endfor %}
     </div>
   {% else %}
-    <p class="muted">➕ Adding disabled — YT Music not connected. Discard / note / confirm still work.</p>
+    <p class="muted">➕ Adding disabled — YT Music not connected. Discard and notes still work, and songs that are already saved still get marked done.</p>
   {% endif %}
 
-  {% if ytm_ok %}
-  <label class="chk" style="margin-top:6px"><input type="checkbox" name="like_{{ song.id }}" value="1">
+  {% if item.liked %}
+    <p style="margin:6px 0 0"><span style="color:#e05a8a">♥ Already liked</span></p>
+  {% elif ytm_ok %}
+  <label class="chk" style="margin-top:6px" data-like-song="{{ song.id }}"><input type="checkbox" name="like_{{ song.id }}" value="1">
     <span style="color:#e05a8a">♥ Like this → Liked Music</span> (in addition to any playlists ticked)</label>
   {% endif %}
-  <label class="chk" style="margin-top:6px"><input type="checkbox" name="reject_{{ song.id }}" value="1">
+  </div>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" class="discard-tick" name="reject_{{ song.id }}" value="1">
     ✗ Discard this detection (remove it — does NOT send the item to Rejected)</label>
   <input type="text" name="note_{{ song.id }}" value="{{ song.user_note or '' }}"
          placeholder="note for THIS song (optional)" style="margin-top:6px">
@@ -246,7 +327,7 @@
   <button class="good" type="submit" style="font-size:16px;padding:12px 18px;width:100%">
     ✓ Confirm &amp; next item
   </button>
-  <p class="muted" style="margin:8px 0 0;text-align:center">Applies every choice above (adds, discards, notes, manual songs) and moves on.</p>
+  <p class="muted" style="margin:8px 0 0;text-align:center">Applies every choice above (adds, discards, notes, manual songs), marks songs that are already saved as done, and moves on.</p>
 </div>
 </form>
 
@@ -306,7 +387,19 @@
 <script>
 (function () {
   const PLAYLISTS = {{ playlists_js | tojson }};
+  // Banners are one-time: drop them from the URL so a reload doesn't show them again.
+  (function(){ const u=new URL(location.href);
+    if(u.searchParams.has('msg')||u.searchParams.has('fail')||u.searchParams.has('err')){
+      ['msg','fail','err'].forEach(k=>u.searchParams.delete(k));
+      history.replaceState(null,'',u.pathname+u.search);
+    }
+  })();
+  const SOURCE_VIDEO = {{ (card.source_video or none) | tojson }};
+  const LINK_ID = {{ link.id }};
+  const YTM_OK = {{ 'true' if ytm_ok else 'false' }};
   function esc(t){ const d=document.createElement('div'); d.textContent=t==null?'':t; return d.innerHTML; }
+  // For attribute values: esc() leaves quotes alone, which cut titles like  "Song" (Remix)  short.
+  function escA(t){ return esc(t).replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   async function ytSearch(q, artist){
     const empty = {ytmusic:[], youtube:[]};
     if(!q || !q.trim()) return empty;
@@ -348,16 +441,17 @@
       '<div class="row" style="margin-top:6px"><button type="button" class="btn primary go">🔍 Search</button></div>'+
       '<div class="res" style="margin-top:8px"></div>';
     const q = box.querySelector('.q'), res = box.querySelector('.res');
+    let lastData = null;  // so "back to results" is instant instead of searching again
     async function run(){
       res.innerHTML = '<span class="muted">searching…</span>';
-      const data = await ytSearch(q.value, '');
-      renderResults(res, data, preview);
+      lastData = await ytSearch(q.value, '');
+      renderResults(res, lastData, preview);
     }
     function preview(m){
       res.innerHTML =
         '<div class="panel" style="background:var(--panel2)">'+
         '<p style="margin:0"><span class="pill">'+srcLabel(m.source)+'</span> <b>'+esc(m.title)+'</b> — '+esc(m.artist||'')+'</p>'+
-        (m.videoId?'<iframe class="embed" style="margin-top:8px" src="https://www.youtube.com/embed/'+esc(m.videoId)+'" allow="encrypted-media" allowfullscreen></iframe>':'')+
+        (m.videoId?'<iframe class="embed" style="margin-top:8px" src="https://www.youtube.com/embed/'+encodeURIComponent(m.videoId)+'" allow="encrypted-media" allowfullscreen></iframe>':'')+
         '<div class="row" style="margin-top:8px">'+
           '<button type="button" class="btn good use" title="Discard the detected song and use this one instead">✓ Replace detection</button>'+
           '<button type="button" class="btn primary addboth" title="Keep the detected song AND add this one too (e.g. original + remix)">＋ Add as another (keep both)</button>'+
@@ -375,7 +469,7 @@
         document.getElementById('ma_artist').value = m.artist||'';
         document.getElementById('maForm').submit();
       };
-      res.querySelector('.back').onclick = run;
+      res.querySelector('.back').onclick = () => renderResults(res, lastData, preview);
     }
     box.querySelector('.go').onclick = run;
     q.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); run(); } });
@@ -401,12 +495,15 @@
       '<div class="chosen" style="margin-top:8px;display:none"></div>';
     wrap.appendChild(slot);
     const q=slot.querySelector('.q'), res=slot.querySelector('.res'), chosen=slot.querySelector('.chosen');
+    let lastData = null;
 
+    // Empties the chosen song rather than just hiding it: a hidden player keeps playing.
+    function clearChosen(){ chosen.innerHTML=''; chosen.style.display='none'; active.delete(i); syncIndices(); }
     async function run(){
-      res.innerHTML='<span class="muted">searching…</span>'; chosen.style.display='none';
-      active.delete(i); syncIndices();
-      const data = await ytSearch(q.value, '');
-      renderResults(res, data, choose);
+      res.innerHTML='<span class="muted">searching…</span>';
+      clearChosen();
+      lastData = await ytSearch(q.value, '');
+      renderResults(res, lastData, choose);
     }
     function choose(m){
       res.innerHTML='';
@@ -417,20 +514,86 @@
         (alreadyIds.has(p.id)?' <span class="pill" style="color:var(--good)">already in</span>':'')+'</label>').join('');
       chosen.innerHTML =
         '<p style="margin:0"><span class="pill">'+srcLabel(m.source)+'</span> <b>'+esc(m.title)+'</b> — '+esc(m.artist||'')+' <span class="muted">(found ✓)</span></p>'+
-        (m.videoId?'<iframe class="embed" style="margin-top:8px" src="https://www.youtube.com/embed/'+esc(m.videoId)+'" allow="encrypted-media" allowfullscreen></iframe>':'')+
-        '<input type="hidden" name="m_vid_'+i+'" value="'+esc(m.videoId||'')+'">'+
-        '<input type="hidden" name="m_title_'+i+'" value="'+esc(m.title||'')+'">'+
-        '<input type="hidden" name="m_artist_'+i+'" value="'+esc(m.artist||'')+'">'+
+        (m.videoId?'<iframe class="embed" style="margin-top:8px" src="https://www.youtube.com/embed/'+encodeURIComponent(m.videoId)+'" allow="encrypted-media" allowfullscreen></iframe>':'')+
+        '<input type="hidden" name="m_vid_'+i+'" value="'+escA(m.videoId||'')+'">'+
+        '<input type="hidden" name="m_title_'+i+'" value="'+escA(m.title||'')+'">'+
+        '<input type="hidden" name="m_artist_'+i+'" value="'+escA(m.artist||'')+'">'+
         '<p class="muted" style="margin:8px 0 4px">Add to:</p>'+
-        '<div style="max-height:180px;overflow:auto">'+cks+'</div>';
+        '<div style="max-height:180px;overflow:auto">'+cks+'</div>'+
+        '<div class="slotlike"><label class="chk" style="margin-top:6px"><input type="checkbox" name="m_like_'+i+'" value="1">'+
+          ' <span style="color:#e05a8a">♥ Like this → Liked Music</span> (in addition to any playlists ticked)</label></div>'+
+        (lastData?'<button type="button" class="btn back" style="margin-top:6px">← back to results</button>':'');
       chosen.style.display='block';
       active.add(i); syncIndices();
+      const back = chosen.querySelector('.back');
+      if(back) back.onclick = () => { clearChosen(); renderResults(res, lastData, choose); };
+      // Don't offer Like for something YouTube says is already liked.
+      if(m.videoId){
+        fetch('/review/like-status?vids='+encodeURIComponent(m.videoId)).then(r=>r.json()).then(d=>{
+          const box = chosen.querySelector('.slotlike');
+          if(box && (d.ratings||{})[m.videoId]==='like')
+            box.innerHTML='<p style="margin:6px 0 0"><span style="color:#e05a8a">♥ Already liked</span></p>';
+        }).catch(()=>{});
+      }
     }
     slot.querySelector('.go').onclick=run;
     slot.querySelector('.rm').onclick=()=>{ active.delete(i); syncIndices(); slot.remove(); };
     q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); run(); } });
+    return {choose, slot, q};
   }
   if(addBtn){ addBtn.onclick=makeSlot; }
+
+  // ---- add the source YouTube video itself ----
+  if(SOURCE_VIDEO){
+    const toSlot=document.getElementById('srcToSlot'), both=document.getElementById('srcAddBoth'),
+          repl=document.getElementById('srcReplace');
+    function submitAs(prefix, formId){
+      document.getElementById(prefix+'_vid').value = SOURCE_VIDEO.videoId||'';
+      document.getElementById(prefix+'_title').value = SOURCE_VIDEO.title||'';
+      document.getElementById(prefix+'_artist').value = SOURCE_VIDEO.artist||'';
+      document.getElementById(formId).submit();
+    }
+    if(both) both.onclick=()=>submitAs('ma','maForm');
+    if(repl) repl.onclick=()=>submitAs('mr','mrForm');
+    if(toSlot && wrap) toSlot.onclick=()=>{
+      const sl=makeSlot();
+      sl.q.value=SOURCE_VIDEO.title||'';
+      sl.choose(SOURCE_VIDEO);
+      sl.slot.scrollIntoView({behavior:'smooth',block:'center'});
+      document.getElementById('srcActions').style.display='none';
+    };
+  }
+
+  // ---- discarding a detection hides its other options (they'd be ignored anyway) ----
+  document.querySelectorAll('.discard-tick').forEach(cb=>{
+    cb.addEventListener('change',()=>{ cb.closest('.song-panel').classList.toggle('discarded', cb.checked); });
+  });
+
+  // ---- which songs on this item are already liked? Asked after load, never during the
+  //      render (it's a network call), then treated just like "already in a playlist". ----
+  if(YTM_OK && document.querySelector('[data-like-song]')){
+    const fd=new FormData(); fd.append('link_id', LINK_ID);
+    fetch('/review/like-check',{method:'POST',body:fd}).then(r=>r.json()).then(d=>{
+      Object.entries(d.liked||{}).forEach(([sid,liked])=>{
+        if(!liked) return;
+        document.querySelectorAll('[data-like-song="'+sid+'"]').forEach(el=>{
+          const form=el.closest('form[action="/review/add"]');
+          if(form){  // single-song: the Like button becomes a badge and Add becomes Confirm
+            const badge=document.createElement('span');
+            badge.className='liked-badge'; badge.textContent='♥ Already liked';
+            el.replaceWith(badge);
+            delete form.dataset.requirePick;
+            const add=form.querySelector('[data-add-btn]');
+            if(add) add.textContent='✓ Confirm (keep it liked, + add any ticked)';
+          } else {   // multi-song: same idea for the tick box
+            const p=document.createElement('p'); p.style.margin='6px 0 0';
+            p.innerHTML='<span style="color:#e05a8a">♥ Already liked</span>';
+            el.replaceWith(p);
+          }
+        });
+      });
+    }).catch(()=>{});
+  }
 
   // ---- "Add to selected" guard: require >=1 playlist ticked, but ONLY for the Add
   //      button — ♥ Like (and Confirm on already-in items) may submit with none. ----
@@ -445,6 +608,37 @@
                 w.style.margin='6px 0 0'; f.appendChild(w); }
         w.textContent='⚠ Pick at least one playlist first (or use ♥ Like / ✗ Reject / ⏭ Skip).';
       }
+    });
+  });
+
+  // ---- "Adding 2/5": the form POST blocks until every add finishes, so poll its progress
+  //      meanwhile. Runs after the guard above, and skips a submit the guard blocked. ----
+  document.querySelectorAll('form.add-form').forEach(f=>{
+    f.addEventListener('submit', e=>{
+      if(e.defaultPrevented) return;
+      const op=Math.random().toString(36).slice(2)+Date.now().toString(36);
+      f.querySelector('input[name=op_id]').value=op;
+      const ov=document.getElementById('opOverlay'), fill=document.getElementById('opFill'),
+            title=document.getElementById('opTitle'), label=document.getElementById('opLabel');
+      title.textContent='Saving…'; label.innerHTML='&nbsp;';
+      fill.className='fill busy'; fill.style.width='';
+      // Short delay so instant saves (nothing to add on YouTube) don't flash an overlay.
+      const show=setTimeout(()=>{ ov.hidden=false; }, 200);
+      const poll=setInterval(async()=>{
+        try{
+          const p=await (await fetch('/review/op-progress?op='+op)).json();
+          if(p.total){
+            title.textContent='Adding '+Math.min(p.done+1,p.total)+' of '+p.total+'…';
+            label.textContent=p.label||'';
+            fill.className='fill';
+            fill.style.width=(100*p.done/p.total)+'%';
+          }
+        }catch(_){}
+      }, 350);
+      // Coming back with the browser's Back button restores this page; don't leave it stuck.
+      window.addEventListener('pageshow', ev=>{
+        if(ev.persisted){ clearTimeout(show); clearInterval(poll); ov.hidden=true; }
+      }, {once:true});
     });
   });
 

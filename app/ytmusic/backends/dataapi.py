@@ -136,7 +136,8 @@ class DataApiBackend:
         return out
 
     def add_playlist_items(self, playlist_id: str, video_ids: list[str]) -> bool:
-        ok = True
+        """Raises on failure (rather than returning False) so the review page can say WHY
+        an add failed: quota, expired login, network, a removed video..."""
         for vid in video_ids:
             body = {"snippet": {"playlistId": playlist_id,
                                 "resourceId": {"kind": "youtube#video", "videoId": vid}}}
@@ -145,8 +146,19 @@ class DataApiBackend:
             except Exception as e:
                 if self._is_quota(e):
                     raise QuotaExceeded(str(e))
-                ok = False
-        return ok
+                raise
+        return True
+
+    def get_ratings(self, video_ids: list[str]) -> dict[str, str]:
+        """{videoId: 'like'|'dislike'|'none'} for the signed-in user. Read-only, 1 quota
+        unit per call, up to 50 ids per call."""
+        out: dict[str, str] = {}
+        for i in range(0, len(video_ids), 50):
+            ids = ",".join(video_ids[i:i + 50])
+            resp = self._do(lambda yt, q=ids: yt.videos().getRating(id=q))
+            for item in resp.get("items", []):
+                out[item.get("videoId")] = item.get("rating") or "none"
+        return out
 
     def rate_song(self, video_id: str) -> bool:
         """Like a track (rating='like'), which is what puts it in YT Music's auto

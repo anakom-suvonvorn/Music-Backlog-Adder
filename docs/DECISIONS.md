@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-07-17._
+_Last updated: 2026-11-02._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -162,3 +162,44 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Alternatives:** Structured/JSON logs or an external log service — overkill for a local single-user app. Logging every poll hit — rejected (noise).
 - **Verified:** app.log records startup + `GET / -> 200 (205ms)` etc.; `/logs` renders; per-link resolve logging in place.
 - **Future:** add more explicit action logs (add/like/reject with song ids) if request-path granularity isn't enough; consider a "download this log" button.
+
+## D23. "Already liked" comes from `videos.getRating`, stored as `already_present` on the LM stand-in
+- **Problem:** The Like button showed for songs already liked, and a like on an already-liked song recorded nothing useful.
+- **Decision:** `client.get_ratings(ids)` wraps the Data API's `videos.getRating` (read-only, 1 unit) with a 600 s cache. It is **never called on render** (B17): the page loads first, then `POST /review/like-check` asks in the background. A liked song gets an `already_present` row on the `LM` playlist (D21), reusing the existing dedup meaning, so no new schema or status. A missing answer means *unknown*, not "not liked".
+- **Limit:** The check is per videoId, so liking the Topic version doesn't mark the music video. YouTube treats them as different videos.
+
+## D24. A run on an item with a live detection only ADDS; automatic runs must clear an evidence bar
+- **Problem:** The pipeline was built for rejected items: it replaces the detection. Running it on undecided items would throw away correct detections. And the user asked that a run finding one song reverts to the one-song result.
+- **Decision:** `start()` computes `keep_live` (a resolved non-multisong song exists). If so, the original is kept and the run only adds (`_add_new_songs`, deduped by title and videoId); finding <=1 song leaves the item exactly as it was. Automatic runs additionally need a Shazam hit rate >= `ms_auto_min_hit_rate` and at least 2 different songs heard, or nothing is applied (B24). User-started runs skip that bar: they asked, and they can see the result.
+- **Why not change the pipeline's own output:** CLAUDE.md says not to tune multi-song accuracy unprompted, and the debug screen needs the unfiltered candidates. The guard decides whether to APPLY a result, not what the result is.
+- **Reversal note:** `start()` no longer flips rejected songs to `superseded` when `auto`.
+
+## D25. Multi-song detector: synthetic training data, 2 heads + stacking, ONNX at runtime, separate training venv
+- **Problem:** Predict multi-song vs not, plus transition points, from 66 tagged positives and no timing labels.
+- **Decision:** Full reasoning and results in `docs/MULTISONG_DETECTOR.md`. In short: train on spliced real clips (labels exact to the frame), validate only on real held-out videos, conv + dilated TCN with a boundary head and a clip head, then a logistic regression stack over out-of-fold outputs + novelty + caption features. Exported to ONNX and run on CPU with `onnxruntime` in the app; torch lives only in `.venv-train` and training runs as a subprocess, so an OOM can't kill the server (B19). Features live in one module shared by both sides.
+- **Alternatives rejected:** Separate models (correlated tasks, too little data); raw-audio deep model (too little data); a pretrained audio embedding (more runtime weight, and a baseline-beating result didn't need it); time-mask augmentation (a blanked stretch looks like a cut).
+- **Process:** The user asked for a clean-slate plan before looking at the camp's approach. `MULTISONG_DETECTOR.md` §1 was written first and §2 records what the camp changed.
+
+## D26. Smart Shazam is the default; the exhaustive sweep stays as setting and fallback
+- **Decision:** `ms_shazam_mode` = `smart` (default) | `exhaustive`. Smart probes each predicted segment once, retries up to 3 positions where nothing hit, and if nothing at all is recognised it runs the full sweep (`smart+fallback`). The probe threshold is separate from the classification threshold and chosen by a sweep on real videos, because a false probe costs one Shazam call while a missed cut costs a song.
+- **Trade-off, stated honestly:** it finds about 90% of the songs a 10/5 sweep finds. Saving Shazam calls matters (IP rate limit, B20), but a user who wants every song on a hard video can pick exhaustive.
+
+## D27. Long POSTs report progress through `_OPS` + an overlay, not a new async pattern
+- **Problem:** "Confirm & next" with many playlists sat silently for a while.
+- **Decision:** Keep the form POST → 303 (CLAUDE.md). The page generates an `op_id` and posts it with the form, the route runs in a threadpool (B23) and updates module-level `review._OPS`, and the page polls `GET /review/op-progress` to show "Adding 2 of 5". Same shape as the existing progress pattern, just for a request in flight.
+- **Companion change:** In multi-song review, the "confirm it's already saved" tick is gone; songs already in a playlist are confirmed automatically when shown (`shown_<id>`) unless discarded, and ticking Discard hides that song's other controls.
+
+## D28. No-music gaps: silence by rule, the rest from hand labels, and only smart Shazam skips
+- **Problem:** Smart Shazam spends calls on parts of a video with no music (the user's idea). Calls are rate-limited (B20), and 86% of real smart-mode windows found nothing.
+- **What the data said first:** Literal silence is almost absent: 0.2% of seconds, in 8 of 721 videos. So a loudness rule alone saves next to nothing, and real gaps are talk and sound effects. Shazam misses can't stand in for "no music": hit and miss windows look alike on every feature (best single-feature AUC .59), since most misses are music Shazam doesn't know. So the only trustworthy source of "no music" is a person marking it.
+- **Decision:** `detector/gaps.py` finds gaps as silence (a rule, always on) plus a small model trained on hand marks (where those come from changed the same day, see D29). Hand-picked per-second music/speech features + logistic regression, numpy at runtime, shared by training and the app. Separate from `DetectorNet`, so labelling gaps doesn't need the 27-minute retrain. Seconds inside recognised Shazam windows add weak "music" examples.
+- **Safety bar:** Skipping music can lose a song, so `scripts/gap_train.py` picks its threshold on held-out videos and refuses to go live unless it flags at most 2% of labelled music, skips at most 1% of recognised windows and loses at most 1% of songs, while catching at least 20% of gaps. Among near-equal thresholds it takes the strictest.
+- **Scope:** Only smart mode skips (`ms_gap_skip`, default on). The exhaustive sweep and the fallback stay untouched as the safety net: if everything looks like no music, nothing is probed and the fallback runs. A gap also splits the plan, so the music on each side gets its own probe.
+- **Alternatives rejected:** Adding a third head to `DetectorNet` (too few labels, slow retrain, risks a model that works). Training on Shazam misses (see above). A pretrained audio tagger such as YAMNet remains a real option: it would need no labelling, but it adds a downloaded model and a runtime dependency, and it hasn't been tried.
+- **Trade-offs:** It saves almost nothing until the user labels. Much of the waste may not be gaps at all: 281 of the 322 missed smart windows came from 3 false-flag YouTube videos, which are likely music Shazam doesn't know. Skipping also raises the hit rate the automatic-run guard reads (D24, B24), since the windows it counts exclude the skipped ones. Re-check the guard on real runs once a gap model is live.
+
+## D29. Label where each song plays; gaps, cuts and the verdict are worked out from that
+- **Problem:** D28 first shipped a separate `/train/gaps` page that marked gaps on any video. The user pointed out that gaps matter most in multi-song videos (talk between songs, an intro before the first one), which they were already labelling on `/train/multisong`, and suggested marking where each song is instead of marking gaps and cuts.
+- **Decision:** `/train/multisong` labels song sections: drag across each song, number it, and give a song that comes back after an interruption the same number. `signals.sections_to_labels` derives everything from that one mark: **gaps** = time no section covers; **cuts** = where a song gives way to a DIFFERENT one (one cut if they touch or overlap within 3 s, else one at each edge of the gap between them); the same song either side of a gap is an interruption, so it gives a gap and no cut; **verdict** = multi if 2+ different songs. The derived cuts are stored as `cuts` in `data_json`, so `detector_train.py` reads them unchanged. The quick verdict buttons stay for videos you don't want to mark in detail. `/train/gaps` is gone. The user had already labelled 9 videos there (2 with gaps, 7 all music); those rows stay as `task = 'gaps'`, and `gap_train.py` and the `/train` counts still read them, with a video's song marks winning where it has both.
+- **Why it's better:** One consistent kind of mark answers four questions, and it's the natural thing to hear ("song A from here to here"). It also captures "same song, interrupted", which separate cut and gap marks can't express. The queue now starts with known multi-song videos (harvest positives with audio on disk), then the most likely ones; "least sure first" is still there.
+- **Trade-off:** Anything not covered counts as no music, so a lazy partial marking teaches the gap model wrong labels. The page hatches the uncovered parts and lists them before saving, and marks snap to the video's ends and to neighbouring songs within 1 s, so a stray half-second doesn't become a gap.

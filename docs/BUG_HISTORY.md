@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-08-14._
+_Last updated: 2026-11-02._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -136,3 +136,70 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Fix / mitigation:** Can't try/except a native crash. Instead: (1) added a real **app action log** (`data/app.log`, D22) that records every request and, crucially, logs **each link right before it's resolved** (`resolve_pending`) — so next time the process dies mid-resolve, the LAST line names the exact reel/operation to investigate; (2) the previously-**silently-swallowed** worker-loop exception now logs a full traceback; (3) set `noprogress: True` on the IG/fetch yt-dlp opts so `server.log` stays readable.
 - **Verification:** Restarted → back to 200, all data intact. app.log records startup + requests; per-link resolve logging is in place for the next occurrence.
 - **Lesson:** A windowless process can vanish without a Python traceback (native crash / OOM). You can't catch that, but you CAN make the last action before it self-identifying — log each risky step (per-link resolve) so the tail of the log is the crash's fingerprint. Keep the app log separate from uvicorn/yt-dlp stdout.
+
+## B20. Shazam "hung" after about 100 requests, with no timeout anywhere
+- **Symptoms:** The fingerprint harvest stopped making progress with no error, and looked frozen.
+- **Root cause:** Shazam rate-limits by IP. About 100 requests in 8 minutes made it stop answering, and `shazamio` retries silently, so a call just never returned. Neither the harvest nor the app had a timeout, so the resolve worker could have hung the same way while holding the pass lock (D9).
+- **Fix:** `asyncio.wait_for` around every recognize (`ig_fetch._SHAZAM_TIMEOUT_S = 45` in the app, 20 s in the harvest). The harvest splits audio download from fingerprinting and backs off (`ShazamQuiet`, `--gap`).
+- **Verification:** The harvest ran to completion at a 4 s gap over all the videos.
+- **Lesson:** A library's silent retries look exactly like a hang. Every external call needs its own deadline, especially one made while holding a lock.
+
+## B21. Every YouTube audio download failed with HTTP 403
+- **Symptoms:** 37 `yt_video` items failed during the harvest with 403, so the first model had never heard a YouTube video. Reading a video's info still worked, which hid the problem.
+- **Root cause:** yt-dlp needs a JavaScript runtime to solve YouTube's challenges, and auto-detects only Deno. Without one it can list formats, but the download URLs 403.
+- **Fix:** yt-dlp `>=2026.10.26` + `yt-dlp-ejs`, and `config.YTDLP_YOUTUBE_OPTS = {"js_runtimes": {"node": {}}}` merged into every YouTube call (`fetch.ytdlp_info`, `media.download`, `tools.fetch_comments`, `detector.service.fetch_audio`). Instagram doesn't get it and doesn't need it.
+- **Verification:** The same video failed before and downloaded after; Instagram's helper still downloads; all 38 retried videos fetched (37 ok, 1 private).
+- **Lesson:** "Metadata works" does not mean "download works". Test the operation you actually need. See B25 for how this upgrade went wrong.
+
+## B22. "Back to rejected" deleted the record of songs really on the user's playlists
+- **Symptoms:** Found while reading the code, not reported. Undoing a multi-song run after adding one of its songs erased that add's record, so the song could later be re-added as a duplicate.
+- **Root cause:** `revert_to_rejected` decided what to keep from `song.status`, but adding never changes `Song.status`. The decision lives on `SongPlaylist` (invariant 6), so every run's song looked undecided.
+- **Fix:** Keep any song with an `added`/`auto_added`/`confirmed` `SongPlaylist` row. `reject_whole_item` also calls `s.expire_all()` after a revert and rejects whatever is still live, since it was working from stale relationships (B14).
+- **Verification:** Stubbed pipeline test on a DB snapshot: the really-added song and its playlist row survive, the undecided one goes, and the kept-live original stays live.
+- **Lesson:** Invariant 6 again. Grep for `song.status` whenever something asks "did the user decide this?".
+
+## B23. Three smaller review bugs found on the way past
+- **Whole app froze during a big "Confirm & next":** `review_resolve` was an `async` route doing slow YouTube calls directly, blocking the event loop, so nothing else could respond (including the progress poll this batch needed). Now `run_in_threadpool(_review_resolve_sync, form)`.
+- **Titles with quotes were cut short:** JS-built hidden inputs interpolated titles without escaping `"`, so `Song "Live"` was saved as `Song `. Fixed with `escA` attribute escaping in `review.html`.
+- **A partly failed add offered the same playlists again:** one commit at the end meant a failure lost track of what had already succeeded. `add_song_to_playlists` now commits after each real add, and `build_card` excludes playlists already done (`done_in`).
+- **Verification:** On the stubbed server: a partial failure stayed on the item with 9→7 addable playlists; a quoted title round-tripped intact.
+
+## B24. Automatic multi-song runs added unrelated songs to good one-song items
+- **Symptoms:** The first 8 real automatic runs added junk next to correct detections, e.g. "Ligação Estranha (Ao Vivo)" on an orchestral Blend S arrangement, "Synth Makosa" on a Camellia track. 3 of the 8 were badly polluted, and one more gained an album title as a "song". Caught by checking the outcomes, before the user reviewed any of them.
+- **Root cause:** Two things stacked. (1) All 5 YouTube runs were single-track videos flagged at p>=.93, by a model that had never heard a YouTube video (B21). (2) On long arrangements and covers Shazam produces chance matches: a few unrelated songs, one window each. The final LLM combine is told to treat Shazam hits as real, so it accepted them. Fewer than 2 songs correctly reverted; 3 chance matches did not.
+- **Investigation:** Window support per song across all runs. Junk runs recognised 1/139, 3/198, 3/115, 3/107, 3/68 windows (at most 4.4%), each song hit once. Real ones 8/36, 6/6, 7/12, 21/25. Replay over the harvest's fingerprints: 0 of 47 real multi-song videos with >=2 songs fell below 30%. The lowest real smart-mode run was 22% (retries lower the rate), hence a floor of 10%.
+- **Fix:** Automatic runs only (`pipeline.start(link_id, auto=True)`): `_held_back` leaves the item unchanged if the hit rate is under `ms_auto_min_hit_rate` (0.1) or Shazam heard fewer than 2 different songs. An `auto_guard` trace step records the numbers, candidates stay visible on the debug screen, and the review page keeps a "Find all songs anyway" button. **A run the user starts is never held back.** Automatic runs also no longer flip a user-rejected song to `superseded`. Retrained with the YouTube videos.
+- **Repair:** Dry run first, then removed 12 songs from links 4829, 4122, 4120, 4913. The script refused any song with a playlist record, tag, history entry or another link (there were none). Runs were rewritten as held, so what was found is still inspectable.
+- **Verification:** 38/38 stubbed pipeline checks, including each guard branch, the runtime setting, and a manual run on the same evidence still adding.
+- **Lesson:** Anything that writes to real data without being asked needs a harder evidence bar than something the user requested, and checking real outcomes matters: every offline metric looked fine here. Each hit being "confidence 1.0" says nothing about the video as a whole.
+
+## B25. Upgrading yt-dlp while the server ran damaged the venv
+- **Symptoms:** After `uv pip install -U "yt-dlp[default]"` during B21, packages such as `idna` were missing and imports failed.
+- **Root cause:** The running server held file locks, so the upgrade removed some packages and failed to put them back.
+- **Fix:** Stopped the server and reinstalled `idna charset-normalizer certifi urllib3 requests brotli mutagen pycryptodomex websockets`. `uv pip check` clean, all app imports OK. Side effect: `urllib3` and `websockets` moved to newer versions.
+- **Lesson:** Stop the server before touching `.venv`, and keep upgrades narrow (no `-U` with extras when one package will do).
+
+## B26. Detector pipeline pitfalls (harvest + training)
+- **Records split mid-line:** `str.splitlines()` also splits on U+2028, which appears in captions, corrupting the JSONL manifest. Iterate over the file instead.
+- **ONNX parity "failed" by 2.58:** a false alarm. `torch.onnx.export` restored train mode recursively on the wrapper, so PyTorch's side was running with dropout. Explicit `.eval()` + `no_grad` after export; parity is now ~6e-8.
+- **Stack feature mismatch:** training counted peaks at 0.5 while runtime used the model's threshold, so the meta-model saw different inputs live. `stack_peak_threshold` now travels in `meta.json`.
+- **Version titles counted as different songs:** "Grievous Lady -nothing is…" relabelled singles as multi. `signals._song_name` normalizes at ` - `, ` – `, ` ~ `.
+- **Lesson:** Anything shared between training and serving belongs in the shared module or the model's metadata, never as two matching constants.
+
+## B27. The detector was served different text from what it trained on (YouTube false flags)
+- **Symptoms:** All 5 single YouTube tracks stayed flagged at p .79–.89 after retraining with YouTube videos. Single YouTube videos flagged 57.5%, Instagram 4.8%, and the held-out metrics looked fine throughout.
+- **Root cause:** Training read each video's full description (mean 1,102 chars) from yt-dlp. The app read `metadata_json`, where a YouTube link resolved via oEmbed has only a title (mean 41 chars). Long text had become a sign of a single song, so a missing description pushed the score up. Scoring with no text at all gave the highest p of the three variants.
+- **Investigation:** Two scripts disagreed about the same model on the same videos (about 25% vs 57.5%). The only difference was the text they passed in. Same audio, manifest text: 22.5% flagged; app text: 57.5%. A length effect also exists (flag rate 1.6% under 30 s, 32% at 2–4 min) and is NOT fixed by this.
+- **Fix:** `signals.video_text` is now the only way to build the text, used by both training and the app. `service.ensure_description` fetches a YouTube link's description once and stores it in `metadata_json` (the key `youtube.py` already uses); if YouTube won't say, the row is `failed` rather than scored on the wrong text. No retrain needed, since the model already trained on descriptions.
+- **Also:** `next_to_screen` re-scored last, so old-model scores would have kept driving runs until ~2,400 videos were done. Older-model rows now go first, and `_auto_run_next` only acts on current-model flags.
+- **Verification:** Through the fixed path, single YouTube videos flag 22.5% and unlabelled ones 36.4% (was 54.5%); Blend M .84→.30, drum remix .79→.26; real multi-song videos still flagged. 44/44 stubbed checks.
+- **Lesson:** Held-out metrics can't see this: they're computed on the training text, so they looked fine while serving was wrong. Run the real serving path on real outcomes. Disagreement between two of your own scripts is a lead, not noise.
+
+## B28. A terminal window flashed every 30 seconds (and one ffmpeg crash dialog)
+- **Symptoms:** After the detector shipped, a terminal window flashed up and vanished over and over. Around the same time, one "ffmpeg.exe - Application Error (0xc0000142)" dialog appeared.
+- **Root cause:** The app runs under `pythonw` with no console, so each console program it starts gets a new console window. Windows 11 hosts those in Windows Terminal, which ignores the `SW_HIDE` that yt-dlp asks for. The screener runs `features.decode` (ffmpeg, via the Chocolatey shim) for every video, once per 30 s, so this went from "during a run you started" to constant.
+- **Investigation:** A watcher logging every new top-level window (class + owning process) caught `CASCADIA_HOSTING_WINDOW_CLASS | WindowsTerminal | C:\ProgramData\chocolatey\bin\ffmpeg.exe` exactly when the screener decoded a video.
+- **Fix:** `run_server.py` wraps `subprocess.Popen` to add `CREATE_NO_WINDOW` unless the caller asked for its own console. That covers our ffmpeg calls and libraries we don't own (yt-dlp, pydub inside shazamio).
+- **Verification:** 2.5 minutes covering 3 screened videos (feature files written) with 0 new terminal windows, against one per video before.
+- **Not proven:** 0xc0000142 is a DLL-initialisation failure. It fits a console program failing to start up its window, but it happened once and wasn't reproduced. If it comes back with the fix in place, it's something else.
+- **Lesson:** Anything spawned by a windowless app needs `CREATE_NO_WINDOW`, and `SW_HIDE` isn't enough on Windows Terminal.

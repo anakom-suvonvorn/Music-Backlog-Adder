@@ -1,0 +1,249 @@
+"""Non-neural signals for the multi-song detector, shared by training and the app.
+
+- `segments_from_windows`: Shazam windows -> continuous song segments, using match offsets.
+- `caption_features`: cheap text hints. Audio can't see a "grid" video (one track playing,
+  many songs named on screen), but its caption often says "Top 7..." or lists them.
+- `novelty_features`: classic self-similarity novelty, the no-training baseline any
+  learned model has to beat to justify itself.
+"""
+from __future__ import annotations
+
+import math
+import re
+
+import numpy as np
+
+from app.multisong.detector.features import FRAME_S
+
+WINDOW_S = 10
+_ALIGN_TOL_S = 2.5  # same track, and within this of the same alignment = one continuous play
+
+
+def _song_name(title: str | None) -> str:
+    """Title without version decoration: "Lemon (Remix)", "Lemon - Live" -> "lemon"."""
+    t = re.sub(r"[\(\[].*?[\)\]]", " ", title or "")
+    t = re.split(r"\s[-–—~]", t, maxsplit=1)[0]  # "Song - Live", "Song -subtitle-"
+    return re.sub(r"\s+", " ", t).strip().lower()
+
+
+def segments_from_windows(windows: list[dict]) -> dict:
+    """Turn time-ordered Shazam windows [{start, key, title, offset}, ...] into segments.
+
+    `offset - start` is where the song's zero would sit on the video timeline, so it stays
+    constant while one recording plays straight through. Same track with a different
+    alignment is a jump-cut inside one song, NOT a second song, so it's tracked apart.
+
+    Returns {segments: [{key, title, start, last, n, anchor}], n_distinct, n_stable,
+    boundaries: [{lo, hi}], n_identified, jumps}. A boundary is the interval the cut must lie
+    in: after the previous song's last window started, before the next one's window ended.
+    `n_stable` only counts tracks seen in 2+ aligned windows, which filters one-off false
+    matches. It can only work when windows overlap a song more than once.
+    """
+    hits = [w for w in windows if w.get("key")]
+    segments: list[dict] = []
+    jumps = 0
+    for w in sorted(hits, key=lambda x: x["start"]):
+        anchor = (w.get("offset") or 0.0) - w["start"]
+        cur = segments[-1] if segments else None
+        if cur and cur["key"] == w["key"]:
+            if abs(cur["anchor"] - anchor) <= _ALIGN_TOL_S:
+                cur["last"] = w["start"]
+                cur["n"] += 1
+                continue
+            jumps += 1  # same song, different position: a jump-cut
+            cur["last"] = w["start"]
+            cur["anchor"] = anchor
+            cur["n"] += 1
+            continue
+        segments.append({"key": w["key"], "title": w.get("title"), "start": w["start"],
+                         "last": w["start"], "n": 1, "anchor": anchor})
+    # Shazam gives each release its own key, so a remix or live cut of the same song differs.
+    # Count songs by normalized title: versions of one song aren't "multiple songs".
+    per_song: dict[str, int] = {}
+    for seg in segments:
+        name = _song_name(seg.get("title")) or seg["key"]
+        per_song[name] = per_song.get(name, 0) + seg["n"]
+    boundaries = []
+    for a, b in zip(segments, segments[1:]):
+        if a["key"] != b["key"] and _song_name(a.get("title")) != _song_name(b.get("title")):
+            boundaries.append({"lo": float(a["last"]), "hi": float(b["start"] + WINDOW_S)})
+    return {
+        "segments": segments,
+        "n_distinct": len(per_song),
+        "n_stable": sum(1 for c in per_song.values() if c >= 2),
+        "boundaries": boundaries,
+        "n_identified": len(hits),
+        "jumps": jumps,
+    }
+
+
+_LIST_ITEM = re.compile(r"(?m)^\s*\d{1,2}\s*[.)\-:]\s*\S")
+_TIMESTAMP = re.compile(r"\b\d{1,2}:\d{2}\b")
+_TOP_N = re.compile(r"(?i)\b(top|best|my)\s*\d{1,3}\b|\b\d{1,3}\s*(songs?|tracks?|bangers?)\b")
+_MANY = re.compile(
+    r"(?i)\b(songs|tracks|playlist|mashup|medley|compilation|rank(ing|ed)?|anthems?|bangers|"
+    r"evolution|decade|years? of|throwback|essentials)\b|เพลง|ยุค|曲|ランキング|メドレー|歌曲")
+_HANDLE = re.compile(r"@\w+")
+_ARROW = re.compile(r"[-–—]\s*\S.*$", re.M)
+
+CAPTION_NAMES = ["cap_list_items", "cap_timestamps", "cap_top_n", "cap_many_words",
+                 "cap_lines", "cap_len", "cap_dash_lines", "cap_handles"]
+
+
+def video_text(title: str | None, caption: str | None) -> str:
+    """The text the detector reads. Training and the app both build it here, so the model is
+    never served different text from what it learned on (B27)."""
+    return f"{title or ''}\n{(caption or '')[:2000]}"
+
+
+def caption_features(text: str | None) -> list[float]:
+    t = text or ""
+    return [
+        min(len(_LIST_ITEM.findall(t)), 10) / 10.0,
+        min(len(_TIMESTAMP.findall(t)), 10) / 10.0,
+        1.0 if _TOP_N.search(t) else 0.0,
+        min(len(_MANY.findall(t)), 5) / 5.0,
+        min(t.count("\n"), 30) / 30.0,
+        math.log1p(len(t)) / 8.0,
+        min(len(_ARROW.findall(t)), 10) / 10.0,
+        min(len(_HANDLE.findall(t)), 10) / 10.0,
+    ]
+
+
+def peaks(probs: np.ndarray, thr: float, step_s: float, min_gap_s: float = 3.0) -> list[float]:
+    """Boundary times: local maxima above thr, keeping the strongest when two are closer
+    than min_gap_s."""
+    idx = [i for i in range(1, probs.size - 1)
+           if probs[i] >= thr and probs[i] >= probs[i - 1] and probs[i] >= probs[i + 1]]
+    idx.sort(key=lambda i: -probs[i])
+    kept: list[int] = []
+    gap = min_gap_s / step_s
+    for i in idx:
+        if all(abs(i - k) >= gap for k in kept):
+            kept.append(i)
+    return sorted(k * step_s for k in kept)
+
+
+def noisy_or(probs: np.ndarray, step_s: float, thr: float = 0.15) -> float:
+    """Clip score from the boundary head: the chance at least one peak is a real cut. Uses
+    peak values rather than every step, since neighbouring steps belong to the same cut."""
+    if probs.size == 0:
+        return 0.0
+    vals = [float(probs[int(round(t / step_s))]) for t in peaks(probs, thr, step_s)]
+    return float(1.0 - np.prod([1.0 - v for v in vals])) if vals else float(probs.max())
+
+
+def logit(p: float) -> float:
+    p = min(max(p, 1e-4), 1 - 1e-4)
+    return math.log(p / (1 - p))
+
+
+def stack_features(p_clip: float, p_boundary: float, n_peaks: int,
+                   novelty: list[float], caption: list[float]) -> list[float]:
+    """The meta-model's inputs: both neural heads plus the cheap signals."""
+    return [logit(p_clip), logit(p_boundary), min(n_peaks, 12) / 12.0] + list(novelty) + list(caption)
+
+
+TOUCH_S = 3.0  # different songs closer than this are one change, not a change with a gap between
+
+
+def sections_to_labels(sections: list[dict], duration: float) -> dict:
+    """Song sections marked by hand -> what each model learns from: cuts, gaps and song count.
+
+    One kind of mark gives all three. A gap is time no section covers. A cut is where a song
+    gives way to a DIFFERENT one: one cut if they touch or crossfade, else one at each edge of
+    the gap between them. The same song either side of a gap is one song interrupted, so that's
+    a gap and not a cut. Returns {cuts, gaps: [(a, b)], songs, sections}."""
+    secs = sorted((max(0.0, float(x["start"])), min(float(duration), float(x["end"])), int(x["song"]))
+                  for x in sections)
+    secs = [x for x in secs if x[1] > x[0]]
+    cuts: list[float] = []
+    for (_a0, a1, sa), (b0, _b1, sb) in zip(secs, secs[1:]):
+        if sa == sb:
+            continue
+        if b0 - a1 <= TOUCH_S:
+            cuts.append(round((a1 + b0) / 2, 2))
+        else:
+            cuts += [round(a1, 2), round(b0, 2)]
+    found: list[tuple[float, float]] = []
+    at = 0.0
+    for a, b, _ in secs:
+        if a > at:
+            found.append((round(at, 2), round(a, 2)))
+        at = max(at, b)
+    if duration > at:
+        found.append((round(at, 2), round(float(duration), 2)))
+    return {"cuts": cuts, "gaps": found, "songs": len({x[2] for x in secs}),
+            "sections": [{"start": round(a, 2), "end": round(b, 2), "song": g} for a, b, g in secs]}
+
+
+def music_spans(duration: float, gaps=()) -> list[tuple[float, float]]:
+    """The video minus its no-music ranges. Anything under 3 s left over is too short to identify."""
+    spans: list[tuple[float, float]] = []
+    at = 0.0
+    for a, b in sorted(gaps):
+        if a - at >= 3.0:
+            spans.append((at, min(a, duration)))
+        at = max(at, b)
+    if duration - at >= 3.0:
+        spans.append((at, duration))
+    return spans
+
+
+def plan_segments(cuts: list[float], duration: float, max_gap: float = 30.0,
+                  gaps=()) -> list[tuple[float, float]]:
+    """Predicted cuts -> segments to probe. Long stretches are split as a hedge against a
+    cut the model missed, so a miss costs a little extra Shazam rather than a lost song.
+    No-music ranges are left out, and the music either side of one is probed separately."""
+    segs: list[tuple[float, float]] = []
+    for lo, hi in music_spans(duration, gaps):
+        # A "cut" right at either end would only make a segment too short to identify anything.
+        edges = [lo] + [c for c in sorted(cuts) if lo + 3.0 < c < hi - 3.0] + [hi]
+        for a, b in zip(edges, edges[1:]):
+            n = max(1, math.ceil((b - a) / max_gap))
+            width = (b - a) / n
+            segs += [(a + i * width, a + (i + 1) * width) for i in range(n)]
+    return segs
+
+
+def probe_starts(seg: tuple[float, float], duration: float, attempt: int) -> int:
+    """Where to place a 10 s Shazam window in a segment: the middle first, then toward either
+    end if that found nothing (an intro or speech can hide a song in the middle)."""
+    a, b = seg
+    centre = {0: (a + b) / 2, 1: a + (b - a) * 0.2, 2: a + (b - a) * 0.8}[attempt]
+    return int(max(0.0, min(centre - WINDOW_S / 2, max(0.0, duration - WINDOW_S))))
+
+
+NOVELTY_NAMES = ["nov_max", "nov_p95", "nov_peaks", "nov_peak_rate", "log_duration"]
+
+
+def novelty_curve(mel: np.ndarray, kernel_s: float = 6.0) -> tuple[np.ndarray, float]:
+    """Foote novelty on ~1 s pooled mel vectors: how different is the next few seconds from
+    the previous few? Returns (curve z-scored within the clip, seconds per curve step)."""
+    step = max(1, int(round(1.0 / FRAME_S)))
+    n = mel.shape[0] // step
+    if n < 4:
+        return np.zeros(0, dtype=np.float32), step * FRAME_S
+    x = mel[: n * step].reshape(n, step, -1).mean(axis=1)
+    x = x - x.mean(axis=0, keepdims=True)
+    x /= np.linalg.norm(x, axis=1, keepdims=True) + 1e-6
+    half = max(1, int(kernel_s / (step * FRAME_S) / 2))
+    curve = np.zeros(n, dtype=np.float32)
+    for t in range(half, n - half):
+        a, b = x[t - half:t], x[t:t + half]
+        within = 0.5 * (float((a @ a.T).mean()) + float((b @ b.T).mean()))
+        curve[t] = within - float((a @ b.T).mean())
+    std = float(curve.std()) or 1.0
+    return (curve - float(curve.mean())) / std, step * FRAME_S
+
+
+def novelty_features(mel: np.ndarray) -> list[float]:
+    curve, _ = novelty_curve(mel)
+    duration = mel.shape[0] * FRAME_S
+    if curve.size < 3:
+        return [0.0, 0.0, 0.0, 0.0, math.log1p(duration) / 6.0]
+    peaks = [i for i in range(1, curve.size - 1)
+             if curve[i] > 2.0 and curve[i] >= curve[i - 1] and curve[i] >= curve[i + 1]]
+    return [float(curve.max()) / 5.0, float(np.percentile(curve, 95)) / 5.0,
+            min(len(peaks), 12) / 12.0, min(len(peaks) / max(duration / 30.0, 1.0), 6.0) / 6.0,
+            math.log1p(duration) / 6.0]

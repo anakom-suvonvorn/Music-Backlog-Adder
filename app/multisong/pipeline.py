@@ -19,8 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config
-from app.db.models import Link, LinkSong, MultiSongRun, Song, TIER_API
+from app.db.models import Link, LinkSong, MultiSongRun, Song, SongPlaylist, TIER_API
 from app.db.session import get_session, get_setting
+from app.logsetup import log as _log
 from app.multisong import llm_combine, media, tools
 from app.ytmusic import match
 
@@ -70,16 +71,26 @@ def _delete_runs_for_link(s: Session, link_id: int) -> None:
     s.flush()
 
 
-def start(link_id: int) -> int:
+def start(link_id: int, auto: bool = False) -> int:
     """Create the run row and process it in a background thread. Returns the run id
     immediately so the UI can show a progress bar. Replaces any prior run for the link
-    and takes the item out of the Rejected bin (its original detection is superseded)."""
+    and takes the item out of the Rejected bin (its original detection is superseded).
+
+    An item whose detection is still live (not rejected) is treated more carefully: nothing
+    says that detection is wrong, so it's kept, and the run only ADDS songs. If the run finds
+    just one song there's nothing to add and the item stays exactly as it was.
+
+    `auto` = nobody asked for this run (the screener did), so a song the user rejected stays
+    rejected, and thin audio evidence changes nothing (see _held_back)."""
     with get_session() as s:
         _delete_runs_for_link(s, link_id)
         # Take the item out of the Rejected bin while it's being (re)processed; the
         # original single-song detection is restorable via "back to rejected".
         link = s.get(Link, link_id)
-        if link:
+        keep_live = bool(link) and any(
+            ls.song.status == "resolved" and ls.song.resolution_method != "multisong"
+            for ls in link.link_songs)
+        if link and not auto:
             for ls in link.link_songs:
                 if ls.song.status == "rejected":
                     ls.song.status = "superseded"
@@ -90,7 +101,7 @@ def start(link_id: int) -> int:
         s.flush()
         rid = run.id
     _PROGRESS[rid] = {"phase": "queued", "done": 0, "total": 1, "label": "Queued…"}
-    threading.Thread(target=_process, args=(rid, link_id), daemon=True).start()
+    threading.Thread(target=_process, args=(rid, link_id, keep_live, auto), daemon=True).start()
     return rid
 
 
@@ -98,7 +109,7 @@ def revert_to_rejected(link_id: int) -> None:
     """Undo a multi-song run for a link: delete the run + artifacts, drop the
     detected (multisong) songs (keeping any the user actually added), and restore the
     original single-song detection to the Rejected bin."""
-    from app.db.models import LinkSong as _LS, SongPlaylist, SongRejectionTag
+    from app.db.models import SongRejectionTag
     with get_session() as s:
         _delete_runs_for_link(s, link_id)
         link = s.get(Link, link_id)
@@ -107,8 +118,12 @@ def revert_to_rejected(link_id: int) -> None:
         for ls in list(link.link_songs):
             song = ls.song
             if song.resolution_method == "multisong":
-                if song.status in ("added", "auto_added"):
-                    continue  # keep songs the user genuinely added
+                # A decision lives on SongPlaylist, not Song.status (invariant 6). Deleting a
+                # really-added song would erase the record of something on the user's playlist.
+                if s.scalar(select(SongPlaylist.id).where(
+                        SongPlaylist.song_id == song.id,
+                        SongPlaylist.status.in_(("added", "auto_added", "confirmed"))).limit(1)):
+                    continue
                 for sp in s.scalars(select(SongPlaylist).where(SongPlaylist.song_id == song.id)).all():
                     s.delete(sp)
                 for rt in s.scalars(select(SongRejectionTag).where(SongRejectionTag.song_id == song.id)).all():
@@ -119,10 +134,10 @@ def revert_to_rejected(link_id: int) -> None:
                 song.status = "rejected"  # bring the original detection back
 
 
-def _process(run_id: int, link_id: int) -> None:
+def _process(run_id: int, link_id: int, keep_live: bool = False, auto: bool = False) -> None:
     with get_session() as s:
         try:
-            _run_core(s, run_id, link_id)
+            _run_core(s, run_id, link_id, keep_live, auto)
         except Exception as e:
             run = s.get(MultiSongRun, run_id)
             if run:
@@ -144,7 +159,82 @@ def run(s: Session, link_id: int) -> int:
     return rid
 
 
-def _run_core(s: Session, run_id: int, link_id: int) -> None:
+def _smart_shazam(s: Session, m: dict, run_dir: str, set_prog) -> tuple[list, list, dict] | None:
+    """Probe only where the detector says songs are: one window per predicted segment, up to
+    two more where that found nothing. Returns (results, windows, trace info), or None when
+    there's no usable model, in which case the caller runs the full sweep."""
+    from app.multisong.detector import features as det_features, gaps as det_gaps, model as det_model, signals as det_signals
+    audio, duration = m.get("audio"), m.get("duration")
+    if not audio or not duration or not det_model.available():
+        return None
+    try:
+        mel = det_features.from_file(audio)
+        pred = det_model.predict_mel(mel)
+    except Exception as e:
+        _log().warning("smart shazam: detector failed, using full sweep: %s", str(e)[:160])
+        return None
+    gap_info = {"ranges": [], "model": None}
+    if (get_setting(s, "ms_gap_skip", "true") or "true") == "true":
+        try:
+            gap_info = det_gaps.find_gaps(mel)
+        except Exception as e:  # skipping is only a saving, so losing it must not stop the run
+            _log().warning("smart shazam: gap finding failed, probing everything: %s", str(e)[:160])
+    # If it all looks like no music, nothing gets probed, and the caller's full sweep takes over.
+    segments = det_signals.plan_segments(pred["probe_cuts"], float(duration), pred["probe_max_gap"],
+                                         gap_info["ranges"])
+    results: list[dict] = []
+    all_windows: list[dict] = []
+    open_segments = list(segments)
+    tried: set[int] = set()
+    for attempt in range(3):
+        if not open_segments:
+            break
+        starts = {seg: det_signals.probe_starts(seg, float(duration), attempt) for seg in open_segments}
+        new = sorted({st for st in starts.values() if st not in tried})
+        tried.update(new)
+        wins = media.cut_audio_at(audio, run_dir, new, duration)
+        for w in wins:
+            w["win_s"] = det_signals.WINDOW_S
+            w["stride_s"] = None
+        done = len(results)
+        total = len(tried)
+        sh = tools.shazam_windows(
+            wins, progress_cb=lambda d, _t, _base=done: set_prog(
+                "shazam", _base + d, total, f"Smart Shazam {_base + d}/{total} windows"))
+        results.extend(sh)
+        all_windows.extend(wins)
+        hit_starts = {r["start"] for r in sh if (r.get("result") or {}).get("title")}
+        open_segments = [seg for seg in open_segments if starts[seg] not in hit_starts]
+    info = {"mode": "smart", "cuts": pred["probe_cuts"], "p_multi": round(pred["p_multi"], 3),
+            "segments": [[round(a, 1), round(b, 1)] for a, b in segments],
+            "gaps": [[round(a, 1), round(b, 1)] for a, b in gap_info["ranges"]],
+            "gap_model": gap_info["model"],
+            "windows_used": len(all_windows), "model": pred["version"]}
+    return results, all_windows, info
+
+
+def _held_back(s: Session, sh: list[dict]) -> tuple[str | None, dict]:
+    """Should an automatic run leave the item alone? Returns (why, or None to apply it; numbers).
+
+    Shazam recognising a few scattered windows of a long video means chance matches, typically
+    on an arrangement or cover it doesn't know: each "song" hits once and they're unrelated.
+    Real compilations hit far more often (see B24 for the numbers). And if Shazam only ever hears
+    one song, any "other songs" are text read off the screen, like an album title."""
+    try:
+        floor = float(get_setting(s, "ms_auto_min_hit_rate", "0.1") or 0.1)
+    except ValueError:
+        floor = 0.1
+    hits = sum(1 for r in sh if (r.get("result") or {}).get("title"))
+    songs = len(tools.distinct_shazam_songs(sh))
+    info = {"windows": len(sh), "recognised": hits, "songs_heard": songs, "floor": floor}
+    if not sh or hits / len(sh) < floor:
+        return f"Shazam recognised only {hits} of {len(sh)} windows, too few to trust, so nothing was added", info
+    if songs < 2:
+        return f"Shazam only heard one song ({hits} of {len(sh)} windows), so nothing was added", info
+    return None, info
+
+
+def _run_core(s: Session, run_id: int, link_id: int, keep_live: bool = False, auto: bool = False) -> None:
     run = s.get(MultiSongRun, run_id)
     link = s.get(Link, link_id)
     run_dir = str(config.MULTISONG_DIR / str(run_id))
@@ -208,17 +298,28 @@ def _run_core(s: Session, run_id: int, link_id: int) -> None:
     set_prog("shazam", 0, 1, "Cutting audio windows…")
     t0 = time.time()
     all_windows = []
-    for (w_s, st_s) in shazam_pairs:
-        wins = media.cut_audio_windows(m.get("audio"), run_dir, m.get("duration"),
-                                       window_s=w_s, stride_s=st_s, prefix=f"{w_s}-{st_s}-")
-        for x in wins:
-            x["win_s"] = w_s
-            x["stride_s"] = st_s
-        all_windows.extend(wins)
-    sh = tools.shazam_windows(
-        all_windows, progress_cb=lambda d, tot: set_prog("shazam", d, tot, f"Shazam {d}/{tot} windows"))
+    sh = []
+    shazam_info = {"mode": "exhaustive"}
+    if (get_setting(s, "ms_shazam_mode", "smart") or "smart") == "smart":
+        smart = _smart_shazam(s, m, run_dir, set_prog)
+        if smart:
+            sh, all_windows, shazam_info = smart
+            if not tools.distinct_shazam_songs(sh):
+                # Safety net: smart found nothing, so don't trust it. Do the full sweep.
+                shazam_info = {**shazam_info, "mode": "smart+fallback"}
+                sh, all_windows = [], []
+    if not sh:
+        for (w_s, st_s) in shazam_pairs:
+            wins = media.cut_audio_windows(m.get("audio"), run_dir, m.get("duration"),
+                                           window_s=w_s, stride_s=st_s, prefix=f"{w_s}-{st_s}-")
+            for x in wins:
+                x["win_s"] = w_s
+                x["stride_s"] = st_s
+            all_windows.extend(wins)
+        sh = tools.shazam_windows(
+            all_windows, progress_cb=lambda d, tot: set_prog("shazam", d, tot, f"Shazam {d}/{tot} windows"))
     evidence["shazam"] = tools.distinct_shazam_songs(sh)
-    step("shazam", input={"pairs": shazam_pairs, "windows": len(all_windows)},
+    step("shazam", input={"pairs": shazam_pairs, "windows": len(all_windows), **shazam_info},
          output={"distinct_songs": evidence["shazam"]},
          artifacts={"windows": [{"start": w["start"], "end": w["end"], "win_s": w.get("win_s"),
                                  "stride_s": w.get("stride_s"), "result": w["result"],
@@ -235,13 +336,74 @@ def _run_core(s: Session, run_id: int, link_id: int) -> None:
 
     # Persist + match
     set_prog("matching", 0, 1, "Saving & matching to YT Music…")
-    created = _persist_songs(s, link, final.get("songs", []))
+    found = len(final.get("songs", []))
+    held = None
+    if auto:
+        held, numbers = _held_back(s, sh)
+        step("auto_guard", input=numbers, output={"held": bool(held), "candidates": found}, duration_ms=0)
+    if held:
+        created = 0
+        final["held"] = True
+        run.summary = held
+    elif keep_live and found <= 1:
+        created = 0  # one song = the detection stands; the item is left exactly as it was
+        run.summary = ("No other songs found" if found == 0 else "Only 1 song found") + \
+            ", so it stays a one-song item (detection kept)"
+    elif keep_live:
+        created = _add_new_songs(s, link, final.get("songs", []))
+        run.summary = f"{found} song(s) found, {created} new added alongside the existing detection"
+    else:
+        created = _persist_songs(s, link, final.get("songs", []))
+        run.summary = f"{found} song(s) found, {created} added as candidates"
     run.status = "done"
-    run.summary = f"{len(final.get('songs', []))} song(s) found, {created} added as candidates"
     run.result_json = json.dumps(final, ensure_ascii=False)
     run.trace_json = json.dumps(trace, ensure_ascii=False)
     run.progress_json = json.dumps({"phase": "done", "done": 1, "total": 1, "label": "Done"})
     s.commit()
+
+
+def _add_new_songs(s: Session, link: Link, songs: list[dict]) -> int:
+    """Add a run's songs next to the live detection instead of replacing it, skipping any
+    that turn out to be the same track. Only an earlier RUN's songs get superseded."""
+    for ls in link.link_songs:
+        if ls.song.status == "resolved" and ls.song.resolution_method == "multisong":
+            ls.song.status = "superseded"
+    s.flush()
+    have_vids = {ls.song.ytmusic_video_id for ls in link.link_songs
+                 if ls.song.status == "resolved" and ls.song.ytmusic_video_id}
+    have_titles = {(ls.song.title or "").strip().lower() for ls in link.link_songs
+                   if ls.song.status == "resolved"}
+    created = 0
+    for sd in songs:
+        title = (sd.get("title") or "").strip()
+        if not title or title.lower() in have_titles:
+            continue
+        have_titles.add(title.lower())
+        song = Song(title=title, artist=(sd.get("artist") or None),
+                    confidence=float(sd.get("confidence") or 0.5),
+                    resolution_method="multisong", status="resolved", role="detected",
+                    max_effort_tried=TIER_API, mention_count=link.times_mentioned)
+        s.add(song)
+        s.flush()
+        ls = LinkSong(link_id=link.id, song_id=song.id)
+        s.add(ls)
+        try:
+            match.match_song(s, song)
+        except Exception:
+            pass
+        s.flush()
+        if song.ytmusic_video_id and song.ytmusic_video_id in have_vids:
+            # Same recording under a slightly different title: drop this copy.
+            for sp in s.scalars(select(SongPlaylist).where(SongPlaylist.song_id == song.id)).all():
+                s.delete(sp)
+            s.delete(ls)
+            s.flush()
+            s.delete(song)
+            continue
+        if song.ytmusic_video_id:
+            have_vids.add(song.ytmusic_video_id)
+        created += 1
+    return created
 
 
 def _persist_songs(s: Session, link: Link, songs: list[dict]) -> int:

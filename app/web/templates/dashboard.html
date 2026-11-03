@@ -101,6 +101,11 @@
   <form method="get" action="/" class="filterbar">
     <input type="text" name="q" value="{{ data.filters.q }}" class="fgrow"
            placeholder="Search song, title, caption, uploader, artist, text…">
+    <select name="state" title="Where the item is at">
+      {% for val, label in data.filter_options.states %}
+        <option value="{{ val }}" {{ 'selected' if data.filters.state == val }}>{{ label }}</option>
+      {% endfor %}
+    </select>
     <select name="kind">
       <option value="">any kind</option>
       {% for k in data.filter_options.kinds %}
@@ -158,11 +163,14 @@
           <td style="text-align:right">{{ it.m }}</td>
           <td class="muted ellip" title="{{ it.sources|join(', ') }}">{{ it.sources|join(', ') }}</td>
           <td class="muted">{{ it.method }}</td>
-          <td><span class="pill">{{ it.status }}</span></td>
-          <td>{% if it.in_pool %}<a href="/review?link_id={{ it.id }}">Review →</a>{% endif %}</td>
+          <td><span class="pill" title="fetch status: {{ it.status }}">{{ it.state }}</span></td>
+          <td style="white-space:nowrap">{% if it.in_pool %}<a href="/review?link_id={{ it.id }}">Review →</a>
+              {%- elif it.status in ('needs_manual', 'failed') %}<a href="/review?link_id={{ it.id }}&force=1" title="Search and add the song(s) yourself">Review &amp; add →</a>
+              {%- else %}<a class="muted" href="/review?link_id={{ it.id }}&force=1">Open →</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">No matching items. Try loosening the filters.</td></tr>
+        <tr><td colspan="7" class="muted">No matching items. Try loosening the filters
+          (the first dropdown limits this to "{{ data.filters.state }}" items).</td></tr>
       {% endfor %}
     </table>
   </div>

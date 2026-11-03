@@ -37,3 +37,6 @@ class HybridBackend:
 
     def rate_song(self, video_id: str) -> bool:
         return self._data.rate_song(video_id)
+
+    def get_ratings(self, video_ids: list[str]) -> dict[str, str]:
+        return self._data.get_ratings(video_ids)

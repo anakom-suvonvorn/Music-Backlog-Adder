@@ -398,6 +398,33 @@
         <span class="muted" style="font-size:12px">if a video would yield more frames than this, it evenly samples down to this many (spread across the whole video)</span></div>
     </div>
 
+    <p style="margin:14px 0 4px"><b>Automatic detection</b></p>
+    <p class="muted" style="margin:0 0 8px;font-size:13px">Uses the model from the <a href="/train">Train</a> page. Nothing here does anything until a model exists.</p>
+    <div class="grid">
+      <div><label>Shazam mode<select name="ms_shazam_mode">
+        <option value="smart" {{ "selected" if settings.ms_shazam_mode=="smart" }}>smart (probe around predicted cuts)</option>
+        <option value="exhaustive" {{ "selected" if settings.ms_shazam_mode=="exhaustive" }}>exhaustive (always sweep)</option>
+      </select></label><span class="muted" style="font-size:12px">smart falls back to the sweep if it finds nothing</span></div>
+      <div><label>Skip parts with no music<select name="ms_gap_skip">
+        <option value="true" {{ "selected" if settings.ms_gap_skip=="true" }}>yes</option>
+        <option value="false" {{ "selected" if settings.ms_gap_skip=="false" }}>no</option>
+      </select></label><span class="muted" style="font-size:12px">smart mode only. Silence until you've trained the gap model on <a href="/train">Train</a></span></div>
+      <div><label>Screen videos in the background<select name="ms_screen_enabled">
+        <option value="true" {{ "selected" if settings.ms_screen_enabled=="true" }}>on</option>
+        <option value="false" {{ "selected" if settings.ms_screen_enabled=="false" }}>off</option>
+      </select></label></div>
+      <div><label>Seconds between screened videos<input type="text" name="ms_screen_gap_s" value="{{ settings.ms_screen_gap_s }}"></label>
+        <span class="muted" style="font-size:12px">each one is an Instagram request on your account; keep this gentle</span></div>
+      <div><label>Run the pipeline automatically on flagged videos<select name="ms_auto_run">
+        <option value="true" {{ "selected" if settings.ms_auto_run=="true" }}>on</option>
+        <option value="false" {{ "selected" if settings.ms_auto_run=="false" }}>off</option>
+      </select></label></div>
+      <div><label>Max automatic runs per day<input type="text" name="ms_auto_daily_limit" value="{{ settings.ms_auto_daily_limit }}"></label>
+        <span class="muted" style="font-size:12px">each run can spend one LLM call</span></div>
+      <div><label>Minimum Shazam hit rate for automatic runs<input type="text" name="ms_auto_min_hit_rate" value="{{ settings.ms_auto_min_hit_rate }}"></label>
+        <span class="muted" style="font-size:12px">below this, chance matches are likely, so the item is left alone</span></div>
+    </div>
+
     <p style="margin:14px 0 4px"><b>Shazam window passes</b></p>
     <p class="muted" style="margin:0 0 8px;font-size:13px">Each pass sweeps the audio with its own clip length (window) and step (stride). Add several so you catch both fast cuts (short window, small stride) and long-playing songs. <code>stride &lt; window</code> = overlap. More/finer passes = more clips = slower.</p>
     <div id="shazamPasses">
