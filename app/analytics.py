@@ -24,6 +24,7 @@ from app.db.models import (
     SongPlaylist,
     SourceFile,
 )
+from app import item_dates
 from app.db.session import get_setting
 from app.picker import _DECIDED, _DECIDED_SKIP, _pending_song_exists_for_link
 
@@ -97,6 +98,15 @@ def _filter_conditions(f: dict, decided: tuple[str, ...] = _DECIDED) -> list:
         conds.append(Link.times_mentioned >= int(f["min_sends"]))
     if f.get("max_sends") is not None:
         conds.append(Link.times_mentioned <= int(f["max_sends"]))
+    if f.get("date_from") or f.get("date_to"):
+        # Inclusive whole days on the item's first-seen date (local time, sortable strings).
+        fs = item_dates.first_seen_query().subquery()
+        dated = select(fs.c.link_id)
+        if f.get("date_from"):
+            dated = dated.where(fs.c.first_seen >= f["date_from"])
+        if f.get("date_to"):
+            dated = dated.where(fs.c.first_seen < _next_day(f["date_to"]))
+        conds.append(Link.id.in_(dated))
     if f.get("source_id"):
         conds.append(Link.id.in_(
             select(RawMention.link_id).where(RawMention.source_file_id == int(f["source_id"]))))
@@ -122,6 +132,14 @@ def _filter_conditions(f: dict, decided: tuple[str, ...] = _DECIDED) -> list:
     return conds
 
 
+def _next_day(day: str) -> str:
+    from datetime import date, timedelta
+    return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+
+
+EXPLORE_SORTS = [("sends", "most sent"), ("newest", "newest first"), ("oldest", "oldest first")]
+
+
 def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict:
     """Filtered, searchable item list for the dashboard's Explore panel.
 
@@ -135,15 +153,24 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
     conds = _filter_conditions(f, _DECIDED_SKIP if behavior == "skip" else _DECIDED)
     state = f.get("state") or DEFAULT_STATE
     # "active" = narrowed beyond what a fresh page shows (drives Clear + the breakdown).
-    active = state != DEFAULT_STATE or any(
+    sort = f.get("sort") or "sends"
+    active = state != DEFAULT_STATE or sort != "sends" or any(
         f.get(k) not in (None, "") for k in
-        ("q", "kind", "status", "resolution_method", "source_id", "min_sends", "max_sends"))
+        ("q", "kind", "status", "resolution_method", "source_id", "min_sends", "max_sends",
+         "date_from", "date_to"))
 
     total = s.scalar(select(func.count()).select_from(Link).where(*conds))
-    links = s.scalars(
-        select(Link).where(*conds).order_by(Link.times_mentioned.desc(), Link.id)
-        .limit(_EXPLORE_CAP)
+    fs = item_dates.first_seen_query().subquery()
+    order = {
+        "newest": (fs.c.first_seen.is_(None), fs.c.first_seen.desc(), Link.id.desc()),
+        "oldest": (fs.c.first_seen.is_(None), fs.c.first_seen.asc(), Link.id),
+    }.get(sort, (Link.times_mentioned.desc(), Link.id))
+    rows = s.execute(
+        select(Link, fs.c.first_seen).outerjoin(fs, fs.c.link_id == Link.id)
+        .where(*conds).order_by(*order).limit(_EXPLORE_CAP)
     ).all()
+    links = [lk for lk, _ in rows]
+    first_seen = {lk.id: (when or "")[:16] for lk, when in rows}
     ids = [lk.id for lk in links]
 
     # Per-shown-link: a representative song label + how it resolved (first song wins).
@@ -198,6 +225,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
             "method": method_map.get(lk.id, "—"),
             "sources": src_map.get(lk.id, []),
             "chance": chance, "in_pool": chance is not None,
+            "first": first_seen.get(lk.id) or "",
         })
 
     return {
@@ -205,6 +233,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
         "total": total,
         "shown": len(items),
         "capped": total > len(items),
+        "sort_label": dict(EXPLORE_SORTS).get(sort, "most sent"),
         "active": active,
         "by_kind": _grouped(s, Link.kind, *conds),
         "by_status": _grouped(s, Link.fetch_status, *conds),
@@ -238,8 +267,9 @@ def _primary_songs(s: Session) -> dict[int, list[str]]:
     return out
 
 
-def _pool_chances(s: Session) -> tuple[list[dict], list[dict], float]:
-    """Return (pool_items, tier_hist, stepdown).
+def _pool_chances(s: Session, age_bias: float | None = None) -> tuple[list[dict], list[dict], float]:
+    """Return (pool_items, tier_hist, stepdown). `age_bias` previews the age tilt without
+    saving it; None uses the saved setting, as the real picker does.
 
     pool_items: one per reviewable link, sorted most-sent first, each
       {t, m, p: next-pick chance, k, n, dup, already_in}.
@@ -267,7 +297,8 @@ def _pool_chances(s: Session) -> tuple[list[dict], list[dict], float]:
     ).all()
 
     titles = _primary_songs(s)
-    info = pool_pick_info(s, pool)  # single source of truth for the odds
+    info = pool_pick_info(s, pool, age_bias=age_bias)  # single source of truth for the odds
+    seen = item_dates.first_seen_map(s)
 
     items: list[dict] = []
     for lk in pool:
@@ -279,7 +310,8 @@ def _pool_chances(s: Session) -> tuple[list[dict], list[dict], float]:
         d = info.get(lk.id, {})
         items.append({"id": lk.id, "t": label, "m": lk.times_mentioned,
                       "p": d.get("prob", 0.0), "k": lk.kind, "n": len(songs),
-                      "dup": d.get("dup", 1), "already_in": bool(d.get("already_in"))})
+                      "dup": d.get("dup", 1), "already_in": bool(d.get("already_in")),
+                      "d": seen[lk.id].strftime("%Y-%m-%d") if lk.id in seen else None})
     # Send-count tier stays the primary axis (higher send-count always to the LEFT);
     # WITHIN a tier, order by pick chance descending. So a low-send item boosted by
     # affinity never jumps ahead of a higher-send item — it only leads its own tier.
@@ -353,6 +385,24 @@ def _prob_slices(s: Session, pool_items: list[dict]) -> list[dict]:
     return slices
 
 
+def age_split(pool_items: list[dict]) -> dict:
+    """The average first-seen date of a pick, weighted by pick chance: the age slider's effect
+    in one number, since spread over ~1,500 items each bar barely moves."""
+    from datetime import date
+    dated = [(date.fromisoformat(it["d"]).toordinal(), it["p"]) for it in pool_items if it.get("d")]
+    weight = sum(p for _, p in dated)
+    if not weight:
+        return {"average": None}
+    return {"average": date.fromordinal(round(sum(o * p for o, p in dated) / weight)).isoformat()}
+
+
+def odds_data(s: Session, age_bias: float) -> dict:
+    """The odds charts for a previewed age tilt, nothing saved (dashboard slider)."""
+    pool_items, tier_hist, _ = _pool_chances(s, age_bias)
+    return {"pool": pool_items, "tier_hist": tier_hist,
+            "prob_slices": _prob_slices(s, pool_items), "age_split": age_split(pool_items)}
+
+
 def dashboard_data(s: Session, filters: dict | None = None) -> dict:
     """Everything the dashboard visualizations need, in one call.
 
@@ -424,6 +474,8 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
         "tier_hist": tier_hist,
         "prob_slices": _prob_slices(s, pool_items),
         "stepdown": step,
+        "age_bias": _fnum(get_setting(s, "pick_age_bias", "0"), 0.0),
+        "age_split": age_split(pool_items),
         "by_kind": by_kind,
         "link_status": link_status,
         "song_status": _grouped(s, Song.status),
@@ -441,6 +493,9 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
             "source_id": filters.get("source_id"),
             "min_sends": filters.get("min_sends"),
             "max_sends": filters.get("max_sends"),
+            "date_from": filters.get("date_from") or "",
+            "date_to": filters.get("date_to") or "",
+            "sort": filters.get("sort") or "sends",
         },
         "filter_options": {
             "states": EXPLORE_STATES,
@@ -448,5 +503,6 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
             "statuses": [k for k, _ in link_status],
             "methods": [k for k, _ in res_method if k != "unknown"],
             "sources": source_opts,
+            "sorts": EXPLORE_SORTS,
         },
     }

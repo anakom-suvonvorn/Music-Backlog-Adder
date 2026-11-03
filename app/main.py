@@ -118,10 +118,35 @@ def logs_page(request: Request, n: int = 400):
 
 # --- Dashboard ------------------------------------------------------------
 
+def _iso_day(value: str) -> str:
+    """A real calendar day as YYYY-MM-DD, or "" (a blank or bad date filter is just unset)."""
+    from datetime import date
+    try:
+        return date.fromisoformat(value.strip()).isoformat() if len(value.strip()) == 10 else ""
+    except ValueError:
+        return ""
+
+
+@app.get("/dashboard/odds")
+def dashboard_odds(age_bias: float = 0.0):
+    """Live preview for the age slider: the odds charts at that tilt, nothing saved."""
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        return JSONResponse(analytics.odds_data(s, max(-1.0, min(1.0, age_bias))))
+
+
+@app.post("/picker/age-bias")
+def set_age_bias(age_bias: float = Form(...)):
+    with get_session() as s:
+        set_setting(s, "pick_age_bias", f"{max(-1.0, min(1.0, age_bias)):.2f}")
+    return RedirectResponse("/?msg=" + quote("Pick odds updated.") + "#odds", status_code=303)
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str = "",
               source_id: str = "", resolution_method: str = "", status: str = "",
-              min_sends: str = "", max_sends: str = "", state: str | None = None):
+              min_sends: str = "", max_sends: str = "", state: str | None = None,
+              date_from: str = "", date_to: str = "", sort: str = ""):
     # Filters are strings (empty = unset) so a blank <select>/<input> never fails to
     # parse; the Explore panel consumes them, the overview charts ignore them.
     filters = {
@@ -134,6 +159,9 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
         "source_id": int(source_id) if source_id.strip().isdigit() else None,
         "min_sends": int(min_sends) if min_sends.strip().isdigit() else None,
         "max_sends": int(max_sends) if max_sends.strip().isdigit() else None,
+        "date_from": _iso_day(date_from),
+        "date_to": _iso_day(date_to),
+        "sort": sort if sort in dict(analytics.EXPLORE_SORTS) else "sends",
     }
     with get_session() as s:
         data = analytics.dashboard_data(s, filters)

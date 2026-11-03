@@ -138,13 +138,24 @@
       <input type="number" name="max_sends" min="1" style="width:64px"
              value="{{ data.filters.max_sends if data.filters.max_sends is not none else '' }}" placeholder="max">
     </span>
+    <span class="row" style="gap:4px;align-items:center" title="When the item was first sent (or, for notes, first imported)">
+      <span class="muted">first sent</span>
+      <input type="date" name="date_from" value="{{ data.filters.date_from }}" aria-label="First sent on or after">
+      <span class="muted">–</span>
+      <input type="date" name="date_to" value="{{ data.filters.date_to }}" aria-label="First sent on or before">
+    </span>
+    <select name="sort" title="Order of the list">
+      {% for val, label in data.filter_options.sorts %}
+        <option value="{{ val }}" {{ 'selected' if data.filters.sort == val }}>sort: {{ label }}</option>
+      {% endfor %}
+    </select>
     <button class="primary">Filter</button>
     {% if data.explore.active %}<a class="btn" href="/">Clear</a>{% endif %}
   </form>
 
   <p class="muted" style="margin:12px 0 6px">
     <b>{{ data.explore.total }}</b> matching item{{ '' if data.explore.total == 1 else 's' }}
-    {%- if data.explore.capped %} · showing top {{ data.explore.shown }} by send count{% endif -%}
+    {%- if data.explore.capped %} · showing the first {{ data.explore.shown }}, {{ data.explore.sort_label }}{% endif -%}
     {%- if data.explore.active %} ·
       {% for k, c in data.explore.by_kind %}<span class="pill">{{ k }} {{ c }}</span> {% endfor %}
     {% endif %}
@@ -153,7 +164,7 @@
   <div class="tablewrap">
     <table>
       <tr>
-        <th>song / item</th><th>kind</th><th style="text-align:right">sends</th>
+        <th>song / item</th><th>kind</th><th style="text-align:right">sends</th><th>first sent</th>
         <th>source</th><th>resolved via</th><th>status</th><th></th>
       </tr>
       {% for it in data.explore.rows %}
@@ -161,6 +172,7 @@
           <td class="ellip" title="{{ it.t }}">{{ it.t }}</td>
           <td><span class="pill">{{ it.k }}</span></td>
           <td style="text-align:right">{{ it.m }}</td>
+          <td class="muted" style="white-space:nowrap" title="{{ it.first }}">{{ it.first[:10] }}</td>
           <td class="muted ellip" title="{{ it.sources|join(', ') }}">{{ it.sources|join(', ') }}</td>
           <td class="muted">{{ it.method }}</td>
           <td><span class="pill" title="fetch status: {{ it.status }}">{{ it.state }}</span></td>
@@ -169,7 +181,7 @@
               {%- else %}<a class="muted" href="/review?link_id={{ it.id }}&force=1">Open →</a>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">No matching items. Try loosening the filters
+        <tr><td colspan="8" class="muted">No matching items. Try loosening the filters
           (the first dropdown limits this to "{{ data.filters.state }}" items).</td></tr>
       {% endfor %}
     </table>
@@ -177,8 +189,21 @@
 </div>
 
 <!-- ============================ INSIGHTS ============================ -->
-<div class="panel">
+<div class="panel" id="odds">
   <h2 style="margin-top:0">Review pool — songs to be added, by send count</h2>
+  <form method="post" action="/picker/age-bias" class="agebox">
+    <label for="ageBias"><b>Favour older or newer items</b></label>
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:nowrap">
+      <span class="muted" style="white-space:nowrap">newer</span>
+      <input type="range" id="ageBias" name="age_bias" min="-1" max="1" step="0.05" value="{{ data.age_bias }}" style="flex:1;min-width:0">
+      <span class="muted" style="white-space:nowrap">older</span>
+    </div>
+    <p class="muted" style="margin:6px 0" id="ageText"></p>
+    <div class="row" style="gap:8px">
+      <button class="primary" id="ageApply" hidden>Apply to the picker</button>
+      <button type="button" class="btn" id="ageReset" hidden>Back to the saved setting</button>
+    </div>
+  </form>
   <p class="muted" style="margin-top:0">
     Each bar is one item waiting in review. <b>Bar height = its chance of being shown
     next.</b> Items are grouped into send-count tiers (higher send-count on the left,
@@ -409,24 +434,25 @@ const pairRows = arr => arr.map(([label,value])=>({label:String(label),value}));
 // Review-pool distribution — bar HEIGHT = pick chance (prob); grouped by send-count
 // tier (dividers + "N×" labels), sorted by chance within each tier. The Height-scale
 // toggle switches between one global max and a per-tier max (each tier fills the height).
-const poolVals = D.pool.map(x=>x.p);
 const poolTip = i=>{
   const it = D.pool[i];
   const oneIn = it.p>0 ? Math.round(1/it.p).toLocaleString() : '∞';
   const more = it.n>1 ? ` <span class="muted">(+${it.n-1} more song${it.n>2?'s':''})</span>` : '';
   const dupNote = it.dup>1 ? `<br><span class="muted">↑ this song is in ${it.dup} pending items</span>` : '';
   const aiNote = it.already_in ? `<br><span class="muted">↓ already in a playlist</span>` : '';
-  return `<b>${esc(it.t)}</b>${more}<br><span class="muted">${esc(it.k)}</span><br>`+
+  return `<b>${esc(it.t)}</b>${more}<br><span class="muted">${esc(it.k)}${it.d?' · first sent '+esc(it.d):''}</span><br>`+
     `sent <b>${it.m}×</b> · shown-next chance <b>${pct(it.p)}</b>`+ dupNote + aiNote +
     `<br><span class="muted">≈ 1 in ${oneIn} picks</span><br>`+
     `<span class="muted">click to review →</span>`;
 };
-const poolOpts = {barW:4, gap:1, h:240, color:i=>kcol(D.pool[i].k),
-    groups:D.pool.map(x=>x.m), groupLabel:m=>m+'×',
+const poolOpts = {barW:4, gap:1, h:240, color:i=>kcol(D.pool[i].k), groupLabel:m=>m+'×',
     onClick:i=>{ const id=D.pool[i].id; if(id!=null) location.href='/review?link_id='+id; }};
+let poolScale = 'global';
 function renderPool(mode){
+  poolScale = mode;
   poolOpts.scaleMode = mode;
-  barCanvas(document.getElementById('poolCanvas'), poolVals, poolTip, poolOpts);
+  poolOpts.groups = D.pool.map(x=>x.m);
+  barCanvas(document.getElementById('poolCanvas'), D.pool.map(x=>x.p), poolTip, poolOpts);
   document.querySelectorAll('.scalebtn').forEach(b=>b.classList.toggle('on', b.dataset.scale===mode));
   const hint = document.getElementById('scaleHint');
   if (hint) hint.textContent = mode==='tier'
@@ -434,7 +460,6 @@ function renderPool(mode){
     : '— all bars scaled to the single tallest';
   try { localStorage.setItem('poolScale', mode); } catch(e){}
 }
-let poolScale = 'global';
 try { poolScale = localStorage.getItem('poolScale') || 'global'; } catch(e){}
 renderPool(poolScale);
 document.querySelectorAll('.scalebtn').forEach(b=>{ b.onclick = ()=>renderPool(b.dataset.scale); });
@@ -453,8 +478,8 @@ document.querySelectorAll('.scalebtn').forEach(b=>{ b.onclick = ()=>renderPool(b
 donut(document.getElementById('probDonut'), D.prob_slices, v => pct(v,2));
 
 // Send-count histogram (most-sent first): #items + that tier's total pick share
-(function(){
-  const el = document.getElementById('hist');
+function renderHist(){
+  const el = document.getElementById('hist'); el.innerHTML='';
   const rows = D.tier_hist.slice().sort((a,b)=>b.m-a.m);
   if (!rows.length){ el.innerHTML='<div class="empty">Review pool is empty.</div>'; return; }
   const max = Math.max.apply(null, rows.map(r=>r.c).concat([1]));
@@ -465,6 +490,42 @@ donut(document.getElementById('probDonut'), D.prob_slices, v => pct(v,2));
       `<span class="hbv">${t.c} <span class="muted">· ${pct(t.share)} of picks</span></span>`;
     el.appendChild(d);
   });
+}
+renderHist();
+
+// Age slider: previews the odds live (nothing saved); Apply saves it for the real picker.
+(function(){
+  const slider=document.getElementById('ageBias'), text=document.getElementById('ageText');
+  const apply=document.getElementById('ageApply'), reset=document.getElementById('ageReset');
+  const saved=+slider.value;
+  const describe=(v,split)=>{
+    const share=Math.round(Math.abs(v)*100);
+    const what = v===0 ? 'Off: the usual odds.'
+      : `${share}% of picks favour ${v>0?'older':'newer'} items, in a straight line by when they were first sent`
+        + (share===100?' (age alone decides).':'; the rest follow the usual odds.');
+    const half = split && split.average ? ` On average, a pick was first sent around ${split.average}.` : '';
+    return what+half;
+  };
+  text.textContent=describe(saved, D.age_split);
+  let timer=null, seq=0;
+  slider.addEventListener('input',()=>{
+    const v=+slider.value, changed=Math.abs(v-saved)>1e-9;
+    apply.hidden=!changed; reset.hidden=!changed;
+    text.textContent=describe(v,null)+' Updating…';
+    clearTimeout(timer);
+    timer=setTimeout(async()=>{
+      const mine=++seq;
+      try{
+        const r=await (await fetch('/dashboard/odds?age_bias='+v)).json();
+        if(mine!==seq) return;  // a newer position is already on its way
+        D.pool=r.pool; D.tier_hist=r.tier_hist; D.prob_slices=r.prob_slices;
+        renderPool(poolScale); renderHist();
+        donut(document.getElementById('probDonut'), D.prob_slices, v => pct(v,2));
+        text.textContent=describe(v,r.age_split)+(changed?' Preview only until you apply it.':'');
+      }catch(e){ text.textContent=describe(v,null)+' (preview failed)'; }
+    },150);
+  });
+  reset.onclick=()=>{ slider.value=saved; slider.dispatchEvent(new Event('input')); };
 })();
 
 // Categorical breakdowns

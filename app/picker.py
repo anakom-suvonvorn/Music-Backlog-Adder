@@ -100,6 +100,7 @@ def pool_pick_info(
     step: float | None = None,
     dup_bonus: float | None = None,
     already_factor: float | None = None,
+    age_bias: float | None = None,
 ) -> dict[int, dict]:
     """Per-link pick probability + the factors behind it, for the given pool.
 
@@ -109,7 +110,8 @@ def pool_pick_info(
 
     `dup` = how many pool links resolve to the SAME song (by videoId); `already_in`
     = the representative song is already in a selected playlist. Reads the picker
-    settings when the numeric args are omitted.
+    settings when the numeric args are omitted. `age_bias` (-1..1, setting `pick_age_bias`)
+    then tilts the odds toward older or newer items; see `apply_age_bias`.
     """
     behavior = get_setting(s, "already_in_behavior", "confirm") or "confirm"
     decided = _DECIDED_SKIP if behavior == "skip" else _DECIDED
@@ -192,7 +194,38 @@ def pool_pick_info(
         wsum = sum(info[l]["weight"] for l in tiers[tv]) or 1.0
         for l in tiers[tv]:
             info[l]["prob"] = p_tier * info[l]["weight"] / wsum
+
+    if age_bias is None:
+        age_bias = _fsetting(s, "pick_age_bias", 0.0)
+    if age_bias and link_ids:
+        from app.item_dates import first_seen_map
+        seen = first_seen_map(s)
+        tilted = apply_age_bias({l: info[l]["prob"] for l in link_ids}, seen, age_bias)
+        for l in link_ids:
+            info[l]["prob"] = tilted[l]
     return info
+
+
+def apply_age_bias(probs: dict[int, float], when: dict, bias: float) -> dict[int, float]:
+    """Tilt pick chances toward older (bias > 0) or newer (bias < 0) items. (D30)
+
+    `abs(bias)` is the share of picks that follow age: the result is
+    `(1 - |bias|) * normal chance + |bias| * age chance`, where the age chance rises in a
+    straight line with how long ago an item was first seen (by time, not list position):
+    the oldest item gets the most, the newest none. So 0 changes nothing, 0.5 means half
+    the picks follow the usual odds and half favour older items, and 1 means age alone
+    decides. Mixing rather than adding a fixed bonus per item keeps the slider meaningful
+    with ~1,500 items: a per-item bonus sized to the top chance flattened every odd at 1%.
+    An item with no date gets no age chance.
+    """
+    share = min(1.0, abs(bias))
+    times = {l: when[l].timestamp() for l in probs if when.get(l)}
+    if not share or len(times) < 2 or max(times.values()) == min(times.values()):
+        return dict(probs)
+    lo, hi = min(times.values()), max(times.values())
+    lean = {l: ((hi - t) if bias > 0 else (t - lo)) / (hi - lo) for l, t in times.items()}
+    total_lean = sum(lean.values()) or 1.0
+    return {l: (1 - share) * p + share * lean.get(l, 0.0) / total_lean for l, p in probs.items()}
 
 
 def pick_next(s: Session, source_file_id: int | None = None) -> Link | None:

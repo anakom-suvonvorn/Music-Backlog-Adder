@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-11-02._
+_Last updated: 2026-11-03._
 
 ---
 
@@ -128,7 +128,7 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 
 ## 10. The review loop (picker → card → decision)
 
-**Picker** (`app/picker.py`): `candidate_links` = links `fetch_status='fetched'`, not snoozed, that still have a **pending song** (`_pending_song_exists_for_link`: a `status='resolved'` song with a `ytmusic_video_id` and NO `SongPlaylist` in `_DECIDED = (added, auto_added, rejected, confirmed)`; in `already_in_behavior='skip'` mode, `already_present` also counts as decided). The odds come from **`pool_pick_info`** (the single source of truth, also used by the dashboard): items are grouped into `times_mentioned` **tiers** weighted geometrically by `(1-picker_stepdown)` (descending), and each tier's share is split by a per-item **weight** = `(1 + (dup-1)*pick_dup_bonus) * (pick_already_in_factor if already_in else 1)` — where `dup` = how many pool items resolve to the same song (by videoId, undecided only) and `already_in` = its song is already in a selected playlist. `pick_next` does one weighted `random.choices` over the resulting per-item probability. (D20; the removed `picker_top_chance` was a no-op.)
+**Picker** (`app/picker.py`): `candidate_links` = links `fetch_status='fetched'`, not snoozed, that still have a **pending song** (`_pending_song_exists_for_link`: a `status='resolved'` song with a `ytmusic_video_id` and NO `SongPlaylist` in `_DECIDED = (added, auto_added, rejected, confirmed)`; in `already_in_behavior='skip'` mode, `already_present` also counts as decided). The odds come from **`pool_pick_info`** (the single source of truth, also used by the dashboard): items are grouped into `times_mentioned` **tiers** weighted geometrically by `(1-picker_stepdown)` (descending), and each tier's share is split by a per-item **weight** = `(1 + (dup-1)*pick_dup_bonus) * (pick_already_in_factor if already_in else 1)` — where `dup` = how many pool items resolve to the same song (by videoId, undecided only) and `already_in` = its song is already in a selected playlist. Finally `apply_age_bias` mixes in an age-weighted draw (`pick_age_bias`; item dates from `app/item_dates.py`, D30). `pick_next` does one weighted `random.choices` over the resulting per-item probability. (D20; the removed `picker_top_chance` was a no-op.)
 
 **Card** (`review.build_card`): shows songs that are `status='resolved'` + matched; respects `already_in_behavior` (confirm=show marked; skip=hide `already_present`). Sorts detected before original (remix).
 

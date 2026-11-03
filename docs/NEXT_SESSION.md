@@ -1,7 +1,7 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-11-02._
+_Last updated: 2026-11-03._
 
 ---
 
@@ -12,6 +12,8 @@ The app is **stable and in daily use**, running windowless on the new detector m
 No task is mid-flight. In the background the screener keeps scoring videos (older-model scores first, then ~2,400 unscored at one per 30 s of uptime), and auto-runs the pipeline on flagged ones, capped at 10 per 24 h.
 
 ## Most recent completed work (for continuity)
+
+- **2026-11-03:** song labelling: "Start from the orange lines" now matches them (it used Shazam's matches before); split/merge/joint-edge editing. Dashboard **age slider** (D30) with live odds preview + Apply; Explore **first-sent date range** + **sort**. Item dates come from `app/item_dates.py`. The user now lets Claude commit as it goes (never push).
 
 - **Review & Explore notes:** add the source YouTube video itself (replace / alongside / into a slot); success/fail feedback with real reasons; "Adding 2 of 5" overlay (D27); Explore state filter defaulting to "to review", and review links on `needs_manual` rows; multi-song: confusing confirm tick gone, Discard hides the other controls; "already liked" check (D23); multi-song search got Like, stop-on-re-search and instant "← back to results" (also in single).
 - **Multi-song detector** (D25, `docs/MULTISONG_DETECTOR.md`): `app/multisong/detector/`, `/train` page, screener daemon, smart Shazam default with exhaustive as setting + fallback (D26), runs keep a live detection and only add (D24).

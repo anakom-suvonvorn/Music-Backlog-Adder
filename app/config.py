@@ -89,6 +89,7 @@ DEFAULT_SETTINGS = {
     "ms_shazam_windows": "[[10, 5]]",
     # Multi-song detector. smart = probe only around predicted cuts (falls back to the full
     # sweep when there's no model, or when smart finds nothing); exhaustive = always sweep.
+    "pick_age_bias": "0",            # -1 newer .. 0 off .. 1 older; tilts the pick odds by item age (D30)
     "ms_shazam_mode": "smart",
     "ms_gap_skip": "true",           # smart mode doesn't probe parts with no music (the sweep still does)
     "ms_screen_enabled": "true",     # score undecided videos in the background

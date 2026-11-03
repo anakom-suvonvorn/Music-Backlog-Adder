@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-11-02._
+_Last updated: 2026-11-03._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -203,3 +203,11 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Decision:** `/train/multisong` labels song sections: drag across each song, number it, and give a song that comes back after an interruption the same number. `signals.sections_to_labels` derives everything from that one mark: **gaps** = time no section covers; **cuts** = where a song gives way to a DIFFERENT one (one cut if they touch or overlap within 3 s, else one at each edge of the gap between them); the same song either side of a gap is an interruption, so it gives a gap and no cut; **verdict** = multi if 2+ different songs. The derived cuts are stored as `cuts` in `data_json`, so `detector_train.py` reads them unchanged. The quick verdict buttons stay for videos you don't want to mark in detail. `/train/gaps` is gone. The user had already labelled 9 videos there (2 with gaps, 7 all music); those rows stay as `task = 'gaps'`, and `gap_train.py` and the `/train` counts still read them, with a video's song marks winning where it has both.
 - **Why it's better:** One consistent kind of mark answers four questions, and it's the natural thing to hear ("song A from here to here"). It also captures "same song, interrupted", which separate cut and gap marks can't express. The queue now starts with known multi-song videos (harvest positives with audio on disk), then the most likely ones; "least sure first" is still there.
 - **Trade-off:** Anything not covered counts as no music, so a lazy partial marking teaches the gap model wrong labels. The page hatches the uncovered parts and lists them before saving, and marks snap to the video's ends and to neighbouring songs within 1 s, so a stray half-second doesn't become a gap.
+
+## D30. Item dates, and an age slider that mixes in an age-weighted draw
+- **Problem:** The user wanted a dashboard slider that tilts the random pick toward older (or newer) items, linear in time rather than list order, with live odds; plus a date filter and sort in Explore.
+- **Item date** (`app/item_dates.py`): an item's earliest mention. LINE mentions carry their send time (`msg_timestamp`, "YYYY.MM.DD HH:MM"). Notes have none, so a note mention's date is its `created_at`, the import that introduced it; re-imports never touch an existing mention, so that date sticks (the user's "introduction to the system" idea). Both become local-time sortable strings in SQL, so Explore filters and orders without a schema change. Today all 760 notes share 2026-06-13, their one import.
+- **Decision:** `picker.apply_age_bias`, inside `pool_pick_info` (so the real picker and the dashboard can't disagree): `final = (1 - |b|) * usual chance + |b| * age chance`, where the age chance rises in a straight line with time since first seen (oldest most, newest none; reversed for newer). The slider (`pick_age_bias`, -1..1) is the share of picks that follow age. The dashboard previews it live (`/dashboard/odds`, nothing saved) and **Apply** saves it (form POST).
+- **Rejected: the user's sketch of a fixed per-item bonus.** "Bonus sized so the oldest item reaches the top" works on a 4-item list (their 5 2 6 10 example), but with ~1,500 items in the pool every old item gets a bonus near the top chance. At full, the 13x item fell from 30% to 0.07%, and even 1% on the slider flattened every odd. A mixture keeps the same straight-line-by-time shape and makes every slider position mean something.
+- **Honest limitation:** Today's odds already concentrate on the most recent, most-sent items, so "newer" makes the average pick OLDER (Oct 9 at 0, Jun 25 at full newer): the age draw spreads across a pool that is mostly mid-year. "Older" behaves as expected (Mar 23 at full). The dashboard shows the average first-sent date of a pick so this is visible.
+
