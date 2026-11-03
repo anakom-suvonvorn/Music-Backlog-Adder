@@ -38,8 +38,9 @@
   <div id="ready" hidden>
     <audio id="player" controls preload="auto" style="width:100%;margin:10px 0"></audio>
     <canvas id="timeline" height="140" aria-label="Audio timeline. Drag across a song to mark where it plays."></canvas>
-    <p class="muted" style="margin:6px 0">Drag across each song to mark where it plays, and drag a song's edge to adjust it. Click to listen from there.
+    <p class="muted" style="margin:6px 0">Drag across each song to mark where it plays, and drag a song's edge to adjust it (where two songs meet, both move). Click to listen from there.
       While listening you can press <b>S</b> where a song starts and again where it ends.
+      To cut a song in two, double-click inside it or press <b>C</b> at the playhead; to join two back into one, double-click the white line between them.
       <b>Anything not covered by a song counts as no music</b> (talking, sound effects, silence).
       If a song comes back after an interruption, give both parts the same number.</p>
     <p class="muted legend" style="margin:6px 0">
@@ -52,7 +53,9 @@
     <p id="summary" style="margin:8px 0"></p>
     <div class="row" style="margin-top:8px">
       <button type="button" class="btn" id="toggle">Song starts here (S)</button>
-      <button type="button" class="btn" id="useGuess">Start from the guesses</button>
+      <button type="button" class="btn" id="split">✂ Split at playhead (C)</button>
+      <button type="button" class="btn" id="useModel" title="One song between each pair of orange lines">Start from the orange lines</button>
+      <button type="button" class="btn" id="useShazam" title="One part per song Shazam matched">Start from Shazam's matches</button>
       <button type="button" class="btn" id="clearAll">Clear</button>
     </div>
   </div>
@@ -127,9 +130,10 @@
   // Hand marks land a little off. Within a second of the video's ends, or of another song's edge,
   // they mean exactly there; otherwise a stray half-second would count as no music.
   function snap(t,skip){
+    skip=[].concat(skip||[]);
     if(t<1) return 0;
     if(D.duration-t<1) return D.duration;
-    for(const s of secs){ if(s===skip) continue; for(const e of [s.start,s.end]) if(Math.abs(t-e)<1) return e; }
+    for(const s of secs){ if(skip.includes(s)) continue; for(const e of [s.start,s.end]) if(Math.abs(t-e)<1) return e; }
     return t;
   }
   function setSecs(list){
@@ -140,6 +144,10 @@
     Object.values(bySong).forEach(arr=>{ arr.sort((a,b)=>a.start-b.start); const m=[];
       arr.forEach(s=>{ const l=m[m.length-1]; if(l && s.start<=l.end) l.end=Math.max(l.end,s.end); else m.push(s); }); out=out.concat(m); });
     secs=out.sort((a,b)=>a.start-b.start);
+    // Number songs in the order they first play, so splits and merges don't leave "Song 18" in the middle.
+    const order={}; let n=0;
+    secs.forEach(s=>{ if(!(s.song in order)) order[s.song]=++n; });
+    secs.forEach(s=>{ s.song=order[s.song]; });
     render();
   }
   function render(){
@@ -155,7 +163,14 @@
       go.onclick=ev=>{ ev.preventDefault(); audio.currentTime=s.start; audio.play(); };
       const rm=document.createElement('button'); rm.type='button'; rm.textContent='✕'; rm.setAttribute('aria-label','Remove the part at '+fmt(s.start));
       rm.onclick=()=>setSecs(secs.filter((_,j)=>j!==i));
-      row.append(sw,sel,go,rm); box.append(row);
+      row.append(sw,sel,go);
+      if(i>0 && secs[i-1].song!==s.song){
+        const mg=document.createElement('button'); mg.type='button'; mg.textContent='⤒ same song as before';
+        mg.title='Joins it to the part before: one song if they touch, the same song interrupted if there is a gap';
+        mg.onclick=()=>{ s.song=secs[i-1].song; setSecs(secs); };
+        row.append(mg);
+      }
+      row.append(rm); box.append(row);
     });
     const d=derive();
     $('summary').textContent=secs.length
@@ -176,26 +191,46 @@
     const a=open; open=null; $('toggle').textContent='Song starts here (S)';
     setSecs(secs.concat([{start:snap(Math.min(a,t)),end:snap(Math.max(a,t)),song:nextSong()}]));
   }
-  function guesses(){
-    if((D.segments||[]).length){
-      const ids={}; let n=0;
-      const parts=D.segments.map(g=>{ const k=(g.title||'').toLowerCase(); if(!ids[k]) ids[k]=++n; return {start:g.start,end:Math.min(g.end,D.duration),song:ids[k]}; })
-        .sort((p,q)=>p.start-q.start);
-      // Each match covers a 10 s window, so neighbours overlap; the change is somewhere in between.
-      for(let i=1;i<parts.length;i++){ const p=parts[i-1], q=parts[i];
-        if(q.start<p.end && p.song!==q.song){ const mid=(q.start+p.end)/2; p.end=mid; q.start=mid; } }
-      return parts;
-    }
-    const edges=[0].concat(D.cuts||[],[D.duration]); const out=[];
-    for(let i=1;i<edges.length;i++) out.push({start:edges[i-1],end:edges[i],song:i});
-    let parts=out;
+  // Exactly what the orange lines show: a song between each pair, minus the suggested no-music parts.
+  function fromModel(){
+    const edges=[0].concat(D.cuts||[],[D.duration]); let parts=[];
+    for(let i=1;i<edges.length;i++) parts.push({start:edges[i-1],end:edges[i],song:i});
     (D.gap_guess||[]).forEach(g=>{ parts=parts.flatMap(s=>{ if(g[1]<=s.start||g[0]>=s.end) return [s];
       return [{...s,end:g[0]},{...s,start:g[1]}].filter(p=>p.end-p.start>=0.5); }); });
     return parts;
   }
+  function fromShazam(){
+    const ids={}; let n=0;
+    const parts=(D.segments||[]).map(g=>{ const k=(g.title||'').toLowerCase(); if(!ids[k]) ids[k]=++n; return {start:g.start,end:Math.min(g.end,D.duration),song:ids[k]}; })
+      .sort((p,q)=>p.start-q.start);
+    // Each match covers a 10 s window, so neighbours overlap; the change is somewhere in between.
+    for(let i=1;i<parts.length;i++){ const p=parts[i-1], q=parts[i];
+      if(q.start<p.end && p.song!==q.song){ const mid=(q.start+p.end)/2; p.end=mid; q.start=mid; } }
+    return parts;
+  }
+  function splitAt(t){
+    const s=secs.find(x=>x.start+0.5<t && t<x.end-0.5);
+    if(!s) return false;
+    setSecs(secs.filter(x=>x!==s).concat([{start:s.start,end:t,song:s.song},{start:t,end:s.end,song:nextSong()}]));
+    return true;
+  }
+  // The white line nearest t (within a few pixels), as the pair of parts either side of it.
+  function cutAt(t){
+    const px=D.duration/cv.clientWidth*6, s=secs.slice().sort((a,b)=>a.start-b.start);
+    for(let i=1;i<s.length;i++){ const a=s[i-1], b=s[i];
+      if(a.song===b.song) continue;
+      const lines=b.start-a.end<=TOUCH_S?[(a.end+b.start)/2]:[a.end,b.start];
+      if(lines.some(x=>Math.abs(x-t)<=px)) return [a,b];
+    }
+    return null;
+  }
   const timeAt=ev=>{ const r=cv.getBoundingClientRect(); return Math.max(0,Math.min(D.duration,(ev.clientX-r.left)/r.width*D.duration)); };
-  const edgeAt=ev=>{ const px=D.duration/cv.clientWidth*6, t=timeAt(ev);
-    for(const s of secs){ if(Math.abs(t-s.start)<=px) return {s,which:'start'}; if(Math.abs(t-s.end)<=px) return {s,which:'end'}; } return null; };
+  // Every edge at the nearest edge's time, so where two songs meet both move together.
+  const edgeAt=ev=>{ const px=D.duration/cv.clientWidth*6, t=timeAt(ev); let best=null, bd=px;
+    secs.forEach(s=>['start','end'].forEach(w=>{ const d=Math.abs(t-s[w]); if(d<=bd){ bd=d; best=s[w]; } }));
+    if(best===null) return null;
+    const hits=[]; secs.forEach(s=>['start','end'].forEach(w=>{ if(Math.abs(s[w]-best)<0.05) hits.push({s,which:w}); }));
+    return hits; };
   cv.addEventListener('pointerdown',ev=>{
     if(!D || ev.button!==0) return;
     cv.setPointerCapture(ev.pointerId);
@@ -205,30 +240,44 @@
   cv.addEventListener('pointermove',ev=>{
     if(!D) return;
     if(!drag){ cv.style.cursor=edgeAt(ev)?'ew-resize':'crosshair'; return; }
-    if(drag.edge){ drag.edge.s[drag.edge.which]=timeAt(ev); } else drag.b=timeAt(ev);
+    if(drag.edge){ drag.edge.forEach(h=>{ h.s[h.which]=timeAt(ev); }); } else drag.b=timeAt(ev);
     draw();
   });
   cv.addEventListener('pointerup',ev=>{
     if(!drag) return;
     const d=drag; drag=null;
-    if(d.edge){ const s=d.edge.s; s[d.edge.which]=snap(s[d.edge.which],s); if(s.end<s.start){ const t=s.start; s.start=s.end; s.end=t; } setSecs(secs); return; }
+    if(d.edge){
+      const moved=d.edge.map(h=>h.s), to=snap(d.edge[0].s[d.edge[0].which],moved);
+      d.edge.forEach(h=>{ h.s[h.which]=to; if(h.s.end<h.s.start){ const t=h.s.start; h.s.start=h.s.end; h.s.end=t; } });
+      setSecs(secs); return;
+    }
     d.b=timeAt(ev);
     if(Math.abs(ev.clientX-d.x)<5){ audio.currentTime=d.b; audio.play(); draw(); return; }
     const a=snap(Math.min(d.a,d.b)), b=snap(Math.max(d.a,d.b));
     setSecs(secs.concat([{start:a,end:b,song:d.song}]));
   });
   cv.addEventListener('pointercancel',()=>{ drag=null; draw(); });
+  cv.addEventListener('dblclick',ev=>{
+    if(!D) return;
+    const t=timeAt(ev), pair=cutAt(t);
+    if(pair){ pair[1].song=pair[0].song; setSecs(secs); return; }
+    splitAt(snap(t));
+  });
   cv.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(D){ audio.currentTime=timeAt(ev); audio.play(); } });
   audio.addEventListener('timeupdate',draw);
   window.addEventListener('resize',draw);
   document.addEventListener('keydown',ev=>{
     if(['SELECT','INPUT','TEXTAREA'].includes(ev.target.tagName)) return;
-    if((ev.key==='s'||ev.key==='S') && !ev.repeat && !ev.ctrlKey && !ev.metaKey && !ev.altKey){ ev.preventDefault(); toggleSection(); }
+    if(ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if(ev.key==='s'||ev.key==='S'){ ev.preventDefault(); toggleSection(); }
+    if(ev.key==='c'||ev.key==='C'){ ev.preventDefault(); if(D) splitAt(audio.currentTime||0); }
   });
   // Saving with a song still open means it ends here, rather than quietly losing it.
   $('labelForm').addEventListener('submit',()=>{ if(open!==null) toggleSection(); });
   $('toggle').onclick=toggleSection;
-  $('useGuess').onclick=()=>setSecs(guesses());
+  $('useModel').onclick=()=>setSecs(fromModel());
+  $('useShazam').onclick=()=>setSecs(fromShazam());
+  $('split').onclick=()=>{ if(D) splitAt(audio.currentTime||0); };
   $('clearAll').onclick=()=>{ open=null; $('toggle').textContent='Song starts here (S)'; setSecs([]); };
 
   async function load(){
@@ -240,7 +289,8 @@
     $('durationField').value=d.duration.toFixed(2);
     audio.src='/detfiles/'+LINK+'.mp3';
     if(d.p_multi!=null) $('pm').textContent='model says '+Math.round(d.p_multi*100)+'% multi-song';
-    if(!(d.segments||[]).length && !(d.cuts||[]).length && !(d.gap_guess||[]).length) $('useGuess').hidden=true;
+    if(!(d.cuts||[]).length && !(d.gap_guess||[]).length) $('useModel').hidden=true;
+    if(!(d.segments||[]).length) $('useShazam').hidden=true;
     setSecs(((d.saved||{}).sections||[]).map(s=>({...s})));
   }
   load();
