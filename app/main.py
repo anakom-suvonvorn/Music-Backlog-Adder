@@ -768,9 +768,20 @@ def train_label_page(request: Request, link_id: int | None = None, order: str = 
     with get_session() as s:
         link = s.get(Link, link_id) if link_id else det_service.next_to_label(s, order)
         meta = json.loads(link.metadata_json) if link and link.metadata_json else {}
+        in_do_later = bool(link and s.scalar(select(Bin.id).where(
+            Bin.link_id == link.id, Bin.kind == "do_later", Bin.status == "open")))
         return TEMPLATES.TemplateResponse(request, "train_label.html", {
             "link": link, "labels": det_service.label_counts(s), "order": order, "prev": prev,
-            "meta_title": (meta.get("title") or "") if meta else ""})
+            "meta_title": (meta.get("title") or "") if meta else "", "in_do_later": in_do_later})
+
+
+@app.post("/train/multisong/{link_id}/do-later")
+def train_label_do_later(link_id: int):
+    """File the item being labelled into the Do-later bin. JSON (not a 303) because a page
+    reload would throw away the sections marked so far; no snooze, it isn't a review skip."""
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        return JSONResponse(review.bin_item(s, link_id=link_id, kind="do_later", toggle=False))
 
 
 @app.get("/train/multisong/{link_id}/data")

@@ -30,7 +30,10 @@
   <div class="row" style="justify-content:space-between">
     <div><span class="tag">{{ link.kind }}</span>
       {% if link.canonical_url %}<a href="{{ link.canonical_url }}" target="_blank">open original ↗</a>{% endif %}</div>
-    <span class="muted" id="pm"></span>
+    <span class="row" style="gap:8px"><span class="muted" id="pm"></span>
+      <button type="button" class="btn {{ 'good' if in_do_later }}" id="doLater"
+              title="Put this item in the Do-later bin to add its songs later; your marks here stay"
+              {{ 'disabled' if in_do_later }}>{% if in_do_later %}🕒 ✓ In Do-later bin{% else %}🕒 Do later{% endif %}</button></span>
   </div>
   {% if meta_title %}<p class="muted">{{ meta_title }}</p>{% endif %}
 
@@ -86,6 +89,15 @@
   let D=null, secs=[], drag=null, open=null;
   const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+
+  $('doLater').onclick=async()=>{
+    const b=$('doLater'); b.disabled=true;
+    try{
+      const r=await fetch('/train/multisong/'+LINK+'/do-later',{method:'POST'});
+      if(!r.ok) throw 0;
+      b.textContent='🕒 ✓ In Do-later bin'; b.classList.add('good');
+    }catch(e){ b.disabled=false; b.textContent='🕒 Do later (failed, try again)'; }
+  };
 
   // What the server will work out from the sections, shown before saving.
   function derive(){
