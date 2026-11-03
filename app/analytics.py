@@ -137,7 +137,7 @@ def _next_day(day: str) -> str:
     return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
 
 
-EXPLORE_SORTS = [("sends", "most sent"), ("newest", "newest first"), ("oldest", "oldest first")]
+EXPLORE_SORTS = [("sends", "most sent"), ("least", "least sent"), ("newest", "newest first"), ("oldest", "oldest first")]
 
 
 def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict:
@@ -164,6 +164,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
     order = {
         "newest": (fs.c.first_seen.is_(None), fs.c.first_seen.desc(), Link.id.desc()),
         "oldest": (fs.c.first_seen.is_(None), fs.c.first_seen.asc(), Link.id),
+        "least": (Link.times_mentioned.asc(), Link.id),
     }.get(sort, (Link.times_mentioned.desc(), Link.id))
     rows = s.execute(
         select(Link, fs.c.first_seen).outerjoin(fs, fs.c.link_id == Link.id)
