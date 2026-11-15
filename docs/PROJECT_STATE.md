@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-11-03._
+_Last updated: 2026-11-15._
 
 ---
 
@@ -72,7 +72,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Single-song items** use the original per-song add/reject UI; **multi-song items** (or forced) use a combined whole-item form (per-song add / discard / confirm / note + whole-item note + live manual search to add missing songs + one "Confirm & next" + "Reject whole item").
 - **Live manual search** returns top-5 YT Music **and** top-5 regular YouTube results (for songs with no YT Music version), each with a playable embed and already-in-playlist markers.
 - Adds are only recorded if the **live YouTube add actually succeeds**; when disconnected, adding is disabled + warned; reject/skip/discard/notes/confirm are DB-only and always work.
-- Bins (do-later, rabbit-hole), rejection tags (create/edit/filter), ignored items, add history.
+- Bins (do-later, rabbit-hole), rejection tags (create/edit/filter), ignored items, add history. Rejected rows have "Restore & review" (un-reject and open the item now). Dashboard counts items added, songs added and playlist adds separately.
 
 **Multi-song detection pipeline** (`app/multisong/`)
 - For a video: comments → OCR frames → windowed-Shazam → a single final LLM combine over all evidence.

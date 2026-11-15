@@ -1,7 +1,7 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-11-03._
+_Last updated: 2026-11-15._
 
 ---
 
@@ -13,6 +13,7 @@ No task is mid-flight. In the background the screener keeps scoring videos (olde
 
 ## Most recent completed work (for continuity)
 
+- **2026-11-15:** labelling page: Do-later button (JSON, keeps unsaved marks) and S/C keys work while the audio player has focus (capture-phase listener). Rejected: "Restore & review" opens the item at once. Dashboard: items added / songs added / playlist adds (the old "added" was per song-playlist pair).
 - **2026-11-03:** song labelling: "Start from the orange lines" now matches them (it used Shazam's matches before); split/merge/joint-edge editing. Dashboard **age slider** (D30) with live odds preview + Apply; Explore **first-sent date range** + **sort**. Item dates come from `app/item_dates.py`. The user now lets Claude commit as it goes (never push).
 
 - **Review & Explore notes:** add the source YouTube video itself (replace / alongside / into a slot); success/fail feedback with real reasons; "Adding 2 of 5" overlay (D27); Explore state filter defaulting to "to review", and review links on `needs_manual` rows; multi-song: confusing confirm tick gone, Discard hides the other controls; "already liked" check (D23); multi-song search got Like, stop-on-re-search and instant "← back to results" (also in single).
@@ -27,6 +28,8 @@ No task is mid-flight. In the background the screener keeps scoring videos (olde
 2. **Watch the guard on new automatic runs.** The 10% floor rests on 47 replayed videos + 12 real runs. Check `/multisong` after some have run: a real compilation held back shows "Find all songs anyway" in review. Tune `ms_auto_min_hit_rate` in Setup if needed.
 3. **Gap model needs real labels, and its first real numbers.** Its only tests used computer speech, so read the metrics on `/train` after the first real training. Then re-check the automatic-run guard on real runs, because skipped windows raise the hit rate it reads. Much of the Shazam waste is probably music Shazam doesn't know, which skipping gaps can't fix (D28).
 4. **Multi-song detection accuracy.** The pipeline + debug screen are trustworthy; extraction quality on hard cases (grids, fast cuts, garbled OCR) needs tuning. **The user drives this: they run it, inspect the debug screen, and say what to adjust.** Do NOT tune it unprompted. Benchmarks: reel `DYV32HliacW` (5-song timeline) and `DSKkQ4-Acvm` (grid). Needs `anthropic_key.txt` for the API path. The guard deliberately doesn't change pipeline output (D24).
+
+5. **Music↔silence edges look like cuts to the detector** (checked 2026-11-15, not fixed, user to decide). On the hand-marked videos, the boundary probability at a gap edge that isn't a song change averages 0.44 (13 of 35 above 0.5), against 0.06 median mid-song and 0.66 median at real cuts; 13 of the 72 false cut peaks sit on gap edges. Why: synthetic training never shows music→nothing as a non-cut, and `sections_to_labels` puts a cut on BOTH gap edges for song A–gap–B. Fix ideas: splice real no-music stretches (from marked gaps) into synthetic negatives; label A–gap–B as one cut mid-gap or leave the gap unweighted. Only affects screening/auto-run triggers and Shazam probe spots; the actual songs still come from Shazam.
 
 ## Priorities / candidate next steps (when the user asks)
 

@@ -420,6 +420,12 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
         "needs_manual": s.scalar(select(func.count()).select_from(Link).where(Link.fetch_status == "needs_manual")),
         "added": s.scalar(select(func.count()).select_from(SongPlaylist).where(SongPlaylist.status.in_(["added", "auto_added"]))),
     }
+    # `added` counts each song-to-playlist add; these count what those adds came from.
+    real_adds = SongPlaylist.status.in_(["added", "auto_added"])
+    stats["songs_added"] = s.scalar(select(func.count(func.distinct(SongPlaylist.song_id))).where(real_adds))
+    stats["items_added"] = s.scalar(
+        select(func.count(func.distinct(LinkSong.link_id)))
+        .join(SongPlaylist, SongPlaylist.song_id == LinkSong.song_id).where(real_adds))
 
     pool_items, tier_hist, step = _pool_chances(s)
     stats["pool"] = len(pool_items)

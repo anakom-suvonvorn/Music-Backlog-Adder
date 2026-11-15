@@ -551,9 +551,14 @@ def rejected_page(request: Request, page: int = 1, msg: str | None = None,
 
 
 @app.post("/rejected/restore")
-def rejected_restore(song_id: int = Form(...)):
+def rejected_restore(song_id: int = Form(...), link_id: int | None = Form(default=None),
+                     open_it: int = Form(default=0)):
+    """`open_it` (Restore & review) jumps straight to the item instead of waiting for the
+    picker to draw it."""
     with get_session() as s:
         review.restore_song(s, song_id)
+    if open_it and link_id:
+        return RedirectResponse(f"/review?link_id={link_id}", status_code=303)
     return RedirectResponse("/rejected", status_code=303)
 
 

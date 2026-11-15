@@ -278,12 +278,16 @@
   cv.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(D){ audio.currentTime=timeAt(ev); audio.play(); } });
   audio.addEventListener('timeupdate',draw);
   window.addEventListener('resize',draw);
-  document.addEventListener('keydown',ev=>{
+  // Capture phase on window: the audio player keeps focus after play/pause, and its built-in
+  // controls would swallow the keys before a normal document listener saw them.
+  window.addEventListener('keydown',ev=>{
     if(['SELECT','INPUT','TEXTAREA'].includes(ev.target.tagName)) return;
     if(ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if(ev.key==='s'||ev.key==='S'){ ev.preventDefault(); toggleSection(); }
-    if(ev.key==='c'||ev.key==='C'){ ev.preventDefault(); if(D) splitAt(audio.currentTime||0); }
-  });
+    const k=ev.key.toLowerCase();
+    if(k!=='s' && k!=='c') return;
+    ev.preventDefault(); ev.stopPropagation();
+    if(k==='s') toggleSection(); else if(D) splitAt(audio.currentTime||0);
+  },true);
   // Saving with a song still open means it ends here, rather than quietly losing it.
   $('labelForm').addEventListener('submit',()=>{ if(open!==null) toggleSection(); });
   $('toggle').onclick=toggleSection;

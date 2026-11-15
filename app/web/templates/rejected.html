@@ -46,6 +46,9 @@
             {% endif %}
             <form method="post" action="/rejected/restore" style="margin:0">
               <input type="hidden" name="song_id" value="{{ song.id }}">
+              <input type="hidden" name="link_id" value="{{ link.id }}">
+              <button type="submit" name="open_it" value="1" class="primary"
+                      title="Put it back and open it in Review right now">▶ Restore &amp; review</button>
               <button type="submit">↩ Restore</button>
             </form>
           </div>
