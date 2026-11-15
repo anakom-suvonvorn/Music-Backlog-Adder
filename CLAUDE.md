@@ -31,6 +31,7 @@ Doc index:
 | `docs/ARCHITECTURE.md` | How it all works: process model, request/data flow, worker/concurrency, auth, dedup, review loop, multi-song pipeline, lifecycles, ER. |
 | `docs/DECISIONS.md` | Why it's built this way (D1…). Consult before reversing a decision. |
 | `docs/BUG_HISTORY.md` | Solved bugs (B1…). Search before debugging. |
+| `docs/DETECTOR_EXPLAINED.md` | Plain-language guide to the multi-song detector + gap model: features, network, training, thresholds, where to change things. |
 
 (There is also a separate personal auto-memory under `~/.claude/.../memory/` with high-level pointers; the repo `docs/` is the detailed source of truth.)
 
