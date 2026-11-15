@@ -151,6 +151,8 @@ def build_card(s: Session, link: Link) -> dict:
         "source_video": _source_video(s, link, meta, songs),
         "meta": meta,
         "songs": songs_out,
+        # Songs the user put on the item by hand, so the header doesn't call them detected.
+        "n_added": sum(1 for sg in songs if sg.resolution_method == "manual"),
         "has_variants": has_variants,
         "bins": open_bins,
         "sources": sources,

@@ -8,7 +8,7 @@ import shutil
 import threading
 
 import numpy as np
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app import config
@@ -23,6 +23,7 @@ MANIFEST = BASE / "manifest.jsonl"
 VIDEO_KINDS = ("ig_reel", "ig_post", "yt_video", "yt_shorts", "yt_music")
 MAX_VIDEO_S = 1800
 TASK = "multisong"
+SKIP_TASK = "multisong_skip"   # "skip for now" on the labelling page: not a label, just a wait
 
 
 def link_text(link: Link) -> str:
@@ -158,6 +159,7 @@ def next_to_label(s: Session, order: str = "unsure") -> Link | None:
     'multi': known multi-song videos first (audio already on disk before ones needing a
     download), then whatever the model thinks most likely to be multi-song."""
     labelled = set(s.scalars(select(TrainingLabel.link_id).where(TrainingLabel.task == TASK)).all())
+    waiting = _skipped_waiting(s, len(labelled))
     scores = {row.link_id: row.p_multi or 0.0 for row in s.scalars(
         select(DetectorScore).where(DetectorScore.status == "scored")).all()}
     if order == "multi":
@@ -167,11 +169,39 @@ def next_to_label(s: Session, order: str = "unsure") -> Link | None:
     else:
         threshold = ((model.meta() or {}).get("threshold", 0.5))
         ids = sorted((i for i in scores if i not in labelled), key=lambda i: abs(scores[i] - threshold))
-    for link_id in ids:
+    # Skipped ones keep their place and come back once enough others have been labelled. If
+    # they're all that's left, show them anyway rather than an empty page.
+    for link_id in [i for i in ids if i not in waiting] + [i for i in ids if i in waiting]:
         link = s.get(Link, link_id)
         if link:
             return link
     return None
+
+
+def _skipped_waiting(s: Session, n_labelled: int) -> set[int]:
+    """Items skipped for now that are still waiting: each comes back once the label count
+    reaches the number stored when it was skipped."""
+    out = set()
+    for row in s.scalars(select(TrainingLabel).where(TrainingLabel.task == SKIP_TASK)).all():
+        if n_labelled < json.loads(row.data_json or "{}").get("until_labelled", 0):
+            out.add(row.link_id)
+    return out
+
+
+def skip_for_now(s: Session, link_id: int) -> None:
+    """Put an item back in the queue, out of the way until `label_skip_after` more are labelled."""
+    from app.db.session import get_setting
+    try:
+        after = max(1, int(get_setting(s, "label_skip_after", "10") or 10))
+    except ValueError:
+        after = 10
+    n = s.scalar(select(func.count()).select_from(TrainingLabel).where(TrainingLabel.task == TASK)) or 0
+    row = s.scalar(select(TrainingLabel).where(TrainingLabel.link_id == link_id,
+                                               TrainingLabel.task == SKIP_TASK))
+    if row is None:
+        row = TrainingLabel(link_id=link_id, task=SKIP_TASK, label="skip")
+        s.add(row)
+    row.data_json = json.dumps({"until_labelled": n + after})
 
 
 def parse_sections(text: str) -> list[dict]:
@@ -206,6 +236,9 @@ def save_label(s: Session, link_id: int, label: str, sections: list[dict], durat
         data = {"cuts": derived["cuts"], "sections": derived["sections"], "duration": round(duration, 2)}
     row.label = label
     row.data_json = json.dumps(data)
+    for skipped in s.scalars(select(TrainingLabel).where(TrainingLabel.link_id == link_id,
+                                                         TrainingLabel.task == SKIP_TASK)).all():
+        s.delete(skipped)  # labelled now, so it's no longer waiting
 
 
 def saved_label(s: Session, link_id: int) -> dict | None:

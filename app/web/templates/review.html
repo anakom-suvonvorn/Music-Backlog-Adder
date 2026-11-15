@@ -238,7 +238,10 @@
 {% else %}
 <div class="panel" style="border-color:var(--accent)">
   {% if card.songs %}
-  <b>One item, {{ card.songs|length }} detected song{{ 's' if card.songs|length != 1 }}.</b>
+  {% set n_det = card.songs|length - card.n_added %}
+  <b>One item: {% if n_det %}{{ n_det }} detected song{{ 's' if n_det != 1 }}{% endif %}
+    {%- if n_det and card.n_added %} + {% endif %}
+    {%- if card.n_added %}{{ card.n_added }} you added{% endif %}.</b>
   <span class="muted">Decide each below — add some, discard some, search & add missing ones —
   then hit <b>Confirm &amp; next</b>. Per-song <i>discard</i> just removes that detection; to
   send the WHOLE item back to Rejected use the red button at the very bottom.</span>

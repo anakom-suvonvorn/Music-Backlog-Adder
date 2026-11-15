@@ -387,6 +387,7 @@
         <option value="off" {{ "selected" if settings.skip_delay_mode=="off" }}>off (reappears immediately)</option>
       </select></label></div>
       <div><label>Snooze amount (items or minutes)<input type="text" name="skip_delay_value" value="{{ settings.skip_delay_value }}"></label></div>
+      <div><label>Labelling "Skip for now" <span class="muted">(comes back after this many more videos are labelled)</span><input type="text" name="label_skip_after" value="{{ settings.label_skip_after }}"></label></div>
     </div>
 
     <h3 style="margin-bottom:6px">🎬 Multi-song detection</h3>

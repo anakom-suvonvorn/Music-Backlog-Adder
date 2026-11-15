@@ -777,7 +777,8 @@ def train_label_page(request: Request, link_id: int | None = None, order: str = 
             Bin.link_id == link.id, Bin.kind == "do_later", Bin.status == "open")))
         return TEMPLATES.TemplateResponse(request, "train_label.html", {
             "link": link, "labels": det_service.label_counts(s), "order": order, "prev": prev,
-            "meta_title": (meta.get("title") or "") if meta else "", "in_do_later": in_do_later})
+            "meta_title": (meta.get("title") or "") if meta else "", "in_do_later": in_do_later,
+            "skip_after": get_setting(s, "label_skip_after", "10")})
 
 
 @app.post("/train/multisong/{link_id}/do-later")
@@ -801,6 +802,9 @@ def train_label_data(link_id: int):
 def train_label_save(link_id: int = Form(...), label: str = Form(...), sections: str = Form(default=""),
                      duration: float = Form(default=0.0), order: str = Form(default="multi")):
     from app.multisong.detector import service as det_service
+    if label == "skip":
+        with get_session() as s:
+            det_service.skip_for_now(s, link_id)
     if label in ("multi", "single", "unsure", "sections"):
         marked = det_service.parse_sections(sections) if label == "sections" else []
         # "Save the songs" with nothing marked says nothing, so it isn't saved.
@@ -906,7 +910,7 @@ def setup_page(request: Request, msg: str | None = None):
                          "others_mode", "others_threshold", "others_coverage", "others_buffer",
                          "already_in_behavior",
                          "dedup_match_mode",
-                         "skip_delay_mode", "skip_delay_value", "llm_local_model",
+                         "skip_delay_mode", "skip_delay_value", "label_skip_after", "llm_local_model",
                          "ms_ocr_fps", "ms_ocr_max_frames", "ms_shazam_windows",
                          "ms_shazam_mode", "ms_gap_skip", "ms_screen_enabled", "ms_screen_gap_s",
                          "ms_auto_run", "ms_auto_daily_limit", "ms_auto_min_hit_rate"]
@@ -1211,6 +1215,7 @@ def setup_settings(request: Request,
                    others_buffer: str = Form(default="0.1"),
                    already_in_behavior: str = Form(...),
                    skip_delay_mode: str = Form(...), skip_delay_value: str = Form(...),
+                   label_skip_after: str = Form(default="10"),
                    llm_local_model: str = Form(default="qwen2.5:3b"),
                    dedup_match_mode: str = Form(default="videoid"),
                    ms_ocr_fps: str = Form(default="1.0"),
@@ -1248,6 +1253,7 @@ def setup_settings(request: Request,
             "others_buffer": others_buffer,
             "already_in_behavior": already_in_behavior,
             "skip_delay_mode": skip_delay_mode, "skip_delay_value": skip_delay_value,
+            "label_skip_after": label_skip_after,
             "llm_local_model": llm_local_model, "dedup_match_mode": dedup_match_mode,
             "ms_ocr_fps": ms_ocr_fps, "ms_ocr_max_frames": ms_ocr_max_frames,
             "ms_shazam_windows": ms_shazam_windows,

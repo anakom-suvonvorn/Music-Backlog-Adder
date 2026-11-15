@@ -74,7 +74,8 @@
     <button class="good" type="submit" name="label" value="sections" id="saveSongs" hidden>💾 Save the songs</button>
     <button class="good" type="submit" name="label" value="multi" id="quickMulti">🎶 Multiple songs (without marking them)</button>
     <button class="primary" type="submit" name="label" value="single" id="quickSingle">🎵 Just one song</button>
-    <button type="submit" name="label" value="unsure">🤷 Not sure / skip</button>
+    <button type="submit" name="label" value="skip" title="Leave it for later: it comes back after you've labelled {{ skip_after }} more">⏭ Skip for now</button>
+    <button type="submit" name="label" value="unsure" title="Not used for training, and never shown again">🤷 Can't tell (don't show again)</button>
   </div>
 </form>
 
@@ -280,14 +281,21 @@
   window.addEventListener('resize',draw);
   // Capture phase on window: the audio player keeps focus after play/pause, and its built-in
   // controls would swallow the keys before a normal document listener saw them.
+  // Only typing into a real text box blocks them: a range slider (some browsers' player
+  // controls are one) or a song-number dropdown shouldn't.
+  const typing=el=>el && (el.isContentEditable || el.tagName==='TEXTAREA' ||
+    (el.tagName==='INPUT' && !['range','checkbox','radio','button','submit'].includes(el.type)));
   window.addEventListener('keydown',ev=>{
-    if(['SELECT','INPUT','TEXTAREA'].includes(ev.target.tagName)) return;
+    if(typing(ev.target) || typing(document.activeElement)) return;
     if(ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k=ev.key.toLowerCase();
     if(k!=='s' && k!=='c') return;
     ev.preventDefault(); ev.stopPropagation();
     if(k==='s') toggleSection(); else if(D) splitAt(audio.currentTime||0);
   },true);
+  // And don't keep focus on the player or a dropdown once used, so nothing else grabs the keys.
+  ['play','pause','seeked','volumechange'].forEach(e=>audio.addEventListener(e,()=>{ if(document.activeElement===audio) audio.blur(); }));
+  document.addEventListener('change',ev=>{ if(ev.target.tagName==='SELECT') ev.target.blur(); });
   // Saving with a song still open means it ends here, rather than quietly losing it.
   $('labelForm').addEventListener('submit',()=>{ if(open!==null) toggleSection(); });
   $('toggle').onclick=toggleSection;
