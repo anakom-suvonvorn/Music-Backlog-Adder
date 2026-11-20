@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-11-03._
+_Last updated: 2026-11-20._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -211,3 +211,11 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Rejected: the user's sketch of a fixed per-item bonus.** "Bonus sized so the oldest item reaches the top" works on a 4-item list (their 5 2 6 10 example), but with ~1,500 items in the pool every old item gets a bonus near the top chance. At full, the 13x item fell from 30% to 0.07%, and even 1% on the slider flattened every odd. A mixture keeps the same straight-line-by-time shape and makes every slider position mean something.
 - **Honest limitation:** Today's odds already concentrate on the most recent, most-sent items, so "newer" makes the average pick OLDER (Oct 9 at 0, Jun 25 at full newer): the age draw spreads across a pool that is mostly mid-year. "Older" behaves as expected (Mar 23 at full). The dashboard shows the average first-sent date of a pick so this is visible.
 
+
+## D31. No-music features for the verdict: tried, didn't help, kept off (2026-11-20)
+- **Idea (the user's):** the labelling page already shows which parts are music and which are talk or silence, but the verdict never saw that. It only counted the network's peaks, so "talk, song, talk" read as 2 changes. Give the verdict the context: changes sorted by kind (inside music / music starting / music stopping, count + strength of each), gaps with music on both sides, whether the music either side of a gap sounds like the same song, and the no-music share (`signals.gap_features`, 9 numbers). Counting kinds alone can't tell "talk, song, talk" from "song A, talk, song B" (both one start + one stop), hence the last two.
+- **Done honestly:** no-music scores for the training rows come from gap models that never saw the video (`gap_train.held_out`), otherwise the verdict would learn to trust in-sample gap scores. The same function computes the features in training and in `model.predict_mel` (B26/B27). 5-fold network run, then every variant scored on the same held-out network outputs, averaged over 5 different splits.
+- **Result:** worse, consistently. AUC 0.845 → 0.835, AP 0.733 → 0.713 (split-to-split spread ~0.005). Singles with no-music parts: flagged 14% both ways. Also tried: replacing the peak inputs with the inner-only ones (0.827), only 3 of the features (0.838), stronger regularisation (0.841), interaction terms "heads × no-music share" (0.831–0.840), small boosted trees (0.828–0.831). None beat the plain verdict.
+- **Why:** (1) "every peak is at a gap edge" happens to 4% of singles and 7% of multis: A–talk–B compilations look the same, so it isn't a single-song signal. (2) The worst-scored singles are mostly-talk videos (69–81% no-music) where the network's clip head and noisy-OR both go near 1; the problem is the network itself firing on talk, not the verdict's reading of it. (3) 89 positives can't support 9 more inputs.
+- **Decision:** `detector_train.py --stack plain` is the default and the live verdict is unchanged. Both verdicts are still scored on every run (`no_music_groups` in metrics), so more labels can overturn this; `--stack gap` switches. The fix belongs in the network's training data (DETECTOR_EXPLAINED §8 option A, + B3).
+- **Kept from this work:** `--from-oof DIR` (reuse a run's held-out network outputs, `oof.npz`, to try verdict changes in minutes; refuses if labels changed), `--reuse-net` (new verdict on the live network), and the per-group report.

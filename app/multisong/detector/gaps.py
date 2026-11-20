@@ -129,6 +129,16 @@ def no_music_probs(mel: np.ndarray) -> np.ndarray | None:
     return smoothed_probs(second_features(mel), m) if m else None
 
 
+def no_music_track(mel: np.ndarray, probs: np.ndarray | None) -> np.ndarray:
+    """Chance each second has no music, silence counted as certain. With no model (probs None)
+    it's silence alone. What the verdict's gap features read, in training and in the app."""
+    quiet = silence_mask(mel).astype(np.float32)
+    if probs is None:
+        return quiet
+    n = min(quiet.size, probs.size)
+    return np.maximum(quiet[:n], probs[:n].astype(np.float32))
+
+
 def find_gaps(mel: np.ndarray) -> dict:
     """{ranges: [(start, end)], silence: [...], model: version or None}. Uses silence alone until
     a model has been trained. Only ever covers the analysed part of a long video."""

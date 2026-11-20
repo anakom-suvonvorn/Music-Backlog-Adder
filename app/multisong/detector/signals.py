@@ -14,6 +14,7 @@ import re
 import numpy as np
 
 from app.multisong.detector.features import FRAME_S
+from app.multisong.detector.gaps import ranges_from
 
 WINDOW_S = 10
 _ALIGN_TOL_S = 2.5  # same track, and within this of the same alignment = one continuous play
@@ -139,9 +140,90 @@ def logit(p: float) -> float:
 
 
 def stack_features(p_clip: float, p_boundary: float, n_peaks: int,
-                   novelty: list[float], caption: list[float]) -> list[float]:
-    """The meta-model's inputs: both neural heads plus the cheap signals."""
-    return [logit(p_clip), logit(p_boundary), min(n_peaks, 12) / 12.0] + list(novelty) + list(caption)
+                   novelty: list[float], caption: list[float], gap: list[float] | None = None) -> list[float]:
+    """The meta-model's inputs: both neural heads plus the cheap signals, plus `gap_features`
+    when the model was trained with them (meta stack 'gap_features')."""
+    return ([logit(p_clip), logit(p_boundary), min(n_peaks, 12) / 12.0] + list(novelty) + list(caption)
+            + list(gap or []))
+
+
+# ---- what the no-music parts say about the verdict (D31) ----
+# The network fires at the edges of talk and silence as if they were song changes (13 of 72 of its
+# false peaks), and the verdict only counted peaks, so "talk, song, talk" looked like 2 changes.
+GAP_FEATURE_NAMES = ["inner_cuts", "inner_strength", "music_starts", "start_strength", "music_stops",
+                     "stop_strength", "gaps_between", "change_across", "no_music_share"]
+GAP_P = 0.5        # the verdict weighs these itself, so not the gap model's strict skip threshold
+GAP_MIN_S = 3      # shorter than this is a pause, not a gap
+EDGE_TOL_S = 3.0   # a peak this close to a gap edge belongs to the edge (gap edges are per second, smoothed)
+SIDE_S = 10        # seconds of music either side of a gap compared for "same song?"
+
+
+def _pooled(mel: np.ndarray) -> np.ndarray:
+    """Per-second timbre vectors, as in novelty_curve: centred over the clip, unit length."""
+    step = max(1, int(round(1.0 / FRAME_S)))
+    n = mel.shape[0] // step
+    x = mel[: n * step].reshape(n, step, -1).mean(axis=1)
+    x = x - x.mean(axis=0, keepdims=True)
+    return x / (np.linalg.norm(x, axis=1, keepdims=True) + 1e-6)
+
+
+def _distance(x: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
+    """1 - cosine between the mean timbre of two sets of seconds."""
+    u, v = x[a].mean(axis=0), x[b].mean(axis=0)
+    return float(1.0 - (u @ v) / (np.linalg.norm(u) * np.linalg.norm(v) + 1e-6))
+
+
+def gap_features(probs: np.ndarray, step_s: float, no_music: np.ndarray, mel: np.ndarray,
+                 peak_thr: float) -> list[float]:
+    """Song changes sorted by kind, using the no-music chance per second (`no_music`, silence
+    already counted as no music): changes inside music; music starting (after talk/silence);
+    music stopping; and, for each gap with music both sides, whether that music sounds like the
+    same song. Counting kinds alone can't tell "talk, song, talk" (1 song) from "song A, talk,
+    song B" (2): both are one start and one stop, so the gaps-between count and the before/after
+    comparison carry that."""
+    n = int(min(no_music.size, mel.shape[0] * FRAME_S))
+    music = no_music[:n] < GAP_P
+    spans = ranges_from(~music, GAP_MIN_S)
+    edges_start = [b for a, b in spans if b <= n - GAP_MIN_S]   # music follows the gap
+    edges_stop = [a for a, b in spans if a >= GAP_MIN_S]        # music came before it
+    edges = edges_start + edges_stop
+
+    def near_edge(t: float) -> bool:
+        return any(abs(t - e) <= EDGE_TOL_S for e in edges) or any(a <= t <= b for a, b in spans)
+
+    def strength(e: float) -> float:
+        lo, hi = int(max(0.0, e - EDGE_TOL_S) / step_s), int((e + EDGE_TOL_S) / step_s) + 1
+        return float(probs[lo:hi].max()) if probs[lo:hi].size else 0.0
+
+    inner = [t for t in peaks(probs, peak_thr, step_s) if not near_edge(t)]
+    # Noisy-OR over the inner peaks, like `noisy_or`: the chance at least one is a real change.
+    soft = [float(probs[int(round(t / step_s))]) for t in peaks(probs, 0.15, step_s) if not near_edge(t)]
+    if soft:
+        inner_strength = 1.0 - float(np.prod([1.0 - v for v in soft]))
+    else:
+        steps = [i for i in range(probs.size) if not near_edge(i * step_s)]
+        inner_strength = float(probs[steps].max()) if steps else 0.0
+
+    x = _pooled(mel)
+    m = music[: x.shape[0]]
+    between, change = 0, 0.0
+    if x.shape[0] >= 2 * SIDE_S:
+        idx = np.arange(m.size)
+        # How much 10 s of music usually differs from the next 10 s in this clip, so a change
+        # across a gap counts as big only relative to this clip's own variety.
+        usual = [_distance(x, idx[t - SIDE_S:t], idx[t:t + SIDE_S])
+                 for t in range(SIDE_S, m.size - SIDE_S + 1, 5) if m[t - SIDE_S:t + SIDE_S].all()]
+        base = float(np.median(usual)) if usual else 0.0
+        for a, b in spans:
+            before = idx[max(0, int(a) - SIDE_S):int(a)][m[max(0, int(a) - SIDE_S):int(a)]]
+            after = idx[int(b):int(b) + SIDE_S][m[int(b):int(b) + SIDE_S]]
+            if before.size >= 5 and after.size >= 5:
+                between += 1
+                change = max(change, _distance(x, before, after) - base)
+    return [min(len(inner), 12) / 12.0, logit(inner_strength),
+            min(len(edges_start), 6) / 6.0, max((strength(e) for e in edges_start), default=0.0),
+            min(len(edges_stop), 6) / 6.0, max((strength(e) for e in edges_stop), default=0.0),
+            min(between, 6) / 6.0, change, float((~music).mean()) if n else 0.0]
 
 
 TOUCH_S = 3.0  # different songs closer than this are one change, not a change with a gap between

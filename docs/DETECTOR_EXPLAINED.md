@@ -1,7 +1,7 @@
 # DETECTOR_EXPLAINED
 
 _A from-scratch guide to the multi-song detector: what it is, how it's built, how it learns, and where to change things._
-_Last updated: 2026-11-16. Numbers are from the live model `20261105-1749` and gap model `gaps-20261105-1753`._
+_Last updated: 2026-11-20. Numbers are from the live model `20261105-1749` and gap model `gaps-20261105-1753`._
 
 `docs/MULTISONG_DETECTOR.md` holds the design history and results. This file explains how the detector works.
 
@@ -318,6 +318,24 @@ Where the no-music audio comes from, best first:
 
 The new model would first be trained into a separate folder (`--out`) and only swapped in if the real-video numbers hold up; otherwise the current one stays live.
 
+### Tried 2026-11-20: telling the verdict about the gaps (no retrain). Didn't help.
+
+The verdict was given what the labelling page shows: song changes sorted into inside-music / music-starts / music-stops (count and strength each), gaps with music on both sides, how different the music sounds across each gap, and the no-music share. The gap scores it learned from were held out, as they would be on a new video. Full write-up in D31.
+
+| Verdict (same held-out network outputs, 5 splits averaged) | AUC | AP |
+|---|---|---|
+| Current (plain) | **0.845** | **0.733** |
+| + the 9 no-music features | 0.835 | 0.713 |
+| best of 6 other variants (fewer features, regularised, interactions, small trees) | 0.841 | 0.718 |
+
+Singles with no-music parts were flagged 14% of the time either way (vs 4–5% for singles without).
+
+What it showed:
+- **Peaks only at gap edges isn't a single-song sign.** 4% of singles have that, and 7% of multis (song A, talk, song B looks the same).
+- **The worst singles are mostly talk** (69–81% no-music). There, the network's whole-clip head and its peaks both go near 1. The network is misfiring on talk, and no reading of its output fixes that.
+
+So the fix has to go into the network's training (Option A, + B3), which this result supports more strongly than before. Both verdicts are still scored on every training run, so more labels can change the answer.
+
 ---
 
 ## 9. Where to change things
@@ -334,6 +352,7 @@ The new model would first be trained into a separate folder (`--out`) and only s
 | How predictions are used | `model.predict_mel`, `signals.plan_segments`, `pipeline._smart_shazam` | Restart the server |
 | Gap features / strictness | `gaps.second_features`, `gap_train.py` | Retrain gaps (`/train`) |
 | Flag threshold by hand | `data/detector/model/meta.json` → `threshold` | Takes effect on next load |
+| The verdict only (its inputs or model) | `signals.stack_features`, `gap_features`, the stack part of `main()` | `detector_train.py --from-oof <earlier --out dir> --no-final` (minutes, no network training); `--reuse-net` to make it live |
 
 **Retrain:** `/train` → Retrain (the live model is only replaced if the export check passes). To try something without touching the live model: `.venv-train/Scripts/python.exe scripts/detector_train.py --out data/detector/model_try`, then compare its `metrics.json` with the live one.
 
