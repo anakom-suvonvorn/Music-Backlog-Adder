@@ -14,7 +14,7 @@ import threading
 import numpy as np
 
 from app import config
-from app.multisong.detector import features, signals
+from app.multisong.detector import features, gaps, signals
 
 MODEL_DIR = config.DATA_DIR / "detector" / "model"
 _ONNX = MODEL_DIR / "detector.onnx"
@@ -79,9 +79,14 @@ def predict_mel(mel: np.ndarray, text: str = "") -> dict:
     # Count peaks at the threshold the meta-model was trained with, NOT the display one above,
     # or this input means something different here than it did in training.
     stack_peaks = signals.peaks(probs, m["stack_peak_threshold"], step_s)
-    row = np.array(signals.stack_features(p_clip, p_boundary, len(stack_peaks),
-                                          signals.novelty_features(mel), signals.caption_features(text)))
     st = m["stack"]
+    gap = None
+    if st.get("gap_features"):
+        # Training used held-out scores from the gap model; here the live one scores it.
+        gap = signals.gap_features(probs, step_s, gaps.no_music_track(mel, gaps.no_music_probs(mel)),
+                                   mel, m["stack_peak_threshold"])
+    row = np.array(signals.stack_features(p_clip, p_boundary, len(stack_peaks),
+                                          signals.novelty_features(mel), signals.caption_features(text), gap))
     z = (row - np.array(st["mean"])) / np.array(st["scale"])
     p_multi = 1.0 / (1.0 + math.exp(-(float(z @ np.array(st["coef"])) + st["intercept"])))
     return {"p_multi": p_multi, "p_clip": p_clip, "p_boundary": p_boundary,

@@ -33,7 +33,9 @@ from sklearn.pipeline import make_pipeline  # noqa: E402
 from sklearn.preprocessing import StandardScaler  # noqa: E402
 
 from app.multisong.detector.features import FRAME_S, N_MELS, normalize  # noqa: E402
-from app.multisong.detector import signals  # noqa: E402
+from app import config  # noqa: E402
+from app.multisong.detector import gaps, signals  # noqa: E402
+from scripts import gap_train  # noqa: E402
 
 BASE = ROOT / "data" / "detector"
 MODEL_DIR = BASE / "model"
@@ -90,6 +92,31 @@ def load_clips() -> list[dict]:
                       "title": r.get("title") or "", "duration": mel.shape[0] * FRAME_S,
                       "keys": {w["key"] for w in (r.get("windows") or []) if w.get("key")}})
     return clips
+
+
+def gap_feature_rows(real: list[dict], oof_probs: list[np.ndarray], peak_thr: float):
+    """(gap features per real video, [{has_gap, hand_gaps}]). The no-music scores behind them
+    come from a gap model that never saw the video: its fold models for the videos it learns
+    from, the live gap model for the rest. In-sample scores would be too good, and the verdict
+    would learn to trust them more than it should (D31)."""
+    labels, clips, with_gaps, marked, hits, weak = gap_train.load_data(config.DB_PATH, BASE / "features")
+    enough = len(with_gaps) >= gaps.GAP_MIN_VIDEOS and marked >= gaps.GAP_MIN_SECONDS
+    held = gap_train.held_out(labels, clips, with_gaps, hits, weak) if enough else {}
+    live = gaps.model_info()
+    rows, info, n_held = [], [], 0
+    for c, probs in zip(real, oof_probs):
+        if c["id"] in held:
+            q = held[c["id"]]
+            n_held += 1
+        else:
+            q = gaps.smoothed_probs(gaps.second_features(c["mel"]), live) if live else None
+        f = signals.gap_features(probs, STEP_S, gaps.no_music_track(c["mel"], q), c["mel"], peak_thr)
+        rows.append(f)
+        info.append({"has_gap": f[2] > 0 or f[4] > 0, "hand_gaps": bool(labels.get(c["id"]))})
+    print(f"no-music scores: {n_held} videos held out from the gap model, {len(real) - n_held} from the live one "
+          f"({(live or {}).get('version', 'none: silence only')}); "
+          f"{sum(g['has_gap'] for g in info)} of {len(real)} have no-music parts", flush=True)
+    return np.array(rows), info
 
 
 def sparse_fingerprint_says_multi(clip: dict) -> bool:
@@ -467,8 +494,18 @@ def main() -> None:
     ap.add_argument("--no-final", action="store_true")
     ap.add_argument("--pos-weight", type=float, default=POS_WEIGHT)
     ap.add_argument("--out", default=None, help="write here instead of data/detector/model")
+    ap.add_argument("--from-oof", default=None,
+                    help="reuse the held-out network scores saved by an earlier run (its oof.npz) "
+                         "instead of training the folds again: for trying verdict changes in minutes")
+    ap.add_argument("--reuse-net", action="store_true",
+                    help="no final network training: keep the live detector.onnx, write a new verdict only")
+    # "plain": tried with the no-music features on 2026-11-20 and they made it slightly worse (D31).
+    # Both are always scored and printed, so a later run shows if more labels change that.
+    ap.add_argument("--stack", choices=("gap", "plain"), default="plain",
+                    help="which verdict goes live: with the no-music features (D31) or without")
     args = ap.parse_args()
     POS_WEIGHT = args.pos_weight
+    live_dir = MODEL_DIR
     if args.out:
         MODEL_DIR = Path(args.out)
 
@@ -489,7 +526,19 @@ def main() -> None:
     synth_rows = []
     PEAK_THR = 0.5
     skf = StratifiedKFold(n_splits=args.folds, shuffle=True, random_state=0)
-    for fold, (tr, va) in enumerate(skf.split(np.zeros(len(real)), y)):
+    folds = [] if args.from_oof else list(skf.split(np.zeros(len(real)), y))
+    if args.from_oof:
+        cache = np.load(Path(args.from_oof) / "oof.npz", allow_pickle=True)
+        ids = [int(i) for i in cache["ids"]]
+        if ids != [c["id"] for c in real] or list(cache["y"]) != list(y):
+            raise SystemExit("Labels changed since that run, so its held-out scores don't line up. "
+                             "Run without --from-oof.")
+        oof_clip, oof_nor = cache["clip"], cache["nor"]
+        oof_probs = list(cache["probs"])
+        oof_peaks = [peaks(p, PEAK_THR) for p in oof_probs]
+        synth_rows = json.loads(str(cache["synth"]))
+        print(f"Reusing held-out network scores from {args.from_oof}", flush=True)
+    for fold, (tr, va) in enumerate(folds):
         held = {real[i]["id"] for i in va}
         tr_pos = [real[i] for i in tr if y[i] == 1]
         tr_neg = [real[i] for i in tr if y[i] == 0]
@@ -512,18 +561,25 @@ def main() -> None:
               f"({time.time() - t0:.0f}s)", flush=True)
         del net
         torch.cuda.empty_cache()
+    if not args.from_oof:
+        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+        np.savez(MODEL_DIR / "oof.npz", ids=np.array([c["id"] for c in real]), y=y, clip=oof_clip,
+                 nor=oof_nor, probs=np.array(oof_probs, dtype=object), synth=json.dumps(synth_rows))
 
     # Baselines + stack, all scored on the same out-of-fold real videos.
     nov = np.array([signals.novelty_features(c["mel"]) for c in real])
     cap = np.array([signals.caption_features(signals.video_text(c["title"], c["caption"])) for c in real])
     sparse = np.array([1.0 if sparse_fingerprint_says_multi(c) else 0.0 for c in real])
     n_peaks = np.array([len(p) for p in oof_peaks], dtype=float)
+    gap_x, gap_info = gap_feature_rows(real, oof_probs, PEAK_THR)
     lr = lambda: make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, class_weight="balanced"))
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=1)
     oof = lambda X: cross_val_predict(lr(), X, y, cv=cv, method="predict_proba")[:, 1]
-    stack_x = np.array([signals.stack_features(oof_clip[i], oof_nor[i], int(n_peaks[i]), list(nov[i]), list(cap[i]))
+    plain_x = np.array([signals.stack_features(oof_clip[i], oof_nor[i], int(n_peaks[i]), list(nov[i]), list(cap[i]))
                         for i in range(len(real))])
-    audio_x = stack_x[:, :3]
+    gap_stack_x = np.hstack([plain_x, gap_x])
+    audio_x = plain_x[:, :3]
+    plain_oof, gap_oof = oof(plain_x), oof(gap_stack_x)
     table = {
         "novelty baseline (no neural)": score_row(y, oof(nov)),
         "caption text only": score_row(y, oof(cap)),
@@ -531,9 +587,11 @@ def main() -> None:
         "neural clip head": score_row(y, oof_clip),
         "neural boundary head (noisy-OR)": score_row(y, oof_nor),
         "neural both heads": score_row(y, oof(audio_x)),
-        "stack: neural + novelty + caption": score_row(y, oof(stack_x)),
+        "stack: neural + novelty + caption": score_row(y, plain_oof),
+        "stack + no-music features (D31)": score_row(y, gap_oof),
     }
-    stack_oof = oof(stack_x)
+    use_gap = args.stack == "gap"
+    stack_x, stack_oof = (gap_stack_x, gap_oof) if use_gap else (plain_x, plain_oof)
     print("\n=== Real held-out videos ===", flush=True)
     for name, row in table.items():
         print(f"  {name:38s} {row}", flush=True)
@@ -563,15 +621,36 @@ def main() -> None:
     print(f"  synthetic cuts on held-out songs (+/-1.5 s): {summary}", flush=True)
 
     # Decision threshold: catch as many as possible while 70%+ of flagged runs are real.
-    order = np.argsort(-stack_oof)
-    tp = np.cumsum(y[order])
-    prec = tp / np.arange(1, len(y) + 1)
-    ok = np.where(prec >= 0.7)[0]
-    threshold = float(stack_oof[order[ok[-1]]]) if ok.size else 0.5
-    flagged = stack_oof >= threshold
-    point = {"threshold": round(threshold, 4), "precision": round(float(y[flagged].mean()), 3),
-             "recall": round(float(flagged[y == 1].mean()), 3), "flag_rate_on_negatives": round(float(flagged[y == 0].mean()), 3)}
-    print(f"  chosen operating point: {point}", flush=True)
+    def operating_point(scores):
+        order = np.argsort(-scores)
+        tp = np.cumsum(y[order])
+        prec = tp / np.arange(1, len(y) + 1)
+        ok = np.where(prec >= 0.7)[0]
+        thr = float(scores[order[ok[-1]]]) if ok.size else 0.5
+        flagged = scores >= thr
+        return thr, flagged, {"threshold": round(thr, 4), "precision": round(float(y[flagged].mean()), 3),
+                              "recall": round(float(flagged[y == 1].mean()), 3),
+                              "flag_rate_on_negatives": round(float(flagged[y == 0].mean()), 3)}
+
+    # Where the no-music features should matter: videos with talk or silence in them (D31).
+    has_gap = np.array([g["has_gap"] for g in gap_info])
+    hand_gap = np.array([g["hand_gaps"] for g in gap_info])
+    groups = {"singles with no-music parts": (y == 0) & has_gap, "singles without": (y == 0) & ~has_gap,
+              "singles you marked gaps in": (y == 0) & hand_gap,
+              "multis with no-music parts": (y == 1) & has_gap, "multis without": (y == 1) & ~has_gap}
+    by_group = {}
+    print("  operating points, and the share flagged multi per group (singles: lower is better; "
+          "multis: higher is better):", flush=True)
+    for name, scores in (("plain", plain_oof), ("gap", gap_oof)):
+        _, flagged, pt = operating_point(scores)
+        by_group[name] = {"point": pt, **{g: {"n": int(m.sum()), "flagged": round(float(flagged[m].mean()), 3) if m.any() else None,
+                                              "mean_p": round(float(scores[m].mean()), 3) if m.any() else None}
+                                          for g, m in groups.items()}}
+        print(f"    {name:5s} {pt}", flush=True)
+        for g in groups:
+            print(f"          {g:30s} {by_group[name][g]}", flush=True)
+    threshold, flagged, point = operating_point(stack_oof)
+    print(f"  chosen operating point ({args.stack}): {point}", flush=True)
     best_thr = max(summary, key=lambda k: summary[k]["f1"]) if summary else "0.5"
     # Smart Shazam has different stakes from the classifier: a missed cut can lose a song, an
     # extra probe costs a second. So it gets its own settings: the cheapest combination that
@@ -600,10 +679,27 @@ def main() -> None:
         "table": table, "tagged_only": tagged_only, "weak_cuts": weak, "synthetic_cuts": summary,
         "operating_point": point, "smart_shazam": smart, "seconds": round(time.time() - t0),
         "suspect_negatives_moved": [c["id"] for c in pos if c["origin"] == "fingerprint"],
+        "stack_kind": args.stack, "no_music_groups": by_group,
     }
     (MODEL_DIR / "metrics.json").write_text(json.dumps(metrics, indent=1), encoding="utf-8")
     if args.no_final:
         print("--no-final: metrics written, no model exported.", flush=True)
+        return
+    stack_meta = {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
+                  "coef": clf.coef_[0].tolist(), "intercept": float(clf.intercept_[0]),
+                  "gap_features": use_gap,
+                  "gap_model": ((gaps.model_info() or {}).get("version") if use_gap else None)}
+    if args.reuse_net:
+        # Same network, new verdict. The held-out scores came from fold networks, as they always
+        # do: the final network is never scored on videos it hasn't seen either.
+        live = json.loads((live_dir / "meta.json").read_text(encoding="utf-8"))
+        if MODEL_DIR.resolve() != live_dir.resolve():
+            import shutil
+            shutil.copyfile(live_dir / "detector.onnx", MODEL_DIR / "detector.onnx")
+        meta = {**live, "version": f"{live['version'].split('+')[0]}+{time.strftime('%Y%m%d-%H%M')}",
+                "threshold": threshold, "stack": stack_meta, "stack_peak_threshold": PEAK_THR}
+        (MODEL_DIR / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+        print(f"kept the live network; wrote meta.json with the new verdict ({meta['version']})", flush=True)
         return
 
     print("\nTraining the final model on everything…", flush=True)
@@ -644,8 +740,7 @@ def main() -> None:
         "probe_threshold": smart["probe_threshold"],
         "probe_max_gap": smart["max_gap"],
         "threshold": threshold,
-        "stack": {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
-                  "coef": clf.coef_[0].tolist(), "intercept": float(clf.intercept_[0])},
+        "stack": stack_meta,
         "step_s": STEP_S, "step_frames": STEP_FRAMES,
         "chunk_frames": CHUNK_FRAMES, "chunk_hop": CHUNK_HOP,
     }

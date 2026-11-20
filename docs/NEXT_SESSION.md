@@ -1,7 +1,7 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-11-16._
+_Last updated: 2026-11-20._
 
 ---
 
@@ -13,6 +13,7 @@ No task is mid-flight. In the background the screener keeps scoring videos (olde
 
 ## Most recent completed work (for continuity)
 
+- **2026-11-20:** tried the user's idea of giving the verdict the music/no-music context (D31: changes sorted into inside-music / music starts / music stops, gaps between music, same-song-across-gap, no-music share; held-out gap scores). It made things slightly worse (AUC 0.845 -> 0.835, singles with talk still 14% flagged) across 5 splits and 7 variants, so it's OFF (`--stack plain` default); nothing live changed. Kept: `detector_train.py --from-oof DIR` (verdict experiments in minutes from a run's `oof.npz`; `data/detector/staging-d31/` has one, valid until labels change), `--reuse-net`, per-group report; `gap_train.held_out()` refactor. Gap trainer now has 64 marked videos (31 with gaps, 571 s) vs 53 in the live gap model: worth a retrain from /train.
 - **2026-11-16:** labelling "⏭ Skip for now" (task `multisong_skip` rows; back after `label_skip_after` more labels; the old "Not sure" is now "Can't tell (don't show again)"). S/C keys: only real text boxes block them; player/dropdowns drop focus after use. Review multi header: "N detected + M you added". Wrote `docs/DETECTOR_EXPLAINED.md` (full model walkthrough + gap-edge fix options A–E, recommended A+B3+metric; awaiting the user's call).
 - **2026-11-15:** labelling page: Do-later button (JSON, keeps unsaved marks) and S/C keys work while the audio player has focus (capture-phase listener). Rejected: "Restore & review" opens the item at once. Dashboard: items added / songs added / playlist adds (the old "added" was per song-playlist pair).
 - **2026-11-03:** song labelling: "Start from the orange lines" now matches them (it used Shazam's matches before); split/merge/joint-edge editing. Dashboard **age slider** (D30) with live odds preview + Apply; Explore **first-sent date range** + **sort**. Item dates come from `app/item_dates.py`. The user now lets Claude commit as it goes (never push).
@@ -30,7 +31,7 @@ No task is mid-flight. In the background the screener keeps scoring videos (olde
 3. **Gap model needs real labels, and its first real numbers.** Its only tests used computer speech, so read the metrics on `/train` after the first real training. Then re-check the automatic-run guard on real runs, because skipped windows raise the hit rate it reads. Much of the Shazam waste is probably music Shazam doesn't know, which skipping gaps can't fix (D28).
 4. **Multi-song detection accuracy.** The pipeline + debug screen are trustworthy; extraction quality on hard cases (grids, fast cuts, garbled OCR) needs tuning. **The user drives this: they run it, inspect the debug screen, and say what to adjust.** Do NOT tune it unprompted. Benchmarks: reel `DYV32HliacW` (5-song timeline) and `DSKkQ4-Acvm` (grid). Needs `anthropic_key.txt` for the API path. The guard deliberately doesn't change pipeline output (D24).
 
-5. **Music↔silence edges look like cuts to the detector** (checked 2026-11-15, not fixed, user to decide; options in `docs/DETECTOR_EXPLAINED.md` §8). On the hand-marked videos, the boundary probability at a gap edge that isn't a song change averages 0.44 (13 of 35 above 0.5), against 0.06 median mid-song and 0.66 median at real cuts; 13 of the 72 false cut peaks sit on gap edges. Why: synthetic training never shows music→nothing as a non-cut, and `sections_to_labels` puts a cut on BOTH gap edges for song A–gap–B. Fix ideas: splice real no-music stretches (from marked gaps) into synthetic negatives; label A–gap–B as one cut mid-gap or leave the gap unweighted. Only affects screening/auto-run triggers and Shazam probe spots; the actual songs still come from Shazam.
+5. **Music↔silence edges look like cuts to the detector** (checked 2026-11-15, not fixed, user to decide; options in `docs/DETECTOR_EXPLAINED.md` §8). On the hand-marked videos, the boundary probability at a gap edge that isn't a song change averages 0.44 (13 of 35 above 0.5), against 0.06 median mid-song and 0.66 median at real cuts; 13 of the 72 false cut peaks sit on gap edges. Why: synthetic training never shows music→nothing as a non-cut, and `sections_to_labels` puts a cut on BOTH gap edges for song A–gap–B. **2026-11-20: a verdict-only fix was tried and failed (D31); the worst singles are mostly-talk videos where the network's clip head and peaks both go near 1, so the fix must be in network training.** Fix ideas: splice real no-music stretches (from marked gaps) into synthetic negatives; label A–gap–B as one cut mid-gap or leave the gap unweighted. Only affects screening/auto-run triggers and Shazam probe spots; the actual songs still come from Shazam.
 
 ## Priorities / candidate next steps (when the user asks)
 

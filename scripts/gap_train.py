@@ -106,6 +106,59 @@ def fit(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> dict:
             "coef": lr.coef_[0].tolist(), "intercept": float(lr.intercept_[0])}
 
 
+def load_data(db: Path, features: Path, quiet: bool = False):
+    """(labels, clips, with_gaps, marked_seconds, hits, weak); clips/weak map link -> second_features."""
+    labels = load_labels(db)
+    clips: dict[int, np.ndarray] = {}
+    for lid in labels:
+        p = features / f"{lid}.npy"
+        if p.exists():
+            clips[lid] = gaps.second_features(np.load(p).astype(np.float32))
+    with_gaps = [lid for lid in clips if labels[lid]]
+    marked = sum(b - a for lid in with_gaps for a, b in labels[lid])
+    hits = load_hit_windows()
+    weak: dict[int, np.ndarray] = {}
+    for lid, wins in hits.items():
+        p = features / f"{lid}.npy"
+        if wins and lid not in labels and p.exists():
+            weak[lid] = gaps.second_features(np.load(p).astype(np.float32))
+    return labels, clips, with_gaps, marked, hits, weak
+
+
+def held_out(labels, clips, with_gaps, hits, weak) -> dict[int, np.ndarray]:
+    """No-music chance per second for every video the gap model learns from, each scored by a
+    model that never saw it. Also used by detector_train.py, so the verdict learns how much to
+    trust gap scores from scores like the ones it'll get on new videos (not in-sample ones)."""
+    # Every video is held out exactly once. Gap videos are dealt out evenly, or a fold could have none.
+    k = min(K, len(with_gaps))
+    fold = {lid: i % k for i, lid in enumerate(sorted(with_gaps))}
+    for i, lid in enumerate(sorted(set(clips) - set(with_gaps)) + sorted(weak)):
+        fold[lid] = i % k
+    # Held-out probabilities per video, made with the same code the app runs.
+    held: dict[int, np.ndarray] = {}
+    for f in range(k):
+        X, y, w = training_rows(labels, clips, hits, weak, fold, f)
+        m = fit(X, y, w)
+        for lid, x in list(clips.items()) + list(weak.items()):
+            if fold[lid] == f:
+                held[lid] = gaps.smoothed_probs(x, m)
+    return held
+
+
+def training_rows(labels, clips, hits, weak, fold: dict | None = None, skip_fold: int | None = None):
+    xs, ys, ws = [], [], []
+    for lid, x in clips.items():
+        if fold is None or fold[lid] != skip_fold:
+            y, usable = labelled_seconds(x, labels[lid])
+            xs.append(x[usable]); ys.append(y[usable]); ws.append(np.ones(int(usable.sum())))
+    for lid, x in weak.items():
+        if fold is None or fold[lid] != skip_fold:
+            mask = weak_music_seconds(x.shape[0], hits[lid])
+            xs.append(x[mask]); ys.append(np.zeros(int(mask.sum()), dtype=bool))
+            ws.append(np.full(int(mask.sum()), WEAK_WEIGHT))
+    return np.concatenate(xs), np.concatenate(ys), np.concatenate(ws)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=gaps.MODEL_DIR)
@@ -113,55 +166,14 @@ def main() -> int:
     ap.add_argument("--features", type=Path, default=FEATS)
     args = ap.parse_args()
 
-    labels = load_labels(args.db)
-    clips: dict[int, np.ndarray] = {}
-    for lid in labels:
-        p = args.features / f"{lid}.npy"
-        if p.exists():
-            clips[lid] = gaps.second_features(np.load(p).astype(np.float32))
-    with_gaps = [lid for lid in clips if labels[lid]]
-    marked = sum(b - a for lid in with_gaps for a, b in labels[lid])
+    labels, clips, with_gaps, marked, hits, weak = load_data(args.db, args.features)
     print(f"{len(clips)} videos marked, {len(with_gaps)} with no-music parts, {marked:.0f} s of them", flush=True)
     if len(with_gaps) < GAP_MIN_VIDEOS or marked < GAP_MIN_SECONDS:
         print(f"Not enough yet: needs {GAP_MIN_VIDEOS} videos with no-music parts and {GAP_MIN_SECONDS} s of them. "
               "Nothing changed.", flush=True)
         return 1
-
-    hits = load_hit_windows()
-    weak: dict[int, np.ndarray] = {}
-    for lid, wins in hits.items():
-        p = args.features / f"{lid}.npy"
-        if wins and lid not in labels and p.exists():
-            weak[lid] = gaps.second_features(np.load(p).astype(np.float32))
     print(f"{len(weak)} fingerprinted videos as weak music examples", flush=True)
-
-    # Every video is held out exactly once. Gap videos are dealt out evenly, or a fold could have none.
-    k = min(K, len(with_gaps))
-    fold = {lid: i % k for i, lid in enumerate(sorted(with_gaps))}
-    for i, lid in enumerate(sorted(set(clips) - set(with_gaps)) + sorted(weak)):
-        fold[lid] = i % k
-
-    def training_rows(skip_fold: int | None):
-        xs, ys, ws = [], [], []
-        for lid, x in clips.items():
-            if fold[lid] != skip_fold:
-                y, usable = labelled_seconds(x, labels[lid])
-                xs.append(x[usable]); ys.append(y[usable]); ws.append(np.ones(int(usable.sum())))
-        for lid, x in weak.items():
-            if fold[lid] != skip_fold:
-                mask = weak_music_seconds(x.shape[0], hits[lid])
-                xs.append(x[mask]); ys.append(np.zeros(int(mask.sum()), dtype=bool))
-                ws.append(np.full(int(mask.sum()), WEAK_WEIGHT))
-        return np.concatenate(xs), np.concatenate(ys), np.concatenate(ws)
-
-    # Held-out probabilities per video, made with the same code the app runs.
-    held: dict[int, np.ndarray] = {}
-    for f in range(k):
-        X, y, w = training_rows(f)
-        m = fit(X, y, w)
-        for lid, x in list(clips.items()) + list(weak.items()):
-            if fold[lid] == f:
-                held[lid] = gaps.smoothed_probs(x, m)
+    held = held_out(labels, clips, with_gaps, hits, weak)
 
     def evaluate(thr: float) -> dict:
         gap_total = gap_caught = music_total = music_flagged = 0
@@ -216,7 +228,7 @@ def main() -> int:
                "gap_videos": len(with_gaps), "videos": len(clips), "weak_videos": len(weak),
                "gap_seconds": round(marked)}
     if why is None:
-        X, y, w = training_rows(None)
+        X, y, w = training_rows(labels, clips, hits, weak)
         model = {**fit(X, y, w), "threshold": chosen["threshold"], "version": version,
                  "features": gaps.FEATURE_NAMES}
         tmp = args.out / "gap_model.tmp"
