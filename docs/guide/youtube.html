@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talking to YouTube Music · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">08 · The app, part by part</span>
+<h1>Talking to YouTube Music</h1>
+<p class="lead">How a song is found on YouTube Music, how the app knows what's already in your playlists, how adding and liking work, why you reconnect weekly, and how it tells a dead login from a dropped connection.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p><b>Searching</b> uses <code>ytmusicapi</code> without logging in: free, unlimited, and it finds the proper "song" version. <b>Your playlists</b> (reading, adding, liking) go through Google's official <b>YouTube Data API</b>, which needs a login token that expires about every 7 days. The app keeps a <b>local copy of your playlists' contents</b>, so "do I already have this?" is a quick lookup. It checks the connection with a real tiny request, and a network hiccup after your laptop sleeps fixes itself instead of asking you to log in again.</p>
+</div>
+
+<h2 id="backends"><span class="names">app/ytmusic/client.py · get_backend · ytm_auth_mode</span>One front door, four ways in</h2>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="be-svg" data-arrows viewBox="0 0 900 300" style="min-width:700px" role="img" aria-label="YouTube Music backends">
+    <g class="p-resolve"><rect class="pbox" x="10" y="110" width="170" height="80" rx="9"/><text x="95" y="136" text-anchor="middle" font-weight="700" class="ptext">The rest of the app</text><text x="95" y="156" text-anchor="middle" font-size="12">match · review ·</text><text x="95" y="173" text-anchor="middle" font-size="12">workers · setup</text></g>
+    <path class="wire" d="M180 150H218"/>
+    <g class="p-yt"><rect class="pbox" x="220" y="96" width="190" height="108" rx="9"/><text x="315" y="120" text-anchor="middle" font-weight="700" class="ptext mono">ytmusic/client.py</text><text x="315" y="142" text-anchor="middle" font-size="12">search · add · like · cache</text><text x="315" y="159" text-anchor="middle" font-size="12">health · dedup</text><text x="315" y="184" text-anchor="middle" font-size="11.5" class="muted">picks a backend by the</text><text x="315" y="198" text-anchor="middle" font-size="11.5" class="muted">ytm_auth_mode setting</text></g>
+    <g font-size="12.5">
+      <g class="p-web"><rect class="pbox" x="470" y="10" width="200" height="62" rx="9"/><text x="570" y="33" text-anchor="middle" font-weight="700">hybrid (in use)</text><text x="570" y="52" text-anchor="middle" font-size="12">free search + official API</text></g>
+      <g><rect class="box" x="470" y="84" width="200" height="56" rx="9"/><text x="570" y="107" text-anchor="middle" font-weight="700">oauth</text><text x="570" y="125" text-anchor="middle" font-size="12">official API for everything</text></g>
+      <g><rect class="box" x="470" y="152" width="200" height="56" rx="9"/><text x="570" y="175" text-anchor="middle" font-weight="700">cookie_manual</text><text x="570" y="193" text-anchor="middle" font-size="12">browser cookies (fragile)</text></g>
+      <g><rect class="box" x="470" y="220" width="200" height="56" rx="9"/><text x="570" y="243" text-anchor="middle" font-weight="700">cookie_auto</text><text x="570" y="261" text-anchor="middle" font-size="12">cookies via a hidden browser</text></g>
+    </g>
+    <path class="wire" d="M410 130Q440 41 468 41"/><path class="wire" d="M410 140Q440 112 468 112"/><path class="wire" d="M410 160Q440 180 468 180"/><path class="wire" d="M410 170Q440 248 468 248"/>
+    <g class="p-yt" font-size="12">
+      <rect class="pbox" x="720" y="10" width="170" height="50" rx="8"/><text x="805" y="31" text-anchor="middle" font-weight="600">ytmusicapi, no login</text><text x="805" y="48" text-anchor="middle">search</text>
+      <rect class="pbox" x="720" y="72" width="170" height="62" rx="8"/><text x="805" y="93" text-anchor="middle" font-weight="600">YouTube Data API</text><text x="805" y="110" text-anchor="middle">playlists · add · like</text><text x="805" y="126" text-anchor="middle">token: dataapi_token.json</text>
+    </g>
+    <path class="wire" d="M670 32H718"/><path class="wire" d="M670 50Q695 100 718 100"/>
+  </svg>
+  </div>
+  <figcaption>Every backend offers the same small set of actions, so switching on the Setup page changes nothing else. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+<div class="callout story"><b>Why "hybrid" exists (B2, D3)</b><p>The first version logged in with browser cookies. It worked once, then logged out within hours: Google rotates two of those cookies constantly (and an early bug threw them away). The official API's login lasts far longer, but its search costs 100 quota points a time, which would allow only about 100 searches a day. Hybrid takes the best of both: free unofficial search, official everything else.</p></div>
+
+<h2 id="search"><span class="names">ytmusic/match.py · match_song · ytmusic_search.search</span>Finding the song: search</h2>
+<p>For each newly resolved song, the worker searches YouTube Music for "title artist" with the <b>songs</b> filter, which returns the official audio track rather than a fan upload or a music video. The top hit's <span class="t" data-t="videoid">videoId</span> is stored on the song (<a href="history.html#D4">D4</a>). No hit at all: the song is parked as <code>unmatched</code> and never shown half-ready in review; Setup has a "Retry unmatched" button.</p>
+<p>When you search by hand in review, you get the top 5 YouTube Music songs <b>and</b> the top 5 regular YouTube videos (through yt-dlp), because some songs only exist as videos, and a playlist can hold either.</p>
+
+<h2 id="auth"><span class="names">app/ytmusic/oauth_setup.py · dataapi_token.json · /setup/oauth/start · /poll</span>Logging in, and why it expires weekly</h2>
+<p>The Data API uses <span class="t" data-t="oauth">OAuth</span>: you approve the app on Google's own site, and the app receives a <b>token</b> instead of your password. Reconnecting happens entirely in the app:</p>
+<figure class="diagram stepfig" id="oauth-fig">
+  <div class="scroll">
+  <svg id="oauth-svg" data-arrows viewBox="0 0 900 160" style="min-width:680px" role="img" aria-label="Device login flow">
+    <g font-size="12.5">
+      <g data-k="a" class="p-review"><rect class="pbox" x="10" y="40" width="160" height="70" rx="9"/><text x="90" y="68" text-anchor="middle" font-weight="700">Setup page</text><text x="90" y="88" text-anchor="middle" font-size="12">"Reconnect"</text></g>
+      <g data-k="b" class="p-web"><rect class="pbox" x="220" y="40" width="160" height="70" rx="9"/><text x="300" y="68" text-anchor="middle" font-weight="700">the app</text><text x="300" y="88" text-anchor="middle" font-size="12">asks Google for a code</text></g>
+      <g data-k="c" class="p-yt"><rect class="pbox" x="430" y="40" width="200" height="70" rx="9"/><text x="530" y="68" text-anchor="middle" font-weight="700">Google, in your browser</text><text x="530" y="88" text-anchor="middle" font-size="12">you type the code, approve</text></g>
+      <g data-k="d" class="p-db"><rect class="pbox" x="680" y="40" width="210" height="70" rx="9"/><text x="785" y="68" text-anchor="middle" font-weight="700">dataapi_token.json</text><text x="785" y="88" text-anchor="middle" font-size="12">saved; backend rebuilt</text></g>
+    </g>
+    <path class="wire" d="M170 75H218"/><path class="wire" d="M380 75H428"/><path class="wire" d="M630 75H678"/>
+    <path class="wire dash" d="M300 110V140H785V112" /><text x="540" y="154" text-anchor="middle" font-size="11.5" class="muted">meanwhile the page asks /setup/oauth/poll every few seconds: "approved yet?"</text>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="a"><b class="st">You press Reconnect</b><p>On Setup, when the YouTube status says the login expired.</p></li>
+    <li data-hl="b"><b class="st">The app gets a code</b><p>It asks Google for a <b>device code</b>, the same kind of login a TV uses: a short code and a web address. The page shows both.</p></li>
+    <li data-hl="c"><b class="st">You approve on Google's site</b><p>You open the address, sign in to Google as usual, type the code and allow access to your YouTube account. The app never sees your password.</p></li>
+    <li data-hl="b d"><b class="st">The token is saved</b><p>The page has been asking "approved yet?". Once you approve, the app receives the token, writes <code>dataapi_token.json</code> and rebuilds its connection. Adding works again.</p></li>
+  </ol></div>
+</figure>
+<p><b>Why weekly?</b> Your Google OAuth app is in "testing" mode, and Google expires testing-mode logins after 7 days. Publishing the app (a Google review process) would remove that limit; it's on the roadmap but not done (<a href="history.html#D12">D12</a>).</p>
+<p><b>Quota.</b> Google gives the API a daily budget of points. Approximate costs:</p>
+<div class="tablewrap"><table><thead><tr><th>Action</th><th class="num">Points</th><th>How often</th></tr></thead><tbody>
+  <tr><td>Search (unofficial, ytmusicapi)</td><td class="num">0</td><td>every new song</td></tr>
+  <tr><td>Read a page of playlist items</td><td class="num">1</td><td>cache refresh: ~1 per 50 songs</td></tr>
+  <tr><td>"Already liked?" check</td><td class="num">1</td><td>per review page, in the background</td></tr>
+  <tr><td>Add to a playlist</td><td class="num">50</td><td>per playlist you tick</td></tr>
+  <tr><td>Like</td><td class="num">50</td><td>per ♥</td></tr>
+</tbody></table></div>
+
+<h2 id="health"><span class="names">client.connection_health · _classify_error · DataApiBackend._do · is_transient_net_error</span>"Is it working?": the real check</h2>
+<p>The only trustworthy answer is to try something. <code>connection_health()</code> makes a tiny real request and remembers a success for 60 seconds (a failure is never remembered, so recovery shows immediately). The error is then sorted:</p>
+<div class="cards">
+  <div class="card"><h4><span class="chip bad">auth</span></h4><p><code>invalid_grant</code>: the login really expired or was revoked. Setup offers Reconnect; review disables adding with a banner.</p></div>
+  <div class="card"><h4><span class="chip warn">network</span></h4><p>A dropped connection, timeout or SSL error. Shown as a soft note. <b>Not</b> a reason to log in again.</p></div>
+  <div class="card"><h4><span class="chip">unconfigured</span></h4><p>No token file at all yet.</p></div>
+</div>
+<div class="callout story"><b>"Login expired" every other day that wasn't (B12)</b><p>The app was nagging about an expired login far more often than weekly, with an odd message: <code>EOF occurred in violation of protocol</code>. The token was fine. The real cause: the API library keeps one secure connection open, and when the laptop sleeps the connection dies silently. The next request used the dead connection and failed, and the health check treated <i>any</i> failure as "login expired". The fix has two halves: every API call goes through <code>_do</code>, which on a network-type error throws the old connection away and retries once on a fresh one; and errors are sorted into auth vs network. Also, "the token file exists" was never proof of anything (<a href="history.html#B13">B13</a>).</p></div>
+
+<h2 id="dedup"><span class="names">playlist_track_cache · norm_key · dedup_match_mode · playlists_containing_song</span>"Do I already have this?"</h2>
+<p>Asking YouTube for every song would be slow and cost quota. Instead the app keeps the <span class="t" data-t="cache">playlist cache</span>: every track of your <b>selected</b> playlists (<span id="cache-n"></span>). It's refreshed from Setup (<b>Refresh playlist caches</b>), and updated on every real add.</p>
+<p>A song counts as already in a playlist when:</p>
+<ul>
+  <li>its <b>videoId</b> is in that playlist's cache (always), or</li>
+  <li>in <code>videoid_name</code> mode only: its simplified <code>title|first artist</code> (<span class="t" data-t="normkey">norm_key</span>) matches a cached track's.</li>
+</ul>
+<figure class="diagram" id="dedup-demo">
+  <div class="controls"><span>Setup's <code>dedup_match_mode</code>:</span><span class="seg" id="mode"><button type="button" class="on" data-m="videoid">videoid</button><button type="button" data-m="videoid_name">videoid_name</button></span></div>
+  <div class="tablewrap"><table><thead><tr><th>Detected song</th><th>videoId</th><th>norm_key</th><th>Already in "J-pop favourites"?</th></tr></thead><tbody id="dedup-body"></tbody></table></div>
+  <p class="small muted">The playlist's cache holds: <code>Idol · YOASOBI · ZRtdQ81jPUQ</code> and <code>Gurenge · LiSA · MpYy6wqd8ys</code> (made-up example).</p>
+</figure>
+<p>Name matching is off by default because in a 3,800-song playlist, a bare common title ("Home", "Stay") would match songs that aren't the same; it also needs an artist on both sides. Cross-language titles (a Japanese title in the playlist, a romanised one detected) match by videoId, since search usually returns the same video either way (<a href="history.html#D15">D15</a>).</p>
+<p>Two repairs keep the cache honest:</p>
+<ul>
+  <li><b>Twins</b>: when you add a song, any other pending copies of it (same videoId) are marked as already in that playlist immediately, instead of waiting for the next refresh (<a href="history.html#B18">B18</a>).</li>
+  <li><b>Verify added songs</b> (Setup): after a fresh refresh, every recorded add is checked against the real playlist, and any that aren't really there are reverted so they come back to review. This cleaned up 10 "phantom adds" from before the honesty rule (<a href="history.html#B11">B11</a>).</li>
+</ul>
+
+<h2 id="adding"><span class="names">client.add_to_playlist · like_song · get_ratings · describe_add_error</span>Adding and liking</h2>
+<p>Adding is covered step by step in <a href="web.html#a-request">How a click becomes a page</a>. The essentials: the app records an add <b>only after YouTube confirms it</b>, and a failure is reported with a real reason (expired login, quota used up, video unavailable, network) instead of a silent "done".</p>
+<p><b>♥ Like</b> rates the song "like" through the API, which puts it in YouTube Music's automatic <b>Liked Music</b>. To fit the existing "decided" rules, the app keeps a local stand-in playlist called Liked Music (id <code>LM</code>, not selectable in Setup), and a like is recorded as an add to it (<a href="history.html#D21">D21</a>). After a review page loads, the app asks YouTube in the background which of its songs you've <i>already</i> liked, and swaps the button for "already liked" (<a href="history.html#D23">D23</a>). It's per videoId: liking the audio track doesn't mark the music video.</p>
+
+<h2 id="suggest"><span class="names">app/suggest.py · rank_playlists · bootstrap_suggestions · suggestion_stats</span>Which playlist is ticked at the top</h2>
+<p>Review lists all your selected playlists, but sorted by a guess. For each song feature (each artist, and the anime/game "context" when known) the app counts how often songs with that feature went into each playlist:</p>
+<pre><code>score(playlist) = baseline (tracks by that artist already in it) + your adds − ½ × your rejections</code></pre>
+<p>The baseline is rebuilt from the cache after each refresh; your adds and rejections accumulate separately, so rebuilding never erases what it learned from you (<a href="history.html#B4">B4</a>).</p>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/ytmusic/client.py</code>: the front door, connection health, cache refresh, dedup, add, like.</li>
+  <li><code>app/ytmusic/backends/</code>: <code>hybrid.py</code>, <code>dataapi.py</code> (the <code>_do</code> retry), <code>cookie.py</code>, <code>auto_cookie.py</code>.</li>
+  <li><code>app/ytmusic/match.py</code>: <code>match_song</code>, <code>recheck_duplicates</code>, re-match buttons.</li>
+  <li><code>app/ytmusic/oauth_setup.py</code>: the in-app login. <code>scripts/setup_dataapi.py</code>: the same from a terminal.</li>
+  <li><code>app/review.py</code>: <code>add_song_to_playlists</code>, <code>_flag_added_twins</code>, <code>like_song</code>, <code>verify_added_songs</code>.</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Setup</b>: the YouTube status line is <code>connection_health()</code>; the playlist list shows each one's cached track count.</li>
+  <li>In review, songs already in a playlist show it marked, with a Confirm option instead of a tick box.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/counts.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, c = G.counts || {};
+  const pl = c.playlists || {};
+  document.getElementById("cache-n").textContent = `${G.fmt(pl.cached_tracks)} tracks across ${pl.selected} selected of your ${pl.total} playlists`;
+  // A copy of client.norm_key_for for the demo.
+  const norm = (t) => (t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  const key = (title, artist) => { const t = norm(title); if (!t) return null; const a = (artist || "").split(/[,&]| feat| ft/)[0]; return `${t}|${norm(a)}`; };
+  const cache = [{ v: "ZRtdQ81jPUQ", k: key("Idol", "YOASOBI") }, { v: "MpYy6wqd8ys", k: key("Gurenge", "LiSA") }];
+  const songs = [
+    ["Idol", "YOASOBI", "ZRtdQ81jPUQ", "same upload as in the playlist"],
+    ["IDOL", "YOASOBI, x", "abcDEF12345", "a different upload of the same song"],
+    ["Gurenge", "", "zzzYYY99999", "different upload, no artist detected"],
+    ["Home", "Someone", "hOmE1234567", "not in the playlist at all"],
+  ];
+  let mode = "videoid";
+  function draw() {
+    const tb = document.getElementById("dedup-body");
+    tb.innerHTML = "";
+    for (const [t, a, v, why] of songs) {
+      const k = key(t, a);
+      const byId = cache.some((x) => x.v === v);
+      const byName = mode === "videoid_name" && k && !k.endsWith("|") && cache.some((x) => x.k === k);
+      const yes = byId || byName;
+      tb.append(h("tr", {}, h("td", {}, `${t} · ${a || "(no artist)"}`, h("div", { class: "small muted" }, why)), h("td", {}, h("code", {}, v)), h("td", {}, h("code", {}, k)),
+        h("td", {}, yes ? h("span", { class: "chip warn" }, "already_present (" + (byId ? "videoId" : "name") + ")") : h("span", { class: "chip" }, "no"))));
+    }
+  }
+  document.querySelectorAll("#mode button").forEach((b) => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#mode button").forEach((x) => x.classList.toggle("on", x === b)); draw(); });
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-11-03._
+_Last updated: 2026-11-21._
 
 ---
 
@@ -40,6 +40,8 @@ Everything is deliberately **plain Python** — no build step, no task queue, no
 3. It calls into a **service module** (`app/review.py`, `app/ytmusic/*`, `app/resolve/*`, `app/ingest/*`) — routes stay thin, state transitions live in services.
 4. It commits, then returns a **303 redirect** back to a page (often with `?msg=` / `?err=`). No JSON APIs for mutations; the few JSON endpoints are for polling (progress bars, live search).
 5. Long/slow work (playlist cache refresh, multi-song run, source import resolution) is kicked to a **background thread**; the page shows a **progress bar that polls a JSON endpoint**.
+
+Static mounts: `/msfiles` (multi-song artifacts), `/detfiles` (labelling audio), `/guide` (the system guide in `docs/guide/`, D32).
 
 ---
 

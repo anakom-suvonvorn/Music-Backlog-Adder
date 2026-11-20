@@ -48,10 +48,14 @@ app.mount("/msfiles", StaticFiles(directory=str(app_static_dir)), name="msfiles"
 _det_audio_dir = _config_static.DATA_DIR / "detector" / "audio"
 _det_audio_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/detfiles", StaticFiles(directory=str(_det_audio_dir)), name="detfiles")
+# The system guide (docs/guide/): static pages that also open straight from disk.
+_guide_dir = _config_static.ROOT / "docs" / "guide"
+if _guide_dir.exists():
+    app.mount("/guide", StaticFiles(directory=str(_guide_dir), html=True), name="guide")
 
 # High-frequency endpoints we DON'T log per-hit (progress polls, static, live search)
 # so app.log stays about real actions, not noise.
-_LOG_SKIP = ("/msfiles", "/detfiles", "/logs")
+_LOG_SKIP = ("/msfiles", "/detfiles", "/logs", "/guide")
 
 
 def _skip_log(path: str) -> bool:

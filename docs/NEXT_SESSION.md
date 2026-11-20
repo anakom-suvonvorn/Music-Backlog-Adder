@@ -1,18 +1,19 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-11-20._
+_Last updated: 2026-11-21._
 
 ---
 
 ## Where things stand right now
 
-The app is **stable and in daily use**, running windowless on the new detector model `20261102-1205`. The 2026-11-02 batch of user notes is **done and verified, but NOT committed** (the user commits; offer it). Git exists since this session (`bb9ed19`), with strict gitignoring of all secrets and `/data/`.
+The app is **stable and in daily use**, running windowless on detector model `20261105-1749` and gap model `gaps-20261105-1753`. Everything is committed (Claude commits as it goes; the owner pushes). Secrets and `/data/` are gitignored. The owner's way into the whole system is the guide at `/guide/` (`docs/guide/`).
 
 No task is mid-flight. In the background the screener keeps scoring videos (older-model scores first, then ~2,400 unscored at one per 30 s of uptime), and auto-runs the pipeline on flagged ones, capped at 10 per 24 h.
 
 ## Most recent completed work (for continuity)
 
+- **2026-11-21:** built the **system guide** (`docs/guide/`, `/guide/`, D32) at the owner's request: 20 interactive pages covering the whole app and the detector, generated data via `scripts/build_guide_data.py`, glossary, search. Verified: all pages load with no console errors, 0 broken internal links, no sideways scroll at 375 px, picker simulator matches the app (max diff 1.6e-8). **Keep it current** (CLAUDE.md protocol; checklist in `docs/guide/DESIGN.md` §4). Small side changes: `detector_train.py` writes `oof_scores.json`; `gap_train.py` records all tried thresholds; 📖 Guide in the menu. Step 2 of the detector work (A+B3+metric, see `training.html` notebook) is on hold by the owner's choice.
 - **2026-11-20:** tried the user's idea of giving the verdict the music/no-music context (D31: changes sorted into inside-music / music starts / music stops, gaps between music, same-song-across-gap, no-music share; held-out gap scores). It made things slightly worse (AUC 0.845 -> 0.835, singles with talk still 14% flagged) across 5 splits and 7 variants, so it's OFF (`--stack plain` default); nothing live changed. Kept: `detector_train.py --from-oof DIR` (verdict experiments in minutes from a run's `oof.npz`; `data/detector/staging-d31/` has one, valid until labels change), `--reuse-net`, per-group report; `gap_train.held_out()` refactor. Gap trainer now has 64 marked videos (31 with gaps, 571 s) vs 53 in the live gap model: worth a retrain from /train.
 - **2026-11-16:** labelling "⏭ Skip for now" (task `multisong_skip` rows; back after `label_skip_after` more labels; the old "Not sure" is now "Can't tell (don't show again)"). S/C keys: only real text boxes block them; player/dropdowns drop focus after use. Review multi header: "N detected + M you added". Wrote `docs/DETECTOR_EXPLAINED.md` (full model walkthrough + gap-edge fix options A–E, recommended A+B3+metric; awaiting the user's call).
 - **2026-11-15:** labelling page: Do-later button (JSON, keeps unsaved marks) and S/C keys work while the audio player has focus (capture-phase listener). Rejected: "Restore & review" opens the item at once. Dashboard: items added / songs added / playlist adds (the old "added" was per song-playlist pair).

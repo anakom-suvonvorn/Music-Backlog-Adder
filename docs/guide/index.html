@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">Start here</span>
+<h1>How Music Backlog Adder works</h1>
+<p class="lead">A guide to every part of the app: what it does, what it's built from, how the pieces talk, why they're built the way they are, and where to look when you want to change something.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Over the years you saved thousands of songs in messy places: Instagram reels sent to yourself on LINE, lines in iPhone notes, an Obsidian note. This app reads all of them, merges the duplicates, works out which song each one is (mostly by letting Shazam listen to it), checks whether you already have it in your YouTube Music playlists, and then serves the rest to you one at a time so you can add, reject or skip each one quickly.</p>
+  <p>It's a small website that runs only on your own computer, written in Python, with one database file. A few helpers run in the background while you click, and a small neural network you've been training spots videos that contain more than one song.</p>
+</div>
+
+<h2 id="how-to-read">How to read this guide</h2>
+<div class="cards">
+  <div class="card"><h4>🖼 Pictures first</h4><p>Every page starts with an <b>In short</b> box and a diagram. Read those two and you have the gist; the rest is detail.</p></div>
+  <div class="card"><h4>▶ Step-through diagrams</h4><p>Diagrams with <b>Next step</b> buttons walk through things that happen in order. Arrow keys work too.</p></div>
+  <div class="card"><h4>⋯ Dotted words</h4><p>A word with a <span class="t" data-t="sqlite">dotted underline</span> has a plain-language definition. Click it, and it opens beside the text.</p></div>
+  <div class="card"><h4>🔎 Search</h4><p>The box at the top of the sidebar searches every page and every term. Press <kbd>/</kbd> from anywhere.</p></div>
+  <div class="card"><h4>&lt;/&gt; In the code</h4><p>Boxes like this name the exact files and functions, so you can open them and see for yourself.</p></div>
+  <div class="card"><h4>▶ See it yourself</h4><p>Where the guide describes something you can watch happen, a box tells you where to click in the app.</p></div>
+</div>
+<p>Some parts are <span class="badge-gen">generated from the code</span> by a script, so they're always current when it's rerun: lists of routes, tables, settings, files, numbers and model curves. Hand-written explanations are <span class="badge-hand">hand-written</span> and say when they were last checked against the code.</p>
+
+<h2 id="sixty-seconds">The 60-second version</h2>
+<p>Click any box to go to its page.</p>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="map" data-arrows viewBox="0 0 900 400" style="min-width:680px" role="img" aria-label="Map of the whole app">
+    <!-- main flow -->
+    <a href="sources.html"><g class="p-sources"><rect class="pbox" x="10" y="30" width="128" height="96" rx="10"/><text x="74" y="58" text-anchor="middle" font-weight="700" class="ptext">Your backlog</text><text x="74" y="80" text-anchor="middle" font-size="12.5">LINE chat export</text><text x="74" y="97" text-anchor="middle" font-size="12.5">iPhone notes</text><text x="74" y="114" text-anchor="middle" font-size="12.5">Obsidian note</text></g></a>
+    <a href="sources.html"><g class="p-sources"><rect class="pbox" x="160" y="30" width="128" height="96" rx="10"/><text x="224" y="58" text-anchor="middle" font-weight="700" class="ptext">1 · Import</text><text x="224" y="80" text-anchor="middle" font-size="12.5">messages → items</text><text x="224" y="97" text-anchor="middle" font-size="12.5">duplicates merged,</text><text x="224" y="114" text-anchor="middle" font-size="12.5">re-sends counted</text></g></a>
+    <a href="resolve.html"><g class="p-resolve"><rect class="pbox" x="310" y="30" width="128" height="96" rx="10"/><text x="374" y="58" text-anchor="middle" font-weight="700" class="ptext">2 · Resolve</text><text x="374" y="80" text-anchor="middle" font-size="12.5">item → song(s)</text><text x="374" y="97" text-anchor="middle" font-size="12.5">titles, Shazam,</text><text x="374" y="114" text-anchor="middle" font-size="12.5">your notes</text></g></a>
+    <a href="youtube.html"><g class="p-yt"><rect class="pbox" x="460" y="30" width="128" height="96" rx="10"/><text x="524" y="58" text-anchor="middle" font-weight="700" class="ptext">3 · Match</text><text x="524" y="80" text-anchor="middle" font-size="12.5">song → YouTube</text><text x="524" y="97" text-anchor="middle" font-size="12.5">Music track, and</text><text x="524" y="114" text-anchor="middle" font-size="12.5">"do I have it?"</text></g></a>
+    <a href="review.html"><g class="p-review"><rect class="pbox" x="610" y="30" width="128" height="96" rx="10"/><text x="674" y="58" text-anchor="middle" font-weight="700" class="ptext">4 · Review</text><text x="674" y="80" text-anchor="middle" font-size="12.5">you: add, reject,</text><text x="674" y="97" text-anchor="middle" font-size="12.5">skip, one item</text><text x="674" y="114" text-anchor="middle" font-size="12.5">at a time</text></g></a>
+    <a href="youtube.html"><g class="p-yt"><rect class="pbox" x="760" y="30" width="128" height="96" rx="10"/><text x="824" y="58" text-anchor="middle" font-weight="700" class="ptext">Your playlists</text><text x="824" y="80" text-anchor="middle" font-size="12.5">on YouTube Music,</text><text x="824" y="97" text-anchor="middle" font-size="12.5">only real adds</text><text x="824" y="114" text-anchor="middle" font-size="12.5">are recorded</text></g></a>
+    <path class="wire" d="M138 78H158"/><path class="wire" d="M288 78H308"/><path class="wire" d="M438 78H458"/><path class="wire" d="M588 78H608"/><path class="wire" d="M738 78H758"/>
+    <!-- database -->
+    <a href="database.html"><g class="p-db"><rect class="pbox" x="160" y="170" width="578" height="56" rx="10"/><text x="449" y="194" text-anchor="middle" font-weight="700" class="ptext">The database: one file, data/backlog.db</text><text x="449" y="214" text-anchor="middle" font-size="12.5">items, songs, decisions, settings, labels, detector scores… every step reads and writes here</text></g></a>
+    <path class="wire dash noarrow" d="M224 126V170M374 126V170M524 126V170M674 126V170"/>
+    <!-- side engines -->
+    <a href="background.html"><g class="p-bg"><rect class="pbox" x="10" y="270" width="208" height="110" rx="10"/><text x="114" y="296" text-anchor="middle" font-weight="700" class="ptext">The worker</text><text x="114" y="318" text-anchor="middle" font-size="12.5">a background thread that</text><text x="114" y="335" text-anchor="middle" font-size="12.5">does steps 2 and 3 every</text><text x="114" y="352" text-anchor="middle" font-size="12.5">2 seconds, by itself</text></g></a>
+    <a href="multisong.html"><g class="p-multi"><rect class="pbox" x="236" y="270" width="208" height="110" rx="10"/><text x="340" y="296" text-anchor="middle" font-weight="700" class="ptext">Multi-song pipeline</text><text x="340" y="318" text-anchor="middle" font-size="12.5">finds every song in one</text><text x="340" y="335" text-anchor="middle" font-size="12.5">video: Shazam, on-screen</text><text x="340" y="352" text-anchor="middle" font-size="12.5">text, comments, an LLM</text></g></a>
+    <a href="detector.html"><g class="p-det"><rect class="pbox" x="462" y="270" width="208" height="110" rx="10"/><text x="566" y="296" text-anchor="middle" font-weight="700" class="ptext">Detector + screener</text><text x="566" y="318" text-anchor="middle" font-size="12.5">a small neural network</text><text x="566" y="335" text-anchor="middle" font-size="12.5">that hears "this video has</text><text x="566" y="352" text-anchor="middle" font-size="12.5">several songs, here"</text></g></a>
+    <a href="training.html"><g class="p-det"><rect class="pbox" x="688" y="270" width="200" height="110" rx="10"/><text x="788" y="296" text-anchor="middle" font-weight="700" class="ptext">Training</text><text x="788" y="318" text-anchor="middle" font-size="12.5">teaches the detector from</text><text x="788" y="335" text-anchor="middle" font-size="12.5">your labels, on the GPU,</text><text x="788" y="352" text-anchor="middle" font-size="12.5">as a separate program</text></g></a>
+    <path class="wire dash" d="M114 270V246Q114 238 140 238H300Q374 238 374 132"/>
+    <path class="wire dash" d="M566 270V250Q566 244 600 244H650Q674 244 674 132"/>
+    <path class="wire dash" d="M444 325H460"/>
+    <path class="wire dash" d="M688 325H672"/>
+  </svg>
+  </div>
+  <figcaption>Step 1 runs when you upload a source on Setup; steps 2 and 3 then happen by themselves; step 4 is you. Dashed arrows: the worker drives resolve and match; the detector's flags show up in review and can start the multi-song pipeline. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+
+<p>Today, from your real database (<span class="badge-gen">generated <span data-gen-date></span></span>):</p>
+<div class="stat-row" id="today"></div>
+
+<h2 id="your-questions">Your questions, and where each one is answered</h2>
+<p>Questions you've asked while building this, and some you'll probably ask next.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Question</th><th>Answered in</th></tr></thead>
+<tbody>
+<tr><td>How does any of this actually work, end to end?</td><td><a href="big-picture.html#journey">The big picture → the journey of one link</a></td></tr>
+<tr><td>What's the software stack? What do FastAPI, SQLite, yt-dlp… even do?</td><td><a href="stack.html">The tech stack, from zero</a></td></tr>
+<tr><td>Where's the code for a thing I see in the app?</td><td><a href="code-map.html">How the code is organised</a>, then <a href="web.html#routes">every URL and its function</a></td></tr>
+<tr><td>What happens, exactly, when I press <b>Add</b>?</td><td><a href="web.html#a-request">How a click becomes a page → one request, step by step</a></td></tr>
+<tr><td>Does adding a song to a one-song detection rewrite its detection history?</td><td><a href="review.html#decided">Review → what "decided" means</a> and <a href="database.html#lifecycles">the status lifecycles</a></td></tr>
+<tr><td>How does the age slider (and the rest of the pick odds) work?</td><td><a href="review.html#picker">Review → the picker, with a live simulator</a></td></tr>
+<tr><td>Why do I have to reconnect YouTube every week?</td><td><a href="youtube.html#auth">Talking to YouTube Music → logging in</a></td></tr>
+<tr><td>What's running in the background while I click?</td><td><a href="background.html">Background work</a></td></tr>
+<tr><td>What does "Find all songs" do? Why did automatic runs once add junk songs?</td><td><a href="multisong.html#guard">The multi-song pipeline → the guard</a></td></tr>
+<tr><td>How is the model built: the architecture, the training, the design, everything?</td><td><a href="detector.html">The detector: sound to verdict</a>, then <a href="training.html">how it learns</a></td></tr>
+<tr><td>Why is the gap model separate from the multi-song model? Couldn't it be one?</td><td><a href="detector.html#why-two">The detector → why there are two models</a></td></tr>
+<tr><td>Does music stopping and starting confuse the model? What did step 1 change?</td><td><a href="training.html#notebook">How it learns → the lab notebook</a></td></tr>
+<tr><td>Does the labelling queue ever repeat items? What does Skip for now do?</td><td><a href="training.html#labels">How it learns → labels</a></td></tr>
+<tr><td>Something broke. What do I do?</td><td><a href="troubleshooting.html">When something goes wrong</a></td></tr>
+<tr><td>I want to change something. Where do I start, and what must I never break?</td><td><a href="cookbook.html">Changing things</a></td></tr>
+<tr><td>Why is it built this way and not another?</td><td><a href="history.html">Why it's like this</a></td></tr>
+</tbody></table></div>
+
+<h2 id="reading-order">Reading order</h2>
+<p><b>Short on time?</b> Read <a href="big-picture.html">The big picture</a> and <a href="database.html">The database</a>: about twenty minutes, and most of the rest follows from those two. <b>Want the model?</b> <a href="detector.html">The detector</a> then <a href="training.html">How it learns</a>; they assume nothing.</p>
+<p>The whole guide, in order:</p>
+<div id="allpages"></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/counts.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, c = G.counts || {};
+  const sum = (o) => Object.values(o || {}).reduce((a, b) => a + b, 0);
+  const box = document.getElementById("today");
+  const stat = (v, l) => box.append(G.h("div", { class: "stat" }, G.h("b", {}, v), G.h("span", {}, l)));
+  stat(G.fmt(sum(c.mentions_by_source)), "things you saved (messages and note lines)");
+  stat(G.fmt(sum(c.link_status)), "unique items after merging duplicates");
+  stat(G.fmt((c.song_status || {}).resolved), "songs worked out");
+  stat(G.fmt((c.sp_status || {}).added), "real adds to your playlists");
+  stat(G.fmt((c.detector || {}).scored), "videos the detector has listened to");
+
+  const all = document.getElementById("allpages");
+  let n = 0;
+  for (const g of G.groups) {
+    all.append(G.h("h3", {}, g.name));
+    const cards = G.h("div", { class: "cards" });
+    for (const p of g.pages) {
+      cards.append(G.h("a", { class: "card", href: p.file, style: `--part:var(--c-${p.part})` },
+        G.h("h4", {}, G.h("span", { class: "mono muted" }, String(n++).padStart(2, "0")), p.title),
+        G.h("p", { class: "what" }, p.blurb)));
+    }
+    all.append(cards);
+  }
+})();
+</script>
+</body>
+</html>

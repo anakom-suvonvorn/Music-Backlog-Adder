@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Background work · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">10 · The app, part by part</span>
+<h1>Background work</h1>
+<p class="lead">The helpers that work while you click: the resolver loop, the screener, long jobs with progress bars, and training. How they avoid stepping on each other, and what happens when one fails.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Inside the one app process, several <span class="t" data-t="thread">threads</span> run side by side. The <b>worker</b> resolves and matches new items every 2 seconds. The <b>screener</b> lets the detector listen to one undecided video every 30 seconds and may start the multi-song pipeline. Long jobs you start (refreshing playlists, a multi-song run) get their own thread and report progress that the page asks for every second. Training runs as a completely <b>separate program</b>. A lock makes sure only one resolving pass ever runs at a time.</p>
+</div>
+
+<h2 id="lanes">Who's doing what, over time</h2>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="lanes-svg" viewBox="0 0 900 330" style="min-width:720px" role="img" aria-label="Threads over time">
+    <g font-size="12.5" font-weight="600">
+      <text x="10" y="38">Web requests</text><text x="10" y="88">Worker loop</text><text x="10" y="138">Screener</text><text x="10" y="188">A job you started</text><text x="10" y="238">Training</text>
+    </g>
+    <g font-size="11" class="muted"><text x="10" y="52">FastAPI threadpool</text><text x="10" y="102">every 2 s</text><text x="10" y="152">every 30 s</text><text x="10" y="202">its own thread</text><text x="10" y="252">separate program</text></g>
+    <g stroke="var(--line)"><path d="M150 30H890M150 80H890M150 130H890M150 180H890M150 230H890"/></g>
+    <g class="p-review"><rect class="pfill" x="190" y="22" width="16" height="16" rx="3"/><rect class="pfill" x="330" y="22" width="40" height="16" rx="3"/><rect class="pfill" x="520" y="22" width="12" height="16" rx="3"/><rect class="pfill" x="560" y="22" width="12" height="16" rx="3"/><rect class="pfill" x="600" y="22" width="12" height="16" rx="3"/><rect class="pfill" x="700" y="22" width="22" height="16" rx="3"/></g>
+    <g class="p-bg"><rect class="pfill" x="160" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="190" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="220" y="72" width="110" height="16" rx="3"/><rect class="pfill" x="350" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="430" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="510" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="590" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="670" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="750" y="72" width="6" height="16" rx="2"/><rect class="pfill" x="830" y="72" width="6" height="16" rx="2"/></g>
+    <g class="p-det"><rect class="pfill" x="200" y="122" width="34" height="16" rx="3"/><rect class="pfill" x="500" y="122" width="34" height="16" rx="3"/><rect class="pfill" x="800" y="122" width="34" height="16" rx="3"/></g>
+    <g class="p-multi"><rect class="pfill" x="520" y="172" width="250" height="16" rx="3"/></g>
+    <g class="p-det"><rect class="pfill" x="610" y="222" width="270" height="16" rx="3" fill-opacity=".5"/></g>
+    <g font-size="11.5">
+      <text x="275" y="68" text-anchor="middle">a batch of new reels (after an upload)</text>
+      <text x="500" y="68">idle passes: nothing pending, wait 8 s</text>
+      <text x="217" y="118" text-anchor="middle">score 1 video</text>
+      <text x="645" y="168" text-anchor="middle">multi-song run: download · OCR · Shazam · LLM</text>
+      <text x="560" y="18" text-anchor="middle">progress polls</text>
+      <text x="745" y="218" text-anchor="middle">GPU training (~30 min)</text>
+    </g>
+    <path d="M150 290H890" stroke="var(--line-strong)"/><text x="520" y="308" text-anchor="middle" font-size="12" class="muted">time →</text>
+    <text x="150" y="325" font-size="11.5" class="muted">All of these share one database. Each commits small and often, so none blocks the others for long.</text>
+  </svg>
+  </div>
+  <figcaption>Not to scale; a sketch of a typical few minutes. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+
+<h2 id="worker"><span class="names">app/workers.py · start · _loop · run_one_pass · kick</span>The worker: resolving while you sort</h2>
+<p>Started when the app starts. Forever: run one <b>pass</b>, then wait 2 seconds (8 seconds if the pass found nothing). A pass:</p>
+<ol>
+  <li>takes the <b>pass lock</b> (skips this turn if another pass holds it);</li>
+  <li><b>resolves</b> up to 50 pending links (<a href="resolve.html">Working out the song</a>), committing after each;</li>
+  <li>adds <b>remix originals</b> for newly detected remixes;</li>
+  <li><b>matches</b> up to 50 new songs to YouTube Music and flags ones already in your playlists, committing after each;</li>
+  <li>logs a line if it did anything, and releases the lock.</li>
+</ol>
+<p><b>Kick:</b> after you upload a source, the app starts one extra pass straight away with a bigger batch (300), so new items start resolving without waiting.</p>
+
+<h2 id="lock"><span class="names">workers._pass_lock · run_exclusive · resolve_link guard · B10</span>Why there's a lock: the duplicate-song bug</h2>
+<figure class="diagram stepfig" id="race-fig">
+  <div class="scroll">
+  <svg id="race-svg" data-arrows viewBox="0 0 900 230" style="min-width:680px" role="img" aria-label="Two passes racing">
+    <g font-size="12.5" font-weight="700"><text x="10" y="40">The loop's pass</text><text x="10" y="120">A kick's pass</text><text x="10" y="200">Link 4812</text></g>
+    <g font-size="12">
+      <g data-k="a1"><rect class="box" x="150" y="22" width="170" height="30" rx="6"/><text x="235" y="42" text-anchor="middle">select pending → 4812</text></g>
+      <g data-k="b1"><rect class="box" x="190" y="102" width="170" height="30" rx="6"/><text x="275" y="122" text-anchor="middle">select pending → 4812</text></g>
+      <g data-k="a2"><rect class="box" x="340" y="22" width="190" height="30" rx="6"/><text x="435" y="42" text-anchor="middle">Shazam… create song A</text></g>
+      <g data-k="b2"><rect class="box" x="380" y="102" width="190" height="30" rx="6"/><text x="475" y="122" text-anchor="middle">Shazam… create song A′</text></g>
+      <g data-k="dup"><rect x="150" y="182" width="440" height="30" rx="6" fill="var(--bad-soft)" stroke="var(--bad)"/><text x="370" y="202" text-anchor="middle">two identical songs on one item → "Detected: X" twice</text></g>
+      <g data-k="lockA" data-from="4"><rect x="620" y="22" width="270" height="30" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="755" y="42" text-anchor="middle">holds the pass lock</text></g>
+      <g data-k="lockB" data-from="4"><rect x="620" y="102" width="270" height="30" rx="6" class="box2"/><text x="755" y="122" text-anchor="middle">lock busy → skip this turn</text></g>
+      <g data-k="fixed" data-from="5"><rect x="620" y="182" width="270" height="30" rx="6" fill="var(--ok-soft)" stroke="var(--ok)"/><text x="755" y="202" text-anchor="middle">one song; guard stops any re-resolve</text></g>
+    </g>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="a1 b1"><b class="st">Two passes at once</b><p>After source imports were added, a kick's pass could start while the loop's pass was running. Both asked "which links are pending?" before either had finished one, and both got link 4812.</p></li>
+    <li data-hl="a2 b2"><b class="st">Both do the work</b><p>Each downloaded the reel, asked Shazam, and created a song. Neither knew about the other: the other's row wasn't committed yet.</p></li>
+    <li data-hl="dup"><b class="st">The symptom</b><p>About every other review item showed the same song twice, created a tenth of a second apart. 186 items were affected (<a href="history.html#B10">B10</a>).</p></li>
+    <li data-hl="lockA lockB"><b class="st">Fix 1: one pass at a time</b><p>A lock that only one pass can hold. A second pass that finds it taken doesn't wait; it skips its turn. Manual triggers (Resolve now, Manual-bin Retry) take the same lock through <code>run_exclusive</code>.</p></li>
+    <li data-hl="fixed"><b class="st">Fix 2: belt and braces</b><p>The first thing <code>resolve_link</code> does is a fresh check: if the link already has songs, stop. Even if some new path someday runs a pass without the lock, it can't create duplicates. The 160 existing duplicates were cleaned up, keeping any you had already decided on.</p></li>
+  </ol></div>
+</figure>
+<div class="callout analogy"><b>a single bathroom key.</b> Whoever holds the key goes in; anyone else who finds the hook empty just tries again later. A <span class="t" data-t="race">race condition</span> is two people walking in at once because neither checked.</div>
+
+<h2 id="screener"><span class="names">app/multisong/detector/screener.py · tick · next_to_screen · _auto_run_next</span>The screener: the detector listening in the background</h2>
+<p>Its own thread, started with the app (it waits a minute first, so startup stays quick). Each turn:</p>
+<ol>
+  <li><b>Choose a video.</b> First, any video scored by an <i>older</i> model (it already has audio on disk, so it's cheap, and old scores shouldn't keep driving decisions). Then unscored undecided videos, most-sent first.</li>
+  <li><b>Score it.</b> Download its audio if needed (one Instagram request), turn it into a spectrogram, run the model, save the result to <code>detector_scores</code>. A video that can't be downloaded is marked <code>failed</code> so it isn't retried forever.</li>
+  <li><b>Maybe start a run.</b> If automatic runs are on, no run is in progress, and fewer than 10 have started in the last 24 hours: start the multi-song pipeline on the highest-scoring flagged video that hasn't had one. Such runs must clear <a href="multisong.html#guard">the guard</a>.</li>
+  <li><b>Wait</b> 30 seconds (<code>ms_screen_gap_s</code>), or 5 minutes if there was nothing to do or no model exists.</li>
+</ol>
+<p>So far it has scored <span id="scored"></span>.</p>
+<div class="callout story"><b>The flashing window (B28)</b><p>After the screener shipped, a terminal window flashed every 30 seconds. The app runs without a console, so each program it started (ffmpeg, to decode audio) got a brand-new console window, and Windows Terminal ignored the request to keep it hidden. The fix, in <code>run_server.py</code>: every program the app starts gets the <code>CREATE_NO_WINDOW</code> flag, even ones started by libraries.</p></div>
+
+<h2 id="progress"><span class="names">_cache_progress · pipeline._PROGRESS · review._OPS · /…/progress</span>The progress-bar pattern</h2>
+<p>A long job can't answer in one request, so every long job follows the same recipe:</p>
+<ol>
+  <li>The button's route starts the job in a new background thread and redirects immediately.</li>
+  <li>The job writes its progress into a plain Python dictionary as it goes: <code>{active, items: [{name, cached, total, done}], error}</code>.</li>
+  <li>A small JSON route returns that dictionary.</li>
+  <li>The page's JavaScript asks that route every second and redraws the bars, until "done".</li>
+</ol>
+<div class="tablewrap"><table><thead><tr><th>Job</th><th>Progress lives in</th><th>Asked at</th></tr></thead><tbody>
+  <tr><td>Refresh playlist caches (and verify adds)</td><td><code>workers._cache_progress</code></td><td><code>/setup/cache-progress</code></td></tr>
+  <tr><td>Multi-song run</td><td><code>pipeline._PROGRESS</code> + the run's <code>progress_json</code></td><td><code>/multisong/progress</code></td></tr>
+  <tr><td>Re-process Instagram / re-match</td><td>module dicts in <code>main.py</code></td><td><code>/setup/ig-progress</code>, <code>/setup/match-progress</code></td></tr>
+  <tr><td>Adding in review ("Adding 2 of 5")</td><td><code>review._OPS</code>, keyed by the form's <code>op_id</code></td><td><code>/review/op-progress</code></td></tr>
+  <tr><td>Training</td><td>the training program's log file</td><td><code>/train/job-progress</code></td></tr>
+</tbody></table></div>
+<div class="callout"><b>Honesty rule.</b> A job that failed must say so. The cache refresh once caught its own error, marked every bar done and showed "Done", while nothing had refreshed (<a href="history.html#B13">B13</a>). Now a failed playlist turns its bar red, the error is shown, and the steps after the refresh are skipped.</div>
+
+<h2 id="training"><span class="names">main._start_training · .venv-train · data/detector/train.log</span>Training: a separate program</h2>
+<p>Retrain on <code>/train</code> doesn't run inside the app. It starts <code>scripts/detector_train.py</code> with the other Python environment (<code>.venv-train</code>, with PyTorch) as a <span class="t" data-t="subprocess">subprocess</span>, writing to <code>data/detector/train.log</code>, which the page shows live. If training crashes or runs out of memory, only it dies, and the app keeps the current model until a new one has been checked and saved. Only one training job runs at a time.</p>
+
+<h2 id="startup"><span class="names">main._startup</span>What happens when the app starts</h2>
+<ol>
+  <li><code>init_db()</code>: create missing tables, run migrations, seed missing settings and sources.</li>
+  <li>If LLM mode needs it, start Ollama in the background. Either way, check Ollama's status in the background so the LLM page loads instantly (<a href="history.html#B17">B17</a>).</li>
+  <li>Check the YouTube connection in the background, for the same reason.</li>
+  <li>Start the worker thread and the screener thread.</li>
+</ol>
+<p>Threads are "daemon" threads: when the app stops, they stop with it. Anything half-done is safe, because each item is committed on its own and every step can be repeated.</p>
+
+<h2 id="failures">When a background thread fails</h2>
+<ul>
+  <li><b>A Python error</b> in a pass is caught, written to <code>data/app.log</code> with the full traceback, and the loop carries on after a longer pause. (It used to be swallowed silently.)</li>
+  <li><b>A native crash</b> (inside ffmpeg or an audio library) kills the whole process with no traceback. You can't catch that, so the app logs each risky step <i>before</i> doing it: the last line of the log names the culprit (<a href="history.html#B19">B19</a>). Restart with the launcher.</li>
+  <li><b>A hang</b> (an outside service never answering) is prevented by a timeout on every outside call (<a href="history.html#B20">B20</a>).</li>
+</ul>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/workers.py</code>: the loop, the pass lock, <code>kick</code>, <code>run_exclusive</code>, the cache-refresh job.</li>
+  <li><code>app/multisong/detector/screener.py</code>: the screener; <code>service.py</code>: scoring one video.</li>
+  <li><code>app/main.py</code>: <code>_startup</code>, <code>_start_training</code>, the progress routes.</li>
+  <li><code>run_server.py</code>: the windowless start, and the no-console-windows fix.</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Logs</b>: <code>detector: screening link …</code> every 30 s; <code>resolve pass: …</code> after uploads.</li>
+  <li><b>Setup → Refresh playlist caches now</b>: the progress pattern in action.</li>
+  <li><b>Train</b>: the screener's counts and the last training log.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/counts.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, d = (G.counts || {}).detector || {};
+  document.getElementById("scored").textContent = `${G.fmt(d.scored)} videos (${G.fmt(d.flagged)} flagged as likely multi-song, ${G.fmt(d.failed)} that couldn't be fetched), and started ${G.fmt(d.auto_ran)} automatic runs`;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The big picture · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">01 · Start here</span>
+<h1>The big picture</h1>
+<p class="lead">What the app is made of, how the parts sit together, and what happens to one saved reel on its way to your playlist.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>The app is <b>one Python program</b> on your computer. It's a website (you click, it answers with pages) plus a few <b>background helpers</b> that keep working while you click. Everything it knows lives in <b>one database file</b>. It talks to the outside world for four things: downloading reels and videos, recognising songs (Shazam), finding songs on YouTube Music, and adding them to your playlists.</p>
+</div>
+
+<h2 id="layers"><span class="names">app/main.py · app/*.py · data/backlog.db</span>The app in layers</h2>
+<p>Most apps, this one included, are built in layers. Each layer only talks to the ones next to it, which keeps each part simple and swappable.</p>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="layers-svg" data-arrows viewBox="0 0 900 470" style="min-width:680px" role="img" aria-label="The app's layers">
+    <g class="p-review"><rect class="pbox" x="250" y="10" width="400" height="56" rx="10"/><text x="450" y="34" text-anchor="middle" font-weight="700" class="ptext">You, in a browser tab</text><text x="450" y="53" text-anchor="middle" font-size="12.5">pages drawn from HTML; a little JavaScript for live bits</text></g>
+    <path class="wire" d="M430 66V96"/><path class="wire" d="M470 96V66"/>
+    <text x="400" y="86" text-anchor="end" font-size="12" class="muted">click = request</text><text x="500" y="86" font-size="12" class="muted">page = response</text>
+    <g class="p-web"><rect class="pbox" x="150" y="98" width="600" height="70" rx="10"/><text x="450" y="122" text-anchor="middle" font-weight="700" class="ptext">The web layer: app/main.py (≈70 routes)</text><text x="450" y="142" text-anchor="middle" font-size="12.5">FastAPI turns each URL into a Python function; Jinja templates turn data into HTML.</text><text x="450" y="159" text-anchor="middle" font-size="12.5">Routes stay thin: they call a service and redirect.</text></g>
+    <path class="wire" d="M450 168V196"/>
+    <g class="p-resolve"><rect class="pbox" x="20" y="198" width="860" height="112" rx="10"/><text x="450" y="220" text-anchor="middle" font-weight="700" class="ptext">Services: where the real work is done</text></g>
+    <g font-size="12.5">
+      <a href="sources.html"><rect class="box" x="34" y="232" width="128" height="62" rx="8"/><text x="98" y="256" text-anchor="middle" font-weight="600">ingest/</text><text x="98" y="276" text-anchor="middle" class="muted">read sources</text></a>
+      <a href="resolve.html"><rect class="box" x="172" y="232" width="128" height="62" rx="8"/><text x="236" y="256" text-anchor="middle" font-weight="600">resolve/</text><text x="236" y="276" text-anchor="middle" class="muted">item → songs</text></a>
+      <a href="youtube.html"><rect class="box" x="310" y="232" width="128" height="62" rx="8"/><text x="374" y="256" text-anchor="middle" font-weight="600">ytmusic/</text><text x="374" y="276" text-anchor="middle" class="muted">search, add, dedup</text></a>
+      <a href="review.html"><rect class="box" x="448" y="232" width="128" height="62" rx="8"/><text x="512" y="256" text-anchor="middle" font-weight="600">review · picker</text><text x="512" y="276" text-anchor="middle" class="muted">cards, decisions</text></a>
+      <a href="multisong.html"><rect class="box" x="586" y="232" width="128" height="62" rx="8"/><text x="650" y="256" text-anchor="middle" font-weight="600">multisong/</text><text x="650" y="276" text-anchor="middle" class="muted">find every song</text></a>
+      <a href="detector.html"><rect class="box" x="724" y="232" width="142" height="62" rx="8"/><text x="795" y="256" text-anchor="middle" font-weight="600">multisong/detector/</text><text x="795" y="276" text-anchor="middle" class="muted">the neural model</text></a>
+    </g>
+    <path class="wire" d="M450 310V338"/>
+    <g class="p-db"><rect class="pbox" x="250" y="340" width="400" height="56" rx="10"/><text x="450" y="364" text-anchor="middle" font-weight="700" class="ptext">Database layer: app/db/</text><text x="450" y="383" text-anchor="middle" font-size="12.5">SQLAlchemy models (Python classes) ↔ data/backlog.db (SQLite)</text></g>
+    <g class="p-bg"><rect class="pbox" x="20" y="98" width="118" height="70" rx="10"/><text x="79" y="122" text-anchor="middle" font-weight="700" class="ptext" font-size="13">Background</text><text x="79" y="140" text-anchor="middle" font-size="12">worker, screener,</text><text x="79" y="156" text-anchor="middle" font-size="12">runs, refreshes</text></g>
+    <path class="wire dash" d="M79 168V196"/>
+    <g class="p-yt"><rect class="pbox" x="762" y="98" width="118" height="70" rx="10"/><text x="821" y="122" text-anchor="middle" font-weight="700" class="ptext" font-size="13">Outside</text><text x="821" y="140" text-anchor="middle" font-size="12">YouTube, IG,</text><text x="821" y="156" text-anchor="middle" font-size="12">Shazam, LLMs</text></g>
+    <path class="wire dash" d="M821 196V168"/>
+    <text x="450" y="430" text-anchor="middle" font-size="12.5" class="muted">Separate program, only when you press Retrain: scripts/detector_train.py in .venv-train (PyTorch, GPU)</text>
+    <rect class="box2" x="230" y="414" width="440" height="26" rx="6" fill="none" style="fill:none"/>
+  </svg>
+  </div>
+  <figcaption>Click a service to open its page. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+<div class="callout analogy"><b>a restaurant.</b> The browser is the diner. The web layer is the waiter: takes the order, brings the plate, doesn't cook. The services are the kitchen stations. The database is the pantry and the order book. The background helpers are the prep cooks working between orders, and the outside services are suppliers.</div>
+<p>Why "routes stay thin": when the logic lives in a service, the same work can be started from a button, from the background worker, or from the command line (<code>manage.py</code>) without copying it. It's also where to look when something behaves oddly: the route tells you which service, and the service tells you what really happened.</p>
+
+<h2 id="journey"><span class="names">from a LINE message to a playlist</span>The journey of one link</h2>
+<p>Follow one Instagram reel you sent to yourself. Press <b>Next step</b>; the box underneath shows the database rows as they're created and changed. (The reel, title and ids are made up; the steps, tables and fields are the real ones.)</p>
+
+<figure class="diagram stepfig" id="journey-fig">
+  <div class="scroll">
+  <svg id="journey-svg" data-arrows viewBox="0 0 900 330" style="min-width:700px" role="img" aria-label="Where one link goes">
+    <text x="10" y="22" font-size="12" class="muted" font-weight="600">OUTSIDE YOUR COMPUTER</text>
+    <g data-k="line" class="p-sources"><rect class="pbox" x="10" y="32" width="150" height="54" rx="9"/><text x="85" y="56" text-anchor="middle" font-weight="600">LINE chat</text><text x="85" y="74" text-anchor="middle" font-size="12">you send yourself a reel</text></g>
+    <g data-k="ig" class="p-yt"><rect class="pbox" x="190" y="32" width="150" height="54" rx="9"/><text x="265" y="56" text-anchor="middle" font-weight="600">Instagram</text><text x="265" y="74" text-anchor="middle" font-size="12">audio + caption</text></g>
+    <g data-k="shazam" class="p-yt"><rect class="pbox" x="370" y="32" width="150" height="54" rx="9"/><text x="445" y="56" text-anchor="middle" font-weight="600">Shazam</text><text x="445" y="74" text-anchor="middle" font-size="12">"that's Song by Artist"</text></g>
+    <g data-k="ytsearch" class="p-yt"><rect class="pbox" x="550" y="32" width="150" height="54" rx="9"/><text x="625" y="56" text-anchor="middle" font-weight="600">YouTube Music</text><text x="625" y="74" text-anchor="middle" font-size="12">search → videoId</text></g>
+    <g data-k="ytadd" class="p-yt"><rect class="pbox" x="730" y="32" width="160" height="54" rx="9"/><text x="810" y="56" text-anchor="middle" font-weight="600">Your playlist</text><text x="810" y="74" text-anchor="middle" font-size="12">Data API: insert</text></g>
+
+    <text x="10" y="122" font-size="12" class="muted" font-weight="600">THE APP</text>
+    <g data-k="setup" class="p-web"><rect class="pbox" x="10" y="132" width="150" height="62" rx="9"/><text x="85" y="156" text-anchor="middle" font-weight="600">Setup → Sources</text><text x="85" y="174" text-anchor="middle" font-size="12">upload the export</text></g>
+    <g data-k="import" class="p-sources"><rect class="pbox" x="190" y="132" width="150" height="62" rx="9"/><text x="265" y="156" text-anchor="middle" font-weight="600">Import</text><text x="265" y="174" text-anchor="middle" font-size="12">parse · hash · merge</text></g>
+    <g data-k="worker" class="p-bg"><rect class="pbox" x="370" y="132" width="150" height="62" rx="9"/><text x="445" y="156" text-anchor="middle" font-weight="600">The worker</text><text x="445" y="174" text-anchor="middle" font-size="12">resolve, then match</text></g>
+    <g data-k="screener" class="p-det"><rect class="pbox" x="550" y="132" width="150" height="62" rx="9"/><text x="625" y="156" text-anchor="middle" font-weight="600">Screener</text><text x="625" y="174" text-anchor="middle" font-size="12">"one song or many?"</text></g>
+    <g data-k="review" class="p-review"><rect class="pbox" x="730" y="132" width="160" height="62" rx="9"/><text x="810" y="156" text-anchor="middle" font-weight="600">Review page</text><text x="810" y="174" text-anchor="middle" font-size="12">picker · card · Add</text></g>
+
+    <text x="10" y="232" font-size="12" class="muted" font-weight="600">THE DATABASE (data/backlog.db)</text>
+    <g class="p-db" font-size="12.5">
+      <g data-k="t-mentions"><rect class="pbox" x="10" y="242" width="150" height="40" rx="7"/><text x="85" y="267" text-anchor="middle" class="mono">raw_mentions</text></g>
+      <g data-k="t-links"><rect class="pbox" x="190" y="242" width="150" height="40" rx="7"/><text x="265" y="267" text-anchor="middle" class="mono">links</text></g>
+      <g data-k="t-songs"><rect class="pbox" x="370" y="242" width="150" height="40" rx="7"/><text x="445" y="267" text-anchor="middle" class="mono">songs + link_songs</text></g>
+      <g data-k="t-scores"><rect class="pbox" x="550" y="242" width="150" height="40" rx="7"/><text x="625" y="267" text-anchor="middle" class="mono">detector_scores</text></g>
+      <g data-k="t-sp"><rect class="pbox" x="730" y="242" width="160" height="40" rx="7"/><text x="810" y="267" text-anchor="middle" class="mono">song_playlists</text></g>
+      <g data-k="t-cache"><rect class="pbox" x="550" y="292" width="150" height="32" rx="7"/><text x="625" y="313" text-anchor="middle" class="mono">playlist_track_cache</text></g>
+      <g data-k="t-hist"><rect class="pbox" x="730" y="292" width="160" height="32" rx="7"/><text x="810" y="313" text-anchor="middle" class="mono">add_history</text></g>
+    </g>
+  </svg>
+  </div>
+  <div class="stepper">
+    <ol class="steps">
+      <li data-hl="line"><b class="st">1 · You save a reel</b><p>You share a reel to your own LINE chat. LINE stores it as a line of text: <code>00:54 Anakom https://www.instagram.com/reel/ABC123/?igsh=x9</code> under the date <code>2025.11.12 Wednesday</code>. Nothing happens in the app yet: it doesn't watch LINE.</p></li>
+      <li data-hl="line setup"><b class="st">2 · You export and upload</b><p>You export the chat as a .txt file and, on the app's <b>Setup → Sources</b> panel, press <b>Update</b> next to "LINE - Music stuff". The file is saved to <code>data/sources/</code>, replacing the old export. Because each export contains <i>all</i> history, the import must skip everything it has seen before.</p></li>
+      <li data-hl="setup import t-mentions"><b class="st">3 · The parser reads every message</b><p><code>app/ingest/line.py</code> walks the file: date lines set the current date, <code>HH:MM Anakom …</code> lines start a message. For each it makes a fingerprint, the <code>content_hash</code>: source id + "2025.11.12 00:54#0" + the text. That fingerprint isn't stored yet, so a new <b>raw_mentions</b> row is written. Every other message already has its fingerprint stored and is skipped.</p></li>
+      <li data-hl="import t-links"><b class="st">4 · Messy link → one item</b><p><code>normalize_item</code> strips the tracking junk: kind <code>ig_reel</code>, key <code>ig:ABC123</code>. If a <b>links</b> row with that key exists (you sent it before), its <code>times_mentioned</code> goes up by one; otherwise a new link is created with <code>fetch_status = pending</code>. Then the app tells the worker "go now" (a kick).</p></li>
+      <li data-hl="worker t-links"><b class="st">5 · The worker picks it up</b><p>Every 2 seconds the worker thread looks for <code>pending</code> links. It takes the <b>pass lock</b> so no other pass runs at the same time, and writes <code>resolving link 4812 [ig_reel] ig:ABC123</code> to <code>data/app.log</code> first, so a crash would leave its name behind.</p></li>
+      <li data-hl="worker ig"><b class="st">6 · Download the reel</b><p>The Instagram resolver asks <b>yt-dlp</b>, with your Instagram cookies, to download the reel's audio as an mp3 plus its caption and uploader. Instagram is asked politely: at most one download every 2.5 s.</p></li>
+      <li data-hl="worker shazam t-songs t-links"><b class="st">7 · Shazam listens</b><p>The mp3 goes to Shazam (with a 45 s time limit, since it sometimes never answers). It says "Song by Artist". A <b>songs</b> row is created (<code>status = resolved</code>, <code>resolution_method = shazam</code>, confidence 0.85), joined to the link through <b>link_songs</b>. The link becomes <code>fetched</code>, the caption is kept in <code>metadata_json</code>, the mp3 is deleted, and this one link is committed.</p></li>
+      <li data-hl="worker ytsearch t-songs"><b class="st">8 · Find it on YouTube Music</b><p>In the same pass the matcher searches YouTube Music (free, no login) for "Song Artist", songs only. The top hit's <b>videoId</b> is stored on the song. Without a videoId nothing can be added, so review never shows a song that isn't matched.</p></li>
+      <li data-hl="worker t-songs t-cache t-sp"><b class="st">9 · "Do I already have it?"</b><p>The matcher checks the <b>playlist cache</b>, the app's copy of what's in your selected playlists. If that videoId is already in, say, "Anime OSTs", a <b>song_playlists</b> row (song, Anime OSTs, <code>already_present</code>) is written. That isn't a decision; review will show it marked.</p></li>
+      <li data-hl="screener t-scores"><b class="st">10 · The screener has a listen</b><p>Separately, every 30 s the screener scores one undecided video with the detector. For this reel: <code>p_multi = 0.08</code>, one song, not flagged. If it had been flagged, review would show "This looks like more than one song" with a <b>Find all songs</b> button.</p></li>
+      <li data-hl="review t-links t-songs t-sp"><b class="st">11 · It comes up in review</b><p>You open Review. The <b>picker</b> collects every item that still has an undecided, matched song (about 2,900 right now) and draws one at random, with odds that favour things you sent more often. This one is drawn. The card shows the reel, the detected song, a player, and your playlists ranked by how often similar songs went into each.</p></li>
+      <li data-hl="review ytadd t-sp t-cache t-hist"><b class="st">12 · You press Add</b><p>Ticking "J-pop favourites" and pressing <b>Add</b> sends a POST. The app asks YouTube to insert the videoId into that playlist. <b>Only if YouTube says yes</b> does it write <code>song_playlists = added</code>, a cache row and an <b>add_history</b> row. Then it redirects you to the next item with "Added ✓".</p></li>
+      <li data-hl="review t-sp"><b class="st">13 · Done, and why it won't come back</b><p>The song now has an <code>added</code> row, which counts as <b>decided</b>, so the picker won't serve this item again. The song row itself still says <code>resolved</code>: decisions live in <code>song_playlists</code>, never on the song. If you saved the same song in other reels, those copies were just marked <code>already_present</code> in the same playlist too (bug B18's fix).</p></li>
+    </ol>
+  </div>
+  <div id="rows" class="tablewrap" style="margin-top:12px"></div>
+</figure>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/ingest/line.py</code> · <code>parse</code>, <code>app/ingest/runner.py</code> · <code>import_source</code>, <code>app/normalize/urls.py</code> · <code>normalize_item</code></li>
+  <li><code>app/workers.py</code> · <code>run_one_pass</code> → <code>app/resolve/runner.py</code> · <code>resolve_link</code> → <code>app/resolve/instagram.py</code></li>
+  <li><code>app/ytmusic/match.py</code> · <code>match_song</code>, <code>app/ytmusic/client.py</code> · <code>playlists_containing_song</code></li>
+  <li><code>app/picker.py</code> · <code>pick_next</code>, <code>app/review.py</code> · <code>build_card</code>, <code>add_song_to_playlists</code></li>
+</ul></div>
+
+<h2 id="ideas">Five ideas that run through everything</h2>
+<p>Most of the code's odd-looking details exist to protect one of these. Each was learned from a real bug.</p>
+<div class="cards">
+  <div class="card"><h4>💸 Cheapest first</h4><p>Plain code, then free tools, and paid AI only when asked. A link remembers how hard it was tried (its effort tier).</p><p class="what"><a href="resolve.html#tiers">Resolve → tiers</a> · <a href="history.html#D5">D5</a></p></div>
+  <div class="card"><h4>✅ Only record what really happened</h4><p>An add counts only when YouTube confirms it. Before this rule, adds made while logged out were recorded but never reached the playlist.</p><p class="what"><a href="history.html#B11">B11</a> · <a href="history.html#D10">D10</a></p></div>
+  <div class="card"><h4>🔁 Safe to repeat</h4><p>Importing the same file twice adds nothing; resolving a link that already has songs does nothing. Re-running anything is always safe.</p><p class="what"><a href="sources.html#idempotent">Sources</a> · <a href="history.html#B10">B10</a></p></div>
+  <div class="card"><h4>🗳 Decisions live on song_playlists</h4><p>Whether a song is done is read from its playlist rows, never from the song's own status. Forgetting this caused two bugs.</p><p class="what"><a href="review.html#decided">Review → decided</a> · <a href="history.html#B22">B22</a></p></div>
+  <div class="card"><h4>✍ One writer at a time</h4><p>SQLite allows one writer. Slow loops commit after every item so a click never waits behind a 40-second Shazam call.</p><p class="what"><a href="database.html#locking">Database → locking</a> · <a href="history.html#B1">B1</a></p></div>
+</div>
+
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Logs</b> (top menu): the app's own diary. Every click, every resolve, with timings.</li>
+  <li>Run <code>Open DB Studio.bat</code> and open the <code>links</code> table, sorted by <code>id</code> descending: your newest items, with their <code>fetch_status</code> and <code>times_mentioned</code>.</li>
+  <li>On the Dashboard, the Explore panel finds any item; its row links straight into review.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  // The rows of the made-up example, as they look after each step (null = doesn't exist yet).
+  const S = [];
+  const M = { "raw_mentions": null, "links": null, "songs": null, "song_playlists": null, "detector_scores": null, "add_history": null };
+  const set = (patch) => { const o = JSON.parse(JSON.stringify(S.length ? S[S.length - 1] : M)); for (const [t, v] of Object.entries(patch)) o[t] = v === null ? null : Object.assign(o[t] || {}, v); S.push(o); };
+  set({}); set({});
+  set({ raw_mentions: { id: 9712, source_file_id: 1, raw_text: "https://www.instagram.com/reel/ABC123/?igsh=x9", msg_timestamp: "2025.11.12 00:54", content_hash: "3f9a…e1", link_id: "…" } });
+  set({ links: { id: 4812, kind: "ig_reel", dedup_key: "ig:ABC123", times_mentioned: 1, fetch_status: "pending" }, raw_mentions: { link_id: 4812 } });
+  set({});
+  set({});
+  set({ links: { fetch_status: "fetched", max_effort_tried: 1, metadata_json: "{caption, uploader…}" }, songs: { id: 7301, title: "Song", artist: "Artist", status: "resolved", resolution_method: "shazam", confidence: 0.85, ytmusic_video_id: "(none yet)" } });
+  set({ songs: { ytmusic_video_id: "aBcD3fGh1jK" } });
+  set({ song_playlists: { "#1": "song 7301 · Anime OSTs · already_present" } });
+  set({ detector_scores: { link_id: 4812, p_multi: 0.08, is_multi: false, model_version: "20261105-1749" } });
+  set({});
+  set({ song_playlists: { "#2": "song 7301 · J-pop favourites · added" }, add_history: { song_id: 7301, playlist: "J-pop favourites", action: "added", mode: "manual" } });
+  set({});
+  const box = document.getElementById("rows");
+  const prev = (i, t, k) => (i > 0 && S[i - 1][t] ? S[i - 1][t][k] : undefined);
+  document.getElementById("journey-fig").addEventListener("step", (e) => {
+    const i = e.detail.i, st = S[i];
+    const tb = GUIDE.h("table", {}, GUIDE.h("thead", {}, GUIDE.h("tr", {}, GUIDE.h("th", {}, "Table"), GUIDE.h("th", {}, "The example's row after this step (highlighted = just changed)"))));
+    const body = GUIDE.h("tbody", {});
+    for (const [t, row] of Object.entries(st)) {
+      const cell = GUIDE.h("td", {});
+      if (!row) cell.append(GUIDE.h("span", { class: "muted" }, "nothing yet"));
+      else for (const [k, v] of Object.entries(row)) {
+        const changed = prev(i, t, k) !== v;
+        cell.append(GUIDE.h("span", { class: "chip" + (changed ? " warn" : ""), style: "margin:2px 4px 2px 0;display:inline-block" }, `${k}: ${v}`));
+      }
+      body.append(GUIDE.h("tr", {}, GUIDE.h("td", {}, GUIDE.h("code", {}, t)), cell));
+    }
+    tb.append(body);
+    box.innerHTML = "";
+    box.append(tb);
+  });
+})();
+</script>
+</body>
+</html>

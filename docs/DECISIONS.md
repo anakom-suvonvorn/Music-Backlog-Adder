@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-11-20._
+_Last updated: 2026-11-21._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -219,3 +219,11 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Why:** (1) "every peak is at a gap edge" happens to 4% of singles and 7% of multis: A–talk–B compilations look the same, so it isn't a single-song signal. (2) The worst-scored singles are mostly-talk videos (69–81% no-music) where the network's clip head and noisy-OR both go near 1; the problem is the network itself firing on talk, not the verdict's reading of it. (3) 89 positives can't support 9 more inputs.
 - **Decision:** `detector_train.py --stack plain` is the default and the live verdict is unchanged. Both verdicts are still scored on every run (`no_music_groups` in metrics), so more labels can overturn this; `--stack gap` switches. The fix belongs in the network's training data (DETECTOR_EXPLAINED §8 option A, + B3).
 - **Kept from this work:** `--from-oof DIR` (reuse a run's held-out network outputs, `oof.npz`, to try verdict changes in minutes; refuses if labels changed), `--reuse-net` (new verdict on the live network), and the per-group report.
+
+## D32. A visual system guide in `docs/guide/`, partly generated from the code (2026-11-21)
+- **Problem:** The owner drives the project feature by feature and asked for "the most intensive, super detailed, whole system guide, with visuals", because they didn't understand how anything underneath works (the stack, the code, the model). The `docs/*.md` files are terse working memory for Claude sessions; static text "doesn't get into the head".
+- **Decision:** 20 static HTML pages in `docs/guide/` (one shared CSS, one shared JS, a widgets file, a glossary), served at `/guide/` by a `StaticFiles` mount and also readable straight from disk. Hand-written explanations with inline-SVG diagrams and step-through figures; generated parts (routes, tables + row counts, settings, file map with docstrings, D#/B# history, detector metrics/runs/real example curves, review-pool odds, a search index) come from `scripts/build_guide_data.py` as `.js` data files. No libraries, no build step (D1).
+- **Process:** per the owner's global rule, a clean-slate plan was written first (`docs/guide/DESIGN.md` §1), then three reference projects were read (§2 records what was taken and what was done differently: many small pages instead of one huge file, no Mermaid toolchain, no web fonts).
+- **Rules it keeps:** no personal content in generated data (it's committed); copies of app formulas in JS are either verified on the page against the app's numbers (picker simulator: max diff ~1e-8) or labelled as teaching copies; every page has "checked against the code" dates.
+- **Cost:** it must be maintained. CLAUDE.md's documentation protocol now includes regenerating the data and updating the affected page; `DESIGN.md` §4 has the checklist and a link checker.
+- **Small code changes that came with it:** `detector_train.py` writes `oof_scores.json` (held-out verdict scores + labels) and `gap_train.py` adds every tried threshold to its `metrics.json`, both for the guide's interactive demos. `base.html` has a 📖 Guide link.

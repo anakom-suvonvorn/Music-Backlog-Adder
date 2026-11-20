@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The detector: sound to verdict · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">12 · Multi-song videos and the model</span>
+<h1>The detector: from sound to a verdict</h1>
+<p class="lead">The small neural network that listens to a video and estimates whether it holds more than one song, and where the songs change. This page follows real videos from your backlog through every stage. No maths background needed.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>The audio becomes a <b>spectrogram</b>, a picture of pitch over time. A <b>neural network</b> of about 400,000 learned numbers reads that picture and, for every quarter-second, gives the <b>chance a song changes there</b>; it also gives one "is the whole clip multi-song?" score. The peaks of that curve are the predicted <b>cuts</b>. A tiny final formula, the <b>verdict</b>, weighs the network's scores together with simple non-learned clues (how much the sound changes overall, whether the caption looks like a song list) into one number, <code>p_multi</code>. A second, much simpler model, the <b>gap model</b>, marks seconds with <b>no music</b>. The detector never names a song; Shazam does that.</p>
+</div>
+
+<h2 id="uses"><span class="names">what it's for · what a mistake costs</span>What it's used for</h2>
+<div class="tablewrap"><table><thead><tr><th>Output</th><th>Used for</th><th>A mistake costs</th></tr></thead><tbody>
+  <tr><td><code>p_multi</code>: chance of 2+ songs</td><td>The screener flags videos at or above <b id="thr"></b>: review shows a hint, and the pipeline may run automatically (≤ 10 a day).</td><td>One wasted pipeline run. The guard stops it from changing anything without strong evidence.</td></tr>
+  <tr><td><code>cuts</code>: predicted change times</td><td>The orange lines on the labelling page and debug screen.</td><td>Nothing; they're a guide for your eyes.</td></tr>
+  <tr><td><code>probe_cuts</code>: a more eager set of cuts</td><td>Smart Shazam: one probe between each pair.</td><td>A missed cut can miss a song; an extra cut costs one Shazam call.</td></tr>
+  <tr><td>No-music ranges (gap model)</td><td>Smart Shazam skips them.</td><td>Skipping real music could lose a song, so it's tuned to be very strict.</td></tr>
+</tbody></table></div>
+
+<h2 id="journey"><span class="names">features.py → model.py → signals.py</span>The journey of one video</h2>
+<figure class="diagram stepfig" id="jr-fig">
+  <div class="scroll">
+  <svg id="jr-svg" data-arrows viewBox="0 0 900 300" style="min-width:720px" role="img" aria-label="Detector pipeline">
+    <g font-size="12.5">
+      <g data-k="a" class="p-det"><rect class="pbox" x="10" y="110" width="120" height="70" rx="9"/><text x="70" y="138" text-anchor="middle" font-weight="700">audio</text><text x="70" y="157" text-anchor="middle" font-size="11.5">16 kHz mono</text></g>
+      <g data-k="b" class="p-det"><rect class="pbox" x="160" y="110" width="130" height="70" rx="9"/><text x="225" y="138" text-anchor="middle" font-weight="700">spectrogram</text><text x="225" y="157" text-anchor="middle" font-size="11.5">64 pitch × time</text></g>
+      <g data-k="c" class="p-det"><rect class="pbox" x="330" y="20" width="150" height="80" rx="9"/><text x="405" y="46" text-anchor="middle" font-weight="700">neural network</text><text x="405" y="65" text-anchor="middle" font-size="11.5">change chance every</text><text x="405" y="80" text-anchor="middle" font-size="11.5">0.256 s + clip score</text></g>
+      <g data-k="d"><rect class="box" x="330" y="115" width="150" height="60" rx="9"/><text x="405" y="140" text-anchor="middle" font-weight="700">novelty curve</text><text x="405" y="158" text-anchor="middle" font-size="11.5">5 numbers, no learning</text></g>
+      <g data-k="e"><rect class="box" x="330" y="190" width="150" height="60" rx="9"/><text x="405" y="215" text-anchor="middle" font-weight="700">caption clues</text><text x="405" y="233" text-anchor="middle" font-size="11.5">8 numbers, no learning</text></g>
+      <g data-k="g" class="p-bg"><rect class="pbox" x="160" y="230" width="130" height="60" rx="9"/><text x="225" y="255" text-anchor="middle" font-weight="700">gap model</text><text x="225" y="273" text-anchor="middle" font-size="11.5">no-music seconds</text></g>
+      <g data-k="f" class="p-det"><rect class="pbox" x="520" y="20" width="130" height="80" rx="9"/><text x="585" y="46" text-anchor="middle" font-weight="700">peaks</text><text x="585" y="65" text-anchor="middle" font-size="11.5">→ cuts, probe cuts,</text><text x="585" y="80" text-anchor="middle" font-size="11.5">noisy-OR, count</text></g>
+      <g data-k="h" class="p-det"><rect class="pbox" x="690" y="100" width="200" height="90" rx="9"/><text x="790" y="128" text-anchor="middle" font-weight="700">the verdict</text><text x="790" y="147" text-anchor="middle" font-size="11.5">logistic regression over 16</text><text x="790" y="163" text-anchor="middle" font-size="11.5">numbers → p_multi</text><text x="790" y="179" text-anchor="middle" font-size="11.5">flag if ≥ threshold</text></g>
+    </g>
+    <path class="wire" d="M130 145H158"/><path class="wire" d="M290 135Q310 60 328 60"/><path class="wire" d="M290 145H328"/><path class="wire" d="M290 260H158 M225 180V228"/>
+    <path class="wire" d="M480 60H518"/><path class="wire" d="M650 60Q690 60 700 98"/><path class="wire" d="M480 145H688"/><path class="wire" d="M480 220Q690 220 720 192"/>
+    <path class="wire" d="M480 50Q500 10 690 10Q780 10 785 98"/><text x="600" y="22" font-size="11" class="muted">clip score</text>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="a"><b class="st">Audio</b><p><code>ffmpeg</code> decodes the video's sound to mono at 16,000 samples a second (the first 10 minutes at most). For a video the screener scores, the audio is downloaded once and the result is kept in <code>data/detector/features/</code>.</p></li>
+    <li data-hl="b"><b class="st">Spectrogram</b><p>The sound becomes a picture: 64 rows of pitch, one column every 32 ms. That's the network's input. (See it for real below.)</p></li>
+    <li data-hl="c"><b class="st">The network</b><p>About 403,000 learned numbers read the picture in 60-second chunks and output two things: a song-change chance for every 0.256 s step (the <b>boundary curve</b>), and one "multi-song?" score for the whole clip (the <b>clip head</b>).</p></li>
+    <li data-hl="d e"><b class="st">The simple clues</b><p>Two sets of numbers computed without any learning: the <b>novelty curve</b> (does the sound before each moment differ from after?) and <b>caption clues</b> (numbered lines, timestamps, "top 10", playlist words). They were the baseline the network had to beat, and they still add information.</p></li>
+    <li data-hl="f"><b class="st">Peaks</b><p>The high points of the boundary curve become predicted cuts. The curve is also summarised as "the chance at least one peak is real" (noisy-OR) and a peak count.</p></li>
+    <li data-hl="h"><b class="st">The verdict</b><p>A tiny formula weighs all 16 numbers and squeezes the result into a probability, <code>p_multi</code>. At or above the threshold, the video is flagged.</p></li>
+    <li data-hl="g"><b class="st">Separately: the gap model</b><p>From the same spectrogram, 10 simple sound measurements per second give a "no music here" chance, used only to skip talk and silence in smart Shazam.</p></li>
+  </ol></div>
+</figure>
+
+<h2 id="why-two"><span class="names">D28 · D29 · D31</span>Why there are two models (your question)</h2>
+<p>You asked why the gap model is separate, and whether it could be one model with several outputs. Short answer: <b>history and data, not principle</b>, and yes, merging is a sensible end state.</p>
+<ul>
+  <li><b>The change-detector came first</b> and learns mostly from made-up clips spliced from single songs (see <a href="training.html#splicing">How it learns</a>). Those clips contain no talk or silence, so it never had anything to learn "is this music?" from.</li>
+  <li><b>No-music labels came later</b>, from the song sections you mark: about 50–60 videos. That's enough for a tiny formula over 10 hand-picked sound measurements, which retrains in seconds and runs anywhere. Adding an output to the network means an hour-long retrain every time.</li>
+  <li><b>Merging alone wouldn't fix what you noticed</b> (talk-heavy single videos flagged as multi). On 2026-11-20 we tried giving the verdict the gap model's view, which is roughly what a merged model would know; it didn't help. The network itself fires on talk, so the fix belongs in its training. The plan ("step 2") puts real talk and silence into the training clips, and that's also the natural moment to give the network a "music here?" output. Details: <a href="training.html#notebook">the lab notebook</a>.</li>
+</ul>
+
+<h2 id="spectrogram"><span class="names">app/multisong/detector/features.py · decode · log_mel · normalize</span>Step 1: sound becomes a picture</h2>
+<p>Sound, as a computer stores it, is a <span class="t" data-t="waveform">waveform</span>: 16,000 numbers a second saying where the speaker cone is. That's hard to learn from directly, so it's turned into a <span class="t" data-t="spectrogram">spectrogram</span>:</p>
+<ol>
+  <li>Take 1,024 samples (64 ms) at a time, sliding 512 samples (32 ms) each step: about 31 slices a second.</li>
+  <li>Split each slice into its frequencies with an <span class="t" data-t="fft">FFT</span>, like a prism splitting light.</li>
+  <li>Group frequencies into 64 <span class="t" data-t="mel">mel bands</span> from 30 Hz to 8 kHz, spaced like human hearing: narrow at low notes, wide at high ones.</li>
+  <li>Convert to <span class="t" data-t="decibel">decibels</span> (hearing is logarithmic).</li>
+  <li>Just before the network, shift and scale the whole clip to an average of 0 and spread of 1, so a quiet video and a loud one look alike.</li>
+</ol>
+<p>A 60-second clip becomes a grid of 1,875 × 64 numbers. The same code builds it for training and for the app, so the two can never disagree about what a spectrogram is. Here are three real videos from your backlog that you labelled by hand <span class="badge-gen">generated <span data-gen-date></span></span>:</p>
+<figure class="diagram" id="spec"></figure>
+<p>How to read it: the coloured bar on top is <b>what you marked</b> (each colour a different song; hatched = no song). The picture is the spectrogram: bright = loud. Below it, the grey bars are the <b>gap model's</b> "no music" chance, and the pink line is the <b>network's change chance</b>. Orange lines are its predicted cuts at the threshold you set with the slider; black triangles are your real changes. Hover for exact values. Things to notice:</p>
+<ul>
+  <li>In the 6-song compilation, the texture visibly switches at each change, and the pink curve spikes there.</li>
+  <li>In "one song with talk", the curve rises where music stops and starts. That's the problem being worked on (<a href="training.html#notebook">the notebook</a>).</li>
+  <li>Drag the threshold down and you catch more real changes but add false ones; up, and the reverse. Every threshold is a trade-off like this.</li>
+</ul>
+
+<h2 id="network"><span class="names">DetectorNet · scripts/detector_train.py</span>Step 2: the network, layer by layer</h2>
+<p>A <span class="t" data-t="nn">neural network</span> is a long chain of simple calculations with adjustable numbers (<span class="t" data-t="param">parameters</span>). Training tunes those numbers until the chain gives good answers. This one has three parts: an <b>encoder</b> that recognises sound patterns, a <b>TCN</b> that compares before with after, and two <b>heads</b> that give answers. Step through it:</p>
+<figure class="diagram stepfig" id="net-fig">
+  <div class="scroll">
+  <svg id="net-svg" viewBox="0 0 900 330" style="min-width:720px" role="img" aria-label="Network layers and grid sizes">
+    <g id="net-shapes"></g>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="L0"><b class="st">Input: one spectrogram chunk</b><p>60 seconds: 64 pitch rows × 1,875 time columns, one "channel" (like a greyscale image).</p></li>
+    <li data-hl="L1"><b class="st">Block 1: spotting simple patterns</b><p>A <span class="t" data-t="cnn">convolution</span> slides small 3×3 stencils over the picture; each lights up where its pattern appears: a drum hit, an onset, a held note. Block 1 has 16 stencils (16 <b>channels</b>), applied twice, each followed by <span class="t" data-t="batchnorm">batch norm</span> (keeps numbers in range) and <span class="t" data-t="relu">ReLU</span> (drops negatives). Then <span class="t" data-t="maxpool">max-pool</span> halves both pitch and time: 32 × 937. 2,544 parameters.</p></li>
+    <li data-hl="L2"><b class="st">Block 2: combining patterns</b><p>Same recipe, 32 channels. Its stencils look at block 1's maps, so they find combinations: "a beat with a bass line under it". Halved again: 16 × 468. 14,016 parameters.</p></li>
+    <li data-hl="L3"><b class="st">Block 3: richer textures</b><p>64 channels; halved again to 8 × 234. Each time column now covers 0.256 s. 55,680 parameters.</p></li>
+    <li data-hl="L4"><b class="st">Block 4: squeeze pitch, keep time</b><p>64 channels, but this time only <b>pitch</b> is halved: 4 × 234. From here on, time is never shrunk again: the whole question is <i>when</i> something changes, and averaging over time (what most audio classifiers do) would destroy that. 74,112 parameters. The encoder total is 146,352.</p></li>
+    <li data-hl="L5"><b class="st">Projection: one description per moment</b><p>The 64 channels × 4 pitch rows (256 numbers) at each 0.256 s step are mixed down to <b>96 numbers</b> describing that moment's sound. 24,672 parameters.</p></li>
+    <li data-hl="L6"><b class="st">The TCN: before vs after</b><p>A song change only means something in context: the music before has to differ from the music after. Five 1-D convolutions along time with growing gaps (<span class="t" data-t="dilation">dilation</span> 1, 2, 4, 8, 16) let each moment compare itself with about <b>±16 seconds</b> around it (see the demo below). Each layer adds a correction to its input rather than replacing it (<span class="t" data-t="residual">residual</span>), and during training 15% of values are randomly blanked (<span class="t" data-t="dropout">dropout</span>) so it can't memorise. 231,840 parameters.</p></li>
+    <li data-hl="L7"><b class="st">Boundary head: a change chance per step</b><p>A single weighted sum turns each step's 96 numbers into one score; a <span class="t" data-t="sigmoid">sigmoid</span> makes it a probability. 234 steps → 234 chances: the pink curve. 97 parameters.</p></li>
+    <li data-hl="L8"><b class="st">Clip head: one score for the clip</b><p><span class="t" data-t="attention">Attention</span>: the network gives each step an importance weight (they add up to 1), averages the 96-number descriptions with those weights, and one more weighted sum gives the clip's score. It decides for itself which moments matter. 194 parameters. Network total: <b>403,155</b>.</p></li>
+  </ol></div>
+</figure>
+<p>Both heads share everything before them, because both need the same knowledge: what a song change sounds like. Long videos are read in 60-second chunks that start every 45 s; overlapping chances are averaged, and the clip score is the highest chunk's (one multi-song minute makes the video multi-song).</p>
+
+<h3 id="tcn">The ±16-second view, built up layer by layer</h3>
+<p>Each TCN layer looks at 5 points: itself and 2 on each side, spaced by its dilation. Stacked, the reach grows fast. Pick how many layers to stack:</p>
+<figure class="diagram">
+  <div class="controls"><label>Layers stacked <input type="range" id="tcn-n" min="1" max="5" value="5"><output id="tcn-o">5</output></label><span class="small muted" id="tcn-say"></span></div>
+  <div class="scroll"><svg id="tcn-svg" viewBox="0 0 900 190" style="min-width:680px" role="img" aria-label="Receptive field"></svg></div>
+  <figcaption>Each square is one 0.256 s step; the centre column is the moment being judged. Coloured squares are steps the top layer can "see" through the layers below. <span class="badge-hand">Drawn from the network's real kernel size and dilations</span></figcaption>
+</figure>
+
+<h2 id="peaks"><span class="names">signals.peaks · noisy_or · peak_threshold · probe_threshold</span>Step 3: from a curve to cuts</h2>
+<p>A <b>peak</b> is a step whose chance is at least the threshold and at least its neighbours'. If two peaks are within 3 s, only the stronger is kept. The live model uses <span id="pt"></span> for the orange lines, and a separately tuned value for smart Shazam's probes.</p>
+<p>Then the curve is summarised for the verdict: <span class="t" data-t="noisyor">noisy-OR</span>, "the chance at least one of these peaks is a real change", is <code>1 − (1 − p₁)(1 − p₂)…</code>:</p>
+<figure class="diagram">
+  <div class="controls" id="nor-ctl"></div>
+  <p id="nor-out" style="font-size:17px"></p>
+</figure>
+
+<h2 id="verdict"><span class="names">signals.stack_features · meta.json → stack · model.predict_mel</span>Step 4: the verdict</h2>
+<p>The verdict is a <span class="t" data-t="logreg">logistic regression</span>: multiply each of 16 inputs by a learned weight, add them up, squeeze through a sigmoid. Here are the live model's actual weights <span class="badge-gen">generated</span>. Inputs are standardised first (scaled to a common spread), so the weights can be compared: a bigger bar means that input matters more, and the colour says which way it pushes.</p>
+<div id="weights"></div>
+<div class="callout"><b>Reading it.</b> The network's two scores carry the most weight, but the caption clues matter too: a "top 10" or a list of timestamps in the caption is strong evidence that audio can't see. Inputs are correlated, so read the weights as "what the formula leans on", not as independent causes.</div>
+<p>Why a separate formula instead of letting the network decide? Its training data is mostly synthetic, while the verdict is fitted only on <b>real</b> videos, using the network's scores on videos it never trained on. That combination is honest about how the network behaves on real data, and it can add clues (like the caption) that the network never sees (<a href="history.html#D25">D25</a>).</p>
+
+<h2 id="gaps"><span class="names">app/multisong/detector/gaps.py · second_features · find_gaps · scripts/gap_train.py</span>The gap model: where there's no music</h2>
+<p>A separate, much simpler model. For every second, 10 hand-picked measurements over the ~3 seconds around it, the classic signs of speech vs music:</p>
+<div id="gapfeat"></div>
+<p>A logistic regression turns them into a "no music" chance, smoothed over 5 seconds. A stretch counts as a gap when it's at least <b>5 seconds</b> long and either above the threshold or genuinely silent (quieter than −50 dB, a rule that needs no training). The threshold is chosen very strictly, because skipping real music would lose a song: <span id="gapnums"></span></p>
+
+<h2 id="onnx"><span class="names">app/multisong/detector/model.py · detector.onnx · meta.json · onnxruntime</span>How the app runs it</h2>
+<p>Training uses PyTorch (big, GPU). The app doesn't: training exports the finished network to <span class="t" data-t="onnx">ONNX</span>, a portable file, and the app runs it with the small <code>onnxruntime</code> library on the CPU, in a fraction of a second per video. Next to it, <code>meta.json</code> holds everything else the app needs: the thresholds, the verdict's weights, the chunk sizes. When training writes a new model, the app notices the file changed and loads it on the next prediction. No restart needed. Live model: <span id="live-model"></span>.</p>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/multisong/detector/features.py</code>: audio → spectrogram (shared with training).</li>
+  <li><code>app/multisong/detector/model.py</code>: <code>predict_mel</code>: chunks, heads, peaks, the verdict.</li>
+  <li><code>app/multisong/detector/signals.py</code>: peaks, noisy-OR, novelty, caption clues, the verdict's inputs, turning your marks into cuts and gaps.</li>
+  <li><code>app/multisong/detector/gaps.py</code>: the gap model at runtime.</li>
+  <li><code>app/multisong/detector/service.py</code>: scoring a link, the labelling page's data; <code>screener.py</code>: the background loop.</li>
+  <li><code>docs/DETECTOR_EXPLAINED.md</code>: the same story as text, for Claude sessions.</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Train → label videos</b>: the orange lines are this model's cuts; the shaded regions its gap guesses.</li>
+  <li>In review, a flagged video shows "This looks like more than one song" with the score.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/detector.js"></script>
+<script src="assets/guide.js"></script>
+<script src="assets/widgets.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, D = G.detector || {}, meta = D.meta || {};
+  const ns = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  document.getElementById("thr").textContent = meta.threshold != null ? meta.threshold.toFixed(3) : "the threshold";
+  document.getElementById("pt").textContent = meta.peak_threshold != null ? meta.peak_threshold : "0.5";
+  document.getElementById("live-model").textContent = meta.version ? `${meta.version} (verdict threshold ${meta.threshold.toFixed(3)}, smart-Shazam probes at ${meta.probe_threshold}, max ${meta.probe_max_gap} s apart)` : "none found";
+
+  // ---- real spectrograms
+  G.widgets.spectro(document.getElementById("spec"), D.examples || [], { threshold: meta.peak_threshold ?? 0.5 });
+
+  // ---- network shapes
+  const g = document.getElementById("net-shapes");
+  const layers = [
+    { k: "L0", ch: 1, f: 64, t: 1875, name: "input", sub: "1 × 64 × 1875" },
+    { k: "L1", ch: 16, f: 32, t: 937, name: "block 1", sub: "16 × 32 × 937" },
+    { k: "L2", ch: 32, f: 16, t: 468, name: "block 2", sub: "32 × 16 × 468" },
+    { k: "L3", ch: 64, f: 8, t: 234, name: "block 3", sub: "64 × 8 × 234" },
+    { k: "L4", ch: 64, f: 4, t: 234, name: "block 4", sub: "64 × 4 × 234" },
+    { k: "L5", ch: 96, f: 1, t: 234, name: "projection", sub: "96 × 234" },
+    { k: "L6", ch: 96, f: 1, t: 234, name: "TCN ×5", sub: "96 × 234" },
+  ];
+  let x = 14;
+  const col = ["var(--c-det)", "var(--c-multi)", "var(--c-resolve)", "var(--c-sources)", "var(--c-web)", "var(--c-review)", "var(--c-yt)"];
+  layers.forEach((L, i) => {
+    const w = Math.max(14, (L.t / 1875) * 150), hh = L.f > 1 ? Math.max(8, (L.f / 64) * 150) : 14;
+    const grp = svgEl("g", { "data-k": L.k });
+    const pages = Math.min(4, Math.max(1, Math.round(Math.log2(L.ch + 1) / 1.6)));
+    for (let p = pages - 1; p >= 0; p--) grp.append(svgEl("rect", { x: x + p * 5, y: 150 - hh / 2 - p * 5, width: w, height: hh, rx: 2, fill: col[i], "fill-opacity": 0.25 + 0.15 * (pages - p), stroke: col[i] }));
+    grp.append(svgEl("text", { x: x + w / 2 + 6, y: 250, "text-anchor": "middle", "font-size": 12.5, "font-weight": 700 }, L.name));
+    grp.append(svgEl("text", { x: x + w / 2 + 6, y: 268, "text-anchor": "middle", "font-size": 11, class: "muted mono" }, L.sub));
+    g.append(grp);
+    x += Math.max(w + 40, 100);
+  });
+  const hb = svgEl("g", { "data-k": "L7" }); hb.append(svgEl("rect", { x: x, y: 85, width: 120, height: 40, rx: 8, class: "pbox p-det" }), svgEl("text", { x: x + 60, y: 110, "text-anchor": "middle", "font-size": 12.5 }, "boundary: 234")); g.append(hb);
+  const ch = svgEl("g", { "data-k": "L8" }); ch.append(svgEl("rect", { x: x, y: 175, width: 120, height: 40, rx: 8, class: "pbox p-det" }), svgEl("text", { x: x + 60, y: 200, "text-anchor": "middle", "font-size": 12.5 }, "clip: 1 score")); g.append(ch);
+  g.append(svgEl("text", { x: 14, y: 300, "font-size": 11.5, class: "muted" }, "Box height = pitch rows left, width = time steps left (to scale), stacked sheets = more channels. Read left to right."));
+  document.getElementById("net-svg").setAttribute("viewBox", `0 0 ${x + 140} 320`);
+
+  // ---- TCN receptive field
+  const tsvg = document.getElementById("tcn-svg"), tn = document.getElementById("tcn-n");
+  const dil = [1, 2, 4, 8, 16], HALF = 66, CW = 6.6;
+  function tcn() {
+    const n = +tn.value;
+    document.getElementById("tcn-o").textContent = n;
+    tsvg.innerHTML = "";
+    // reach[l] = set of offsets visible at layer l's input, for the top output at 0
+    let reach = new Set([0]);
+    const rows = [];
+    for (let l = n - 1; l >= 0; l--) {
+      const nxt = new Set();
+      reach.forEach((o) => { for (const k of [-2, -1, 0, 1, 2]) nxt.add(o + k * dil[l]); });
+      rows.unshift({ l, set: reach });
+      reach = nxt;
+    }
+    const input = reach;
+    const lines = [{ label: "input", set: input }, ...rows.map((r) => ({ label: `layer ${r.l + 1} (dilation ${dil[r.l]})`, set: r.set }))];
+    lines.forEach((ln, i) => {
+      const y = 170 - i * 28;
+      tsvg.append(svgEl("text", { x: 4, y: y + 13, "font-size": 11, class: "muted" }, ln.label));
+      for (let o = -HALF; o <= HALF; o++) {
+        const on = ln.set.has(o);
+        tsvg.append(svgEl("rect", { x: 130 + (o + HALF) * CW, y, width: CW - 1, height: 18, rx: 1.5, fill: on ? (o === 0 ? "var(--fg)" : "var(--c-det)") : "var(--panel-2)", "fill-opacity": on ? 0.9 : 1 }));
+      }
+    });
+    const span = Math.max(...[...input].map(Math.abs));
+    document.getElementById("tcn-say").textContent = `reach: ±${span} steps = ±${(span * 0.256).toFixed(1)} s`;
+  }
+  tn.addEventListener("input", tcn);
+  tcn();
+
+  // ---- noisy-OR calculator
+  const ps = [0.5, 0.5, 0];
+  const nctl = document.getElementById("nor-ctl"), nout = document.getElementById("nor-out");
+  ps.forEach((p, i) => {
+    const o = h("output", {}, p.toFixed(2));
+    const r = h("input", { type: "range", min: 0, max: 0.99, step: 0.01, value: p, "aria-label": "Peak " + (i + 1) });
+    r.oninput = () => { ps[i] = +r.value; o.textContent = ps[i].toFixed(2); nor(); };
+    nctl.append(h("label", {}, `peak ${i + 1} `, r, o));
+  });
+  function nor() {
+    const v = 1 - ps.reduce((a, p) => a * (1 - p), 1);
+    nout.innerHTML = `1 − ${ps.map((p) => `(1 − ${p.toFixed(2)})`).join(" × ")} = <b>${v.toFixed(3)}</b>: the chance that at least one peak is a real change.`;
+  }
+  nor();
+
+  // ---- verdict weights
+  const st = D.stack;
+  const names = ["clip head score (logit)", "boundary noisy-OR (logit)", "number of peaks", ...(D.names?.novelty || []).map((n) => "novelty: " + n),
+    "caption: numbered list lines", "caption: timestamps like 1:23", "caption: \"top 10\" / \"5 songs\"", "caption: playlist/medley/compilation words", "caption: line count", "caption: text length", "caption: lines with a dash (Song - Artist)", "caption: @handles"];
+  const wbox = document.getElementById("weights");
+  if (st && st.coef) {
+    const mx = Math.max(...st.coef.map(Math.abs));
+    st.coef.forEach((c, i) => wbox.append(h("div", { style: "display:grid;grid-template-columns:minmax(150px,280px) 1fr 70px;gap:8px;align-items:center;font-size:13.5px;margin:3px 0" },
+      h("span", {}, names[i] || "input " + i),
+      h("div", { style: "position:relative;height:12px;background:var(--panel-2);border-radius:3px" }, h("div", { style: `position:absolute;top:0;bottom:0;${c >= 0 ? "left:50%" : "right:50%"};width:${(Math.abs(c) / mx) * 50}%;background:${c >= 0 ? "var(--c-det)" : "var(--c-resolve)"};border-radius:3px` })),
+      h("code", { style: "background:none" }, (c >= 0 ? "+" : "") + c.toFixed(2)))));
+    wbox.append(h("p", { class: "small muted" }, h("span", { style: "color:var(--c-det)" }, "■ pushes toward multi-song"), "  ·  ", h("span", { style: "color:var(--c-resolve)" }, "■ pushes toward one song"), `  ·  starting point (intercept) ${st.intercept.toFixed(2)}`));
+  } else wbox.append(h("p", { class: "muted" }, "No model found."));
+
+  // ---- gap features
+  const gm = D.gap_model, gx = D.gap_metrics;
+  const GN = { level: "loudness", level_rel: "loudness vs the video's usual", level_std: "how much loudness wobbles", low_energy: "share of quiet moments", mod_4hz: "4 Hz pulsing (syllable rate, the speech giveaway)", flux: "how fast the spectrum changes", bass: "bass share", treble: "treble share", flatness: "noise-like vs tonal", persistence: "held notes (music has them, speech doesn't)" };
+  const gf = document.getElementById("gapfeat");
+  if (gm && gm.coef) {
+    const mx = Math.max(...gm.coef.map(Math.abs));
+    gm.features.forEach((f, i) => gf.append(h("div", { style: "display:grid;grid-template-columns:minmax(150px,330px) 1fr 70px;gap:8px;align-items:center;font-size:13.5px;margin:3px 0" },
+      h("span", {}, GN[f] || f), h("div", { style: "position:relative;height:12px;background:var(--panel-2);border-radius:3px" }, h("div", { style: `position:absolute;top:0;bottom:0;${gm.coef[i] >= 0 ? "left:50%" : "right:50%"};width:${(Math.abs(gm.coef[i]) / mx) * 50}%;background:${gm.coef[i] >= 0 ? "var(--c-bg)" : "var(--c-sources)"};border-radius:3px` })),
+      h("code", { style: "background:none" }, (gm.coef[i] >= 0 ? "+" : "") + gm.coef[i].toFixed(2)))));
+    gf.append(h("p", { class: "small muted" }, h("span", { style: "color:var(--c-bg)" }, "■ more likely no music"), "  ·  ", h("span", { style: "color:var(--c-sources)" }, "■ more likely music"), "  ·  the live gap model's real weights"));
+  }
+  if (gx) document.getElementById("gapnums").innerHTML = `live model <code>${gx.version}</code> at threshold ${gx.threshold}. On videos held out from its training it caught <b>${G.pct(gx.gap_recall)}</b> of no-music seconds while calling only <b>${G.pct(gx.music_flagged, 1)}</b> of music a gap, and would have lost ${gx.songs_lost} of ${gx.songs} songs. Learned from ${gx.videos} marked videos (${gx.gap_videos} with gaps, ${gx.gap_seconds} s of no-music).`;
+})();
+</script>
+</body>
+</html>

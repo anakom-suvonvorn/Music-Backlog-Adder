@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The multi-song pipeline · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">11 · Multi-song videos and the model</span>
+<h1>The multi-song pipeline</h1>
+<p class="lead">When one video holds several songs (a compilation, a "top 10", a medley), Shazam-ing it once finds one. The pipeline gathers every kind of evidence it can, then lets one language-model pass write the song list. Every step is recorded so you can see exactly why it concluded what it did.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>For one video, in a background thread: <b>download</b> it; read its <b>comments</b>; <b>OCR</b> about one frame a second for song names on screen; <b>Shazam</b> short audio windows (smartly, only where the detector expects a new song); then give everything to <b>one LLM pass</b> (Claude if available) that writes the song list. Runs you start always apply; runs the screener starts automatically must pass <b>the guard</b> (enough Shazam evidence of 2+ songs). Everything lands on a <b>debug screen</b>.</p>
+</div>
+
+<h2 id="steps"><span class="names">app/multisong/pipeline.py · start · _run_core</span>The run, step by step</h2>
+<figure class="diagram stepfig" id="ms-fig">
+  <div class="scroll">
+  <svg id="ms-svg" data-arrows viewBox="0 0 900 200" style="min-width:720px" role="img" aria-label="Pipeline steps">
+    <g font-size="12.5">
+      <g data-k="s0" class="p-multi"><rect class="pbox" x="10" y="20" width="110" height="70" rx="9"/><text x="65" y="47" text-anchor="middle" font-weight="700">start</text><text x="65" y="66" text-anchor="middle" font-size="11.5">one run per item</text></g>
+      <g data-k="s1" class="p-multi"><rect class="pbox" x="135" y="20" width="110" height="70" rx="9"/><text x="190" y="47" text-anchor="middle" font-weight="700">download</text><text x="190" y="66" text-anchor="middle" font-size="11.5">video + mp3</text></g>
+      <g data-k="s2" class="p-multi"><rect class="pbox" x="260" y="20" width="110" height="70" rx="9"/><text x="315" y="47" text-anchor="middle" font-weight="700">comments</text><text x="315" y="66" text-anchor="middle" font-size="11.5">up to 25</text></g>
+      <g data-k="s3" class="p-multi"><rect class="pbox" x="385" y="20" width="110" height="70" rx="9"/><text x="440" y="47" text-anchor="middle" font-weight="700">OCR</text><text x="440" y="66" text-anchor="middle" font-size="11.5">text on screen</text></g>
+      <g data-k="s4" class="p-multi"><rect class="pbox" x="510" y="20" width="110" height="70" rx="9"/><text x="565" y="47" text-anchor="middle" font-weight="700">Shazam</text><text x="565" y="66" text-anchor="middle" font-size="11.5">10 s windows</text></g>
+      <g data-k="s5" class="p-multi"><rect class="pbox" x="635" y="20" width="110" height="70" rx="9"/><text x="690" y="47" text-anchor="middle" font-weight="700">LLM</text><text x="690" y="66" text-anchor="middle" font-size="11.5">one pass, all of it</text></g>
+      <g data-k="s6" class="p-multi"><rect class="pbox" x="760" y="20" width="130" height="70" rx="9"/><text x="825" y="47" text-anchor="middle" font-weight="700">guard + save</text><text x="825" y="66" text-anchor="middle" font-size="11.5">then match</text></g>
+    </g>
+    <path class="wire" d="M120 55H133"/><path class="wire" d="M245 55H258"/><path class="wire" d="M370 55H383"/><path class="wire" d="M495 55H508"/><path class="wire" d="M620 55H633"/><path class="wire" d="M745 55H758"/>
+    <g class="p-db" data-k="trace"><rect class="pbox" x="135" y="130" width="610" height="50" rx="9"/><text x="440" y="152" text-anchor="middle" font-weight="700" class="ptext">the trace: every step's input, output, timing, artifacts</text><text x="440" y="170" text-anchor="middle" font-size="12">→ multisong_runs.trace_json → the debug screen /multisong/&lt;run&gt;</text></g>
+    <path class="wire dash" d="M190 90V128M315 90V128M440 90V128M565 90V128M690 90V128"/>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="s0"><b class="st">Start</b><p>From review's <b>Find all songs</b>, the Rejected page, or the screener. Any earlier run for this item is deleted first: one run per item. The run gets a row in <code>multisong_runs</code> and its own thread, and the page shows a progress bar.</p></li>
+    <li data-hl="s1 trace"><b class="st">Download</b><p>yt-dlp fetches the video and extracts an mp3 (with your cookies for Instagram, with Node.js for YouTube). The title, caption, uploader and length become evidence. If the download fails, the run stops here as <code>failed</code>.</p></li>
+    <li data-hl="s2 trace"><b class="st">Comments</b><p>People often name the songs in the comments ("song at 0:45?"). YouTube comments come through yt-dlp; Instagram's are best-effort and often missing.</p></li>
+    <li data-hl="s3 trace"><b class="st">OCR</b><p>ffmpeg grabs about one frame a second (at most 80, spread evenly over the whole video), and RapidOCR reads any text in them. Ranking videos and "now playing" overlays show song names on screen. The text of each frame is kept separately, unfiltered: the LLM decides what matters.</p></li>
+    <li data-hl="s4 trace"><b class="st">Shazam</b><p>Short audio windows are cut and sent to Shazam. In <b>smart</b> mode (the default) the detector predicts where songs change and the gap model where there's no music, so only one window per expected song is tried, with up to two retries where nothing was recognised. If smart finds nothing at all, the <b>full sweep</b> runs anyway: 10 s windows every 5 s.</p></li>
+    <li data-hl="s5 trace"><b class="st">One LLM pass</b><p>Everything goes into one prompt: title, caption, uploader, comments, per-frame OCR text, distinct Shazam hits. The model is told to treat on-screen titles as real evidence, report only songs the evidence supports, and ignore interface text, dates and view counts. Claude if <code>anthropic_key.txt</code> exists, else a local model through Ollama, else just Shazam's hits.</p></li>
+    <li data-hl="s6"><b class="st">Guard, save, match</b><p>An automatic run must pass the guard (below) or nothing is applied. Then the songs are saved to the item (how depends on whether it still has a live detection, below) and matched to YouTube Music straight away. The full trace is saved for the debug screen.</p></li>
+  </ol></div>
+</figure>
+<p>Runs so far <span class="badge-gen">generated</span>: <span id="runs"></span>.</p>
+
+<h2 id="shazam"><span class="names">_smart_shazam · signals.plan_segments · probe_starts · media.cut_audio_windows</span>Smart Shazam vs the full sweep</h2>
+<p>Shazam allows only about 100 requests in a few minutes from one internet connection (<a href="history.html#B20">B20</a>), and a 4-minute video swept with 10 s windows every 5 s needs 47. Smart mode uses the detector to spend far fewer:</p>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="sh-svg" viewBox="0 0 900 230" style="min-width:680px" role="img" aria-label="Exhaustive vs smart windows on a 60 second clip">
+    <text x="10" y="20" font-size="12.5" font-weight="700">A 60 s clip with 3 songs and some talk (made-up example)</text>
+    <g font-size="11">
+      <rect x="80" y="32" width="230" height="22" rx="4" fill="#3b82f6" fill-opacity=".8"/><text x="195" y="47" text-anchor="middle" fill="#fff">song 1</text>
+      <rect x="310" y="32" width="110" height="22" rx="4" fill="var(--panel-2)" stroke="var(--line-strong)" stroke-dasharray="3 3"/><text x="365" y="47" text-anchor="middle">talk</text>
+      <rect x="420" y="32" width="210" height="22" rx="4" fill="#f59e0b" fill-opacity=".85"/><text x="525" y="47" text-anchor="middle" fill="#fff">song 2</text>
+      <rect x="630" y="32" width="250" height="22" rx="4" fill="#10b981" fill-opacity=".85"/><text x="755" y="47" text-anchor="middle" fill="#fff">song 3</text>
+    </g>
+    <text x="10" y="86" font-size="12" font-weight="600">Full sweep</text><text x="10" y="100" font-size="11" class="muted">11 windows</text>
+    <g id="sweep"></g>
+    <text x="10" y="176" font-size="12" font-weight="600">Smart</text><text x="10" y="190" font-size="11" class="muted">3 windows</text>
+    <g font-size="11">
+      <path d="M310 64V210M420 64V210M630 64V210" stroke="#ff9f1c" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="420" y="222" text-anchor="middle" fill="#ff9f1c">predicted cuts and the no-music stretch (detector + gap model)</text>
+      <rect x="157" y="168" width="77" height="18" rx="3" fill="var(--c-multi)"/><rect x="487" y="168" width="77" height="18" rx="3" fill="var(--c-multi)"/><rect x="717" y="168" width="77" height="18" rx="3" fill="var(--c-multi)"/>
+      <text x="195" y="160" text-anchor="middle" class="muted">middle of each stretch; if no hit, try at 20% then 80%</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>On real held-out videos, smart mode finds about 90% of the songs the full sweep finds, using around 60–70% of the windows (its settings are tuned by training, see <a href="training.html#thresholds">thresholds</a>). You can switch to <code>exhaustive</code> on Setup. <span class="badge-hand">Hand-drawn</span></figcaption>
+</figure>
+
+<h2 id="combine"><span class="names">app/multisong/llm_combine.py · app/llm/prompts.py · songs_from_evidence</span>Why one LLM pass at the end</h2>
+<p>The first version asked the model after each tool. It invented songs before any evidence existed, even labelling them "from Shazam" before Shazam had run (<a href="history.html#B8">B8</a>). Now the model is asked once, with everything, and told to report only what the evidence supports. The exact prompt, the model's raw answer and which model it was are all on the debug screen.</p>
+
+<h2 id="guard"><span class="names">pipeline._held_back · ms_auto_min_hit_rate · B24 · D24</span>The guard: stricter rules for runs nobody asked for</h2>
+<div class="callout story"><b>Junk songs on good items (B24)</b><p>The first 8 automatic runs were checked before you saw them. Three had added unrelated songs next to correct one-song detections, like a Brazilian live track on an orchestral anime arrangement. Two causes stacked: the detector, which had never heard a YouTube video, flagged single-track videos as multi; and on long covers Shazam makes <b>chance matches</b>, a few unrelated songs that each match exactly one window. The LLM was told to trust Shazam, so it listed them.</p></div>
+<p>The numbers that set the rule (share of windows Shazam recognised):</p>
+<div class="tablewrap"><table><thead><tr><th>Runs</th><th>Windows recognised</th></tr></thead><tbody>
+  <tr><td>Junk runs</td><td>1/139 · 3/198 · 3/115 · 3/107 · 3/68 (all ≤ 4.4%, each "song" heard once)</td></tr>
+  <tr><td>Real multi-song runs</td><td>8/36 · 6/6 · 7/12 · 21/25 (the lowest real smart run: 22%)</td></tr>
+</tbody></table></div>
+<p>So an <b>automatic</b> run changes nothing unless Shazam recognised at least <b>10%</b> of its windows (<code>ms_auto_min_hit_rate</code>) <b>and</b> heard at least <b>2 different songs</b>. If held, the result stays visible on the debug screen, and review keeps offering "Find all songs anyway". <b>A run you start yourself is never held back</b>: you asked, and you'll see the result.</p>
+
+<h2 id="persist"><span class="names">keep_live · _add_new_songs · _persist_songs · revert_to_rejected</span>How results are saved</h2>
+<div class="split">
+  <div class="card"><h4>The item still has a live detection</h4><p>Nothing says that detection is wrong, so it's <b>kept</b>. The run only <b>adds</b> songs it found that aren't already there (by title and videoId). Finding one song or none leaves the item exactly as it was (<a href="history.html#D24">D24</a>).</p></div>
+  <div class="card"><h4>The detection was rejected</h4><p>Typical when you tagged it "multiple not just one". The rejected song is set aside (<code>superseded</code>) and the run's songs become the item's candidates (<code>resolution_method = multisong</code>).</p></div>
+</div>
+<p><b>Back to rejected</b> on the debug screen undoes a run: deletes it, removes its songs <b>except any you really added</b>, and brings the original rejected detection back. It once deleted those too, because it looked at the song's status instead of its playlist rows (<a href="history.html#B22">B22</a>).</p>
+
+<h2 id="debug"><span class="names">/multisong · /multisong/&lt;id&gt; · /msfiles</span>The debug screen</h2>
+<p>Every run's page shows, in order:</p>
+<ul>
+  <li><b>download</b>: what was fetched; <b>comments</b>: the raw list;</li>
+  <li><b>OCR</b>: each frame image that had text, with what was read;</li>
+  <li><b>Shazam</b>: the mode (<code>smart</code>, <code>smart+fallback</code>, <code>exhaustive</code>), the predicted cuts, skipped gaps, and every window with a playable clip and its result;</li>
+  <li><b>LLM</b>: the model, the exact prompt, the raw answer, its reasoning;</li>
+  <li><b>auto_guard</b> (automatic runs): the numbers and whether it held.</li>
+</ul>
+<p>The pipeline is deliberately plain Python rather than an "agent framework", because a framework decides its own steps and records less, and this screen is only trustworthy if every step is recorded (<a href="history.html#D7">D7</a>).</p>
+<div class="callout warn"><b>Accuracy is your call.</b> The pipeline works end to end, but on hard cases (grids of covers, very fast cuts, garbled OCR) its answers are imperfect. By agreement, it isn't tuned without you: you look at the debug screen and say what to change.</div>
+
+<h2 id="settings">Its settings</h2>
+<div id="ms-settings"></div>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/multisong/pipeline.py</code>: <code>start</code>, <code>_run_core</code>, <code>_smart_shazam</code>, <code>_held_back</code>, saving and reverting.</li>
+  <li><code>app/multisong/media.py</code>: download, frames, audio windows. <code>tools.py</code>: comments, OCR, Shazam windows.</li>
+  <li><code>app/multisong/llm_combine.py</code>, <code>app/llm/prompts.py</code>: the final pass and its prompt.</li>
+  <li><code>app/web/templates/multisong_debug.html</code>: the debug screen.</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Multi-song</b> (top menu): every run, with progress bars for running ones. Open any to see its trace.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/counts.js"></script>
+<script src="data/settings.js"></script>
+<script src="assets/guide.js"></script>
+<script src="assets/widgets.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, r = (G.counts || {}).runs || {};
+  document.getElementById("runs").textContent = `${G.fmt(r.done || 0)} finished, ${G.fmt(r.failed || 0)} failed (mostly downloads that didn't work)`;
+  // The full sweep's windows on the 60 s example: 10 s windows every 5 s.
+  const ns = "http://www.w3.org/2000/svg", g = document.getElementById("sweep");
+  for (let i = 0, st = 0; st + 10 <= 60; st += 5, i++) {
+    const r2 = document.createElementNS(ns, "rect");
+    const x = 80 + (st / 60) * 800;
+    r2.setAttribute("x", x); r2.setAttribute("y", 72 + (i % 2) * 22); r2.setAttribute("width", (10 / 60) * 800 - 3); r2.setAttribute("height", 16); r2.setAttribute("rx", 3);
+    r2.setAttribute("fill", "var(--c-multi)"); r2.setAttribute("fill-opacity", ".55");
+    g.append(r2);
+  }
+  const keys = ["ms_shazam_mode", "ms_gap_skip", "ms_shazam_windows", "ms_auto_run", "ms_auto_daily_limit", "ms_auto_min_hit_rate", "ms_screen_enabled", "ms_screen_gap_s"];
+  const rows = (G.settings || []).filter((s) => keys.includes(s.key));
+  rows.push({ key: "ms_ocr_fps", default: "1.0", current: null, note: "frames per second to OCR (read with a default if not set)" }, { key: "ms_ocr_max_frames", default: "80", current: null, note: "most frames to OCR, spread over the whole video" });
+  G.widgets.table(document.getElementById("ms-settings"), [
+    { key: "key", label: "Setting", render: (s) => `<code>${G.esc(s.key)}</code>` },
+    { key: "current", label: "Now", render: (s) => `<code>${G.esc(s.current ?? s.default)}</code>` },
+    { key: "note", label: "What it does" },
+  ], rows, { search: false });
+})();
+</script>
+</body>
+</html>

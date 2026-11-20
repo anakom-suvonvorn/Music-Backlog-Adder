@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When something goes wrong · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">15 · Living with it</span>
+<h1>When something goes wrong</h1>
+<p class="lead">Symptom → likely cause → what to do. Almost everything here has happened before; each entry links to the full story.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>First look at <b>Logs</b> (or <code>data/app.log</code>): the last lines usually say what the app was doing. YouTube trouble is almost always the weekly login (Setup → Reconnect) or a network blip that fixes itself. Instagram trouble is usually expired cookies. If the app vanished, start it again with the launcher; nothing is lost, because every item is saved as it's done.</p>
+</div>
+
+<h2 id="first">How to investigate anything</h2>
+<ol>
+  <li><b>Logs</b> page: the end of <code>data/app.log</code>. Look for <code>UNHANDLED ERROR</code>, <code>failed</code>, and the last action before things went quiet.</li>
+  <li>If the app is gone entirely: the last lines of <code>data/app.log</code> and <code>data/server.log</code> in the project folder.</li>
+  <li>Check the data in Drizzle Studio rather than guessing.</li>
+  <li>Search <a href="history.html">Why it's like this</a> for the symptom; it may already be solved.</li>
+</ol>
+<div class="controls"><input type="search" id="tsearch" placeholder="Filter symptoms: e.g. login, reel, slow, duplicate" style="min-width:300px" aria-label="Filter symptoms"></div>
+
+<div id="items">
+
+<h2 id="app">The app itself</h2>
+<div class="card t-item"><h4>"localhost refused to connect" / the app is gone</h4>
+<p><b>Likely:</b> it isn't running (computer restarted), or it crashed hard. A native crash in an audio tool, while resolving a bad reel, leaves no Python error behind (<a href="history.html#B19">B19</a>).</p>
+<p><b>Do:</b> double-click <code>Start Music Backlog Adder.bat</code>. Then open Logs: if the last line before the restart was <code>resolving link N …</code> or <code>detector: screening link N …</code>, that item is the suspect. Nothing is lost; each item is committed as it's done.</p></div>
+<div class="card t-item"><h4>The first page after starting takes 10–15 seconds</h4>
+<p><b>Normal.</b> Libraries load and caches warm up on the first request. Later pages are fast.</p></div>
+<div class="card t-item"><h4>A black terminal window flashes up every so often</h4>
+<p><b>Likely:</b> the app was started some other way than the launcher (e.g. <code>uvicorn</code> directly), so the no-window fix in <code>run_server.py</code> isn't active (<a href="history.html#B28">B28</a>).</p>
+<p><b>Do:</b> stop it and start with the .bat.</p></div>
+<div class="card t-item"><h4>Error page: "database is locked"</h4>
+<p><b>Likely:</b> something held the database's single write slot for more than 30 seconds. The app commits per item so this shouldn't happen (<a href="history.html#B1">B1</a>); a script run alongside the app, or Drizzle Studio mid-edit, could cause it.</p>
+<p><b>Do:</b> close other tools writing to the database, then retry. If it repeats, note what was running and check Logs.</p></div>
+<div class="card t-item"><h4>Everything broke after installing or upgrading a library</h4>
+<p><b>Likely:</b> the install ran while the app was running and left the environment half-updated (<a href="history.html#B25">B25</a>).</p>
+<p><b>Do:</b> stop the app; reinstall the missing packages into <code>.venv</code>; run <code>uv pip check</code>; start again.</p></div>
+
+<h2 id="youtube">YouTube Music</h2>
+<div class="card t-item"><h4>"Adding is disabled" / Setup says the login expired</h4>
+<p><b>Likely:</b> the weekly expiry. Your Google app is in "testing" mode, so its login lasts 7 days.</p>
+<p><b>Do:</b> Setup → <b>Reconnect</b>, approve on Google's page with the code shown (<a href="youtube.html#auth">how it works</a>).</p></div>
+<div class="card t-item"><h4>Setup shows a "network" note, not "login expired"</h4>
+<p><b>Likely:</b> the laptop slept and the connection went stale, or a brief network blip. The app retries on a fresh connection by itself (<a href="history.html#B12">B12</a>).</p>
+<p><b>Do:</b> nothing; reload in a minute. Don't reconnect for this.</p></div>
+<div class="card t-item"><h4>An add failed with "quota"</h4>
+<p><b>Likely:</b> the day's API budget is spent (each add or like costs 50 points).</p>
+<p><b>Do:</b> wait until the daily reset (midnight Pacific time). The song stays in review; nothing was recorded.</p></div>
+<div class="card t-item"><h4>Songs I already added keep showing up in review</h4>
+<p><b>Likely:</b> the playlist cache is out of date (you added them outside the app), or they're a different upload of the same song (a different videoId).</p>
+<p><b>Do:</b> Setup → <b>Refresh playlist caches</b>. For different uploads, consider <code>dedup_match_mode = videoid_name</code> (<a href="youtube.html#dedup">trade-offs</a>). Copies of a song you add <i>in</i> the app are handled immediately (<a href="history.html#B18">B18</a>).</p></div>
+<div class="card t-item"><h4>I suspect an add was recorded but isn't really in the playlist</h4>
+<p><b>Do:</b> Setup → <b>Verify added songs</b>. After a fresh refresh it checks every recorded add against the real playlist and sends phantoms back to review (<a href="history.html#B11">B11</a>).</p></div>
+
+<h2 id="resolving">Resolving</h2>
+<div class="card t-item"><h4>New reels aren't resolving, or many become "failed"</h4>
+<p><b>Likely:</b> Instagram cookies expired, so downloads fail.</p>
+<p><b>Do:</b> export fresh cookies from a logged-in browser into <code>instagram_cookies.txt</code> (Netscape format), then <b>Manual bin → Retry</b>.</p></div>
+<div class="card t-item"><h4>Resolving seems stuck; nothing new for a long time</h4>
+<p><b>Likely:</b> Shazam's rate limit (about 100 requests in a few minutes from one connection). Every call times out after 45 s, so it recovers (<a href="history.html#B20">B20</a>).</p>
+<p><b>Do:</b> wait 10–15 minutes. Logs shows whether passes are still running.</p></div>
+<div class="card t-item"><h4>YouTube videos fail to download (HTTP 403) but titles work</h4>
+<p><b>Likely:</b> yt-dlp can't solve YouTube's challenges: Node.js missing from PATH, or yt-dlp/yt-dlp-ejs out of date (<a href="history.html#B21">B21</a>).</p>
+<p><b>Do:</b> check <code>node --version</code> works; stop the app; upgrade just <code>yt-dlp</code> and <code>yt-dlp-ejs</code>.</p></div>
+<div class="card t-item"><h4>The same song appears twice on one item</h4>
+<p><b>Likely:</b> shouldn't happen any more (<a href="history.html#B10">B10</a>, fixed with the pass lock). If you see it, check whether the two have different videoIds (a remix "original" sibling is intended) or are true duplicates, and mention it.</p></div>
+
+<h2 id="multisong">Multi-song runs and the detector</h2>
+<div class="card t-item"><h4>An automatic run added songs that aren't in the video</h4>
+<p><b>Likely:</b> Shazam chance matches that got past the guard.</p>
+<p><b>Do:</b> on the run's debug screen, <b>Back to rejected</b> (keeps any you really added), or discard the bad songs in review. If it keeps happening, raise <code>ms_auto_min_hit_rate</code> in Setup (<a href="multisong.html#guard">the guard</a>).</p></div>
+<div class="card t-item"><h4>The "looks like more than one song" hint is wrong</h4>
+<p><b>Expected sometimes</b>: at its threshold the detector is right about 7 times in 10 when it flags, and talk-heavy videos fool it (being worked on).</p>
+<p><b>Do:</b> label the video on <code>/train/multisong</code>; it improves the next model.</p></div>
+<div class="card t-item"><h4>Retrain finished but nothing changed / it failed</h4>
+<p><b>Do:</b> read the log on <code>/train</code> (or <code>data/detector/train.log</code>). Common causes: the GPU ran out of memory (close other GPU programs), or <code>.venv-train</code> is missing a library. The live model is only replaced when a new one passes its checks, so a failure changes nothing.</p></div>
+<div class="card t-item"><h4>Labelling page: the S and C keys don't respond</h4>
+<p><b>Do:</b> hard-refresh the page (<kbd>Ctrl</kbd>+<kbd>F5</kbd>); a tab opened before an app restart runs old code. Typing in a text box intentionally blocks them.</p></div>
+<div class="card t-item"><h4>The guide's numbers look old</h4>
+<p><b>Do:</b> <code>.venv\Scripts\python.exe scripts\build_guide_data.py</code>, then reload with <kbd>Ctrl</kbd>+<kbd>F5</kbd>.</p></div>
+</div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const items = [...document.querySelectorAll(".t-item")];
+  document.getElementById("tsearch").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    items.forEach((it) => it.classList.toggle("hide", q.length > 0 && !q.every((w) => it.textContent.toLowerCase().includes(w))));
+  });
+  items.forEach((it) => (it.style.margin = "10px 0"));
+})();
+</script>
+</body>
+</html>

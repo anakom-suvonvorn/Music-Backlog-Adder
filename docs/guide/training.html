@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The detector: how it learns · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">13 · Multi-song videos and the model</span>
+<h1>The detector: how it learns</h1>
+<p class="lead">Where the training examples come from, the trick that turns a few hundred single songs into unlimited perfectly-labelled examples, how "wrong" is measured, how the scores are kept honest, how every threshold is chosen, and a notebook of every experiment so far, with before and after.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>The network learns by example: show it a clip, compare its answer to the right one, nudge its 403,000 numbers a little toward being right, repeat 3,000–4,000 times on the GPU. Real multi-song videos are too few to learn from alone (under a hundred), so 70% of examples are <b>made up</b>: pieces of different single songs cut together, where every change is known to the frame. All reported scores come from <b>real videos the model never trained on</b> (5-fold cross-validation), and every threshold is chosen from those scores. Your labels on <code>/train/multisong</code> are the best data it has.</p>
+</div>
+
+<h2 id="labels"><span class="names">detector_train.load_clips · training_labels · /train/multisong · signals.sections_to_labels</span>Where the labels come from</h2>
+<div class="tablewrap"><table><thead><tr><th>Kind</th><th>Source</th><th>How reliable</th></tr></thead><tbody>
+  <tr><td><b>Multi-song</b> (positives)</td><td>Items you tagged "multiple not just one", or where a pipeline run found 2+ songs</td><td>Good</td></tr>
+  <tr><td><b>Single-song</b> (negatives)</td><td>Items with one detection you really added or confirmed</td><td>Noisy: you may have kept one song out of several</td></tr>
+  <tr><td><b>Moved to multi</b></td><td>A "single" where Shazam windows heard 2+ different songs</td><td>Automatic clean-up</td></tr>
+  <tr><td><b>Your labels</b></td><td>The labelling page: multi / single, and where each song plays</td><td><b>Best</b>; overrides everything above</td></tr>
+  <tr><td><b>The pool</b></td><td>Singles plus unlabelled one-song reels</td><td>Raw material for splicing</td></tr>
+</tbody></table></div>
+<p>Today <span class="badge-gen">generated</span>: <span id="label-counts"></span></p>
+<p>Shazam also gives <b>rough timing</b>: if song A's last recognised window ends at 40 s and song B's first starts at 60 s, a change happened somewhere between. Training uses that as "at least one change in here, place unknown".</p>
+
+<h3>One kind of mark gives everything</h3>
+<p>On the labelling page you mark where each song plays and give a song that comes back the same number. Cuts, gaps and the verdict are all worked out from that (<a href="history.html#D29">D29</a>). Pick a situation:</p>
+<figure class="diagram" id="sec-demo">
+  <div class="controls" id="sec-btns"></div>
+  <div class="scroll"><svg id="sec-svg" viewBox="0 0 900 110" style="min-width:600px" role="img" aria-label="Marked sections and what they mean"></svg></div>
+  <p id="sec-say"></p>
+  <figcaption>The rule, in <code>sections_to_labels</code>: a <b>gap</b> is time no song covers. A <b>cut</b> is where a song gives way to a <i>different</i> one: one cut if they touch (within 3 s), otherwise one at each edge of the gap. The same song on both sides of a gap is one song interrupted: a gap, no cut.</figcaption>
+</figure>
+<div class="callout"><b>The labelling queue.</b> It starts with known multi-song videos, then the ones the model thinks most likely multi-song (a "least sure first" order is also there). Each video gets one label row, so labelled videos don't come back. <b>⏭ Skip for now</b> sets a video aside until you've labelled <code>label_skip_after</code> (10) more; <b>🤷 Can't tell</b> removes it for good. The 🕒 Do-later button files the item for review without leaving the page.</div>
+
+<h2 id="splicing"><span class="names">detector_train.splice · equalize · crossfade</span>The big trick: making up training clips</h2>
+<p>Fewer than a hundred real multi-song videos is far too few to train a network. But there are hundreds of single-song clips, and <b>cutting pieces of different songs together gives a multi-song clip where every change is known exactly</b>. Unlimited, perfectly labelled examples:</p>
+<figure class="diagram" id="splice-demo">
+  <div class="controls"><button class="btn primary" type="button" id="mk-multi">Make a multi-song clip</button><button class="btn" type="button" id="mk-single">Make a single-song clip</button></div>
+  <div class="scroll"><svg id="splice-svg" viewBox="0 0 900 150" style="min-width:600px" role="img" aria-label="A synthetic training clip"></svg></div>
+  <p id="splice-say" class="small"></p>
+</figure>
+<ul>
+  <li><b>Multi:</b> 2–7 pieces from different songs (never two pieces Shazam says are the same song), each 4–30 s. 30% of the joins crossfade over 0.2–2 s; the rest are hard cuts.</li>
+  <li><b>Single:</b> one piece of 10–60 s, or 30% of the time a <span class="t" data-t="jumpcut">jump-cut</span> inside one song: 2–4 pieces of the <i>same</i> song in random order. This is the important hard case: reels jump around inside a song all the time, and that must <b>not</b> count as a change.</li>
+  <li><b>Levels are evened out</b>: every piece is set to the same loudness ± 3 dB, so the network can't cheat by learning "the volume changed, so the song changed".</li>
+</ul>
+
+<h2 id="batch"><span class="names">detector_train.make_batch · augment</span>One training step</h2>
+<p>Each step shows the network a <b>batch</b> of 12 clips of up to 60 s:</p>
+<div class="tablewrap"><table><thead><tr><th>Share</th><th>What</th><th>What it's told</th></tr></thead><tbody>
+  <tr><td>15%</td><td>a 60 s piece of a real multi-song video</td><td>Your marks if you made them (exact cuts); otherwise Shazam's "a change somewhere in here"</td></tr>
+  <tr><td>15%</td><td>a 60 s piece of a real single-song video</td><td>No changes anywhere</td></tr>
+  <tr><td>70%</td><td>a made-up clip (half multi, half single)</td><td>The exact cuts</td></tr>
+</tbody></table></div>
+<p><b>Small random changes</b> (<span class="t" data-t="augment">augmentation</span>) stop it memorising exact clips: up to two blanked pitch stripes, and mild noise. Blanking a stretch of <i>time</i> is banned, because a blanked stretch looks exactly like a cut.</p>
+
+<h2 id="loss"><span class="names">detector_train.loss_fn · POS_WEIGHT · MIL</span>Measuring "wrong": the loss</h2>
+<p>Training needs one number saying how wrong the network was on a batch: the <span class="t" data-t="loss">loss</span>. Then it nudges every parameter slightly in the direction that lowers it. Three parts:</p>
+<figure class="diagram">
+  <div class="scroll"><svg id="bump-svg" viewBox="0 0 900 170" style="min-width:600px" role="img" aria-label="The target around a cut"></svg></div>
+  <figcaption>The "right answer" around a real cut at step 0 isn't a single spike: it's a small bump (1.0 at the cut, 0.61 one step away, 0.14 two away). Being a quarter-second off counts as nearly right, not totally wrong.</figcaption>
+</figure>
+<ol>
+  <li><b>Boundary loss</b>: for every step, how far the change chance is from the bump. A <b>missed</b> change costs 3× a false alarm (<span class="t" data-t="posweight">POS_WEIGHT</span>, chosen by testing 3 against 8).</li>
+  <li><b>Region loss</b> (<span class="t" data-t="mil">MIL</span>): for Shazam's rough intervals, "the chance of at least one change inside" should be high. Where exactly isn't judged.</li>
+  <li><b>Clip loss</b>: was the whole-clip score right?</li>
+</ol>
+<pre><code>total = boundary + 0.5 × region + 0.5 × clip</code></pre>
+<p>The optimiser is AdamW: the learning rate warms up to 0.001 and then decays (a "one-cycle" schedule), with mixed precision on the RTX 3050. 3,000 steps per fold, 4,000 for the final model.</p>
+
+<h2 id="cv"><span class="names">StratifiedKFold · out-of-fold · cross_val_predict</span>Keeping the scores honest</h2>
+<p>A model always looks great on examples it trained on (it may have memorised them: <span class="t" data-t="overfit">overfitting</span>). So every number on these pages comes from <span class="t" data-t="cv">5-fold cross-validation</span>:</p>
+<figure class="diagram">
+  <div class="scroll"><svg id="cv-svg" viewBox="0 0 900 200" style="min-width:600px" role="img" aria-label="Five folds"></svg></div>
+  <figcaption>The real videos are split into 5 groups. Model 1 trains on groups 2–5 and scores group 1; model 2 trains without group 2 and scores it; and so on. Every real video ends up with a score from a model that never saw it: an <b>out-of-fold</b> score. Made-up clips built from a held-out video are kept out of that fold's training too.</figcaption>
+</figure>
+<p>The verdict formula is trained on those out-of-fold scores, never on the final network's scores of videos it trained on. Otherwise it would learn to trust the network's over-confident in-sample answers (<span class="t" data-t="leakage">leakage</span>). Then one final network is trained on everything; that's the one the app runs.</p>
+
+<h2 id="metrics"><span class="names">metrics.json · score_row</span>What the numbers mean, on your real data</h2>
+<p>Every real video's held-out verdict score, split by its true answer. Drag the threshold and watch the trade-off <span class="badge-gen">generated <span data-gen-date></span></span>:</p>
+<figure class="diagram" id="pr"></figure>
+<ul>
+  <li><span class="t" data-t="precision">Precision</span>: of the videos flagged, how many really are multi-song.</li>
+  <li><span class="t" data-t="recall">Recall</span>: of the real multi-song videos, how many were flagged.</li>
+  <li><span class="t" data-t="auc">AUC</span>: pick one real multi and one real single at random: how often does the multi score higher? 0.5 is a coin flip, 1.0 perfect.</li>
+  <li><span class="t" data-t="ap">AP</span>: precision averaged over every threshold; it rewards getting the top of the list right.</li>
+</ul>
+<p>How each piece does on its own, and combined, for the live model (all out-of-fold):</p>
+<div id="table"></div>
+<div class="callout"><b>Reading it honestly.</b> The network alone isn't better than the simple clues at saying multi or single; it earns its place by <i>adding</i> to them in the verdict, and by being the only part that says <i>when</i> songs change.</div>
+
+<h2 id="thresholds"><span class="names">operating_point · smart_shazam_eval · gap_train.evaluate</span>How each threshold is chosen</h2>
+<div class="cards">
+  <div class="card"><h4>Flag threshold</h4><p>The lowest one at which ≥ 70% of flagged videos are really multi-song: catch as many as possible while 7 in 10 flags are right. Live: <b id="t-flag"></b>.</p></div>
+  <div class="card"><h4>Smart Shazam probes</h4><p>Replays the <i>real</i> recorded Shazam windows of held-out multi-song videos under every probe threshold and gap, and picks the cheapest that still finds ≥ 90% of the songs a full sweep finds. Live: <b id="t-probe"></b>.</p></div>
+  <div class="card"><h4>Gap model</h4><p>The strictest threshold that flags ≤ 2% of real music, skips ≤ 1% of windows Shazam recognised and loses ≤ 1% of songs, as long as it still catches ≥ 20% of gaps. Live: <b id="t-gap"></b>.</p></div>
+</div>
+
+<h2 id="export"><span class="names">torch.onnx.export · drift check · meta.json</span>From training to the app</h2>
+<ol>
+  <li>The final network is exported to <code>detector.onnx</code>.</li>
+  <li>The same input is run through both PyTorch and the ONNX copy. If they differ by more than 0.001, it's <b>not deployed</b>. (Once this "failed" by 2.58: PyTorch's side had been left with dropout switched on. Now the gap is about 0.00000006, <a href="history.html#B26">B26</a>.)</li>
+  <li><code>meta.json</code> gets the thresholds, the verdict's weights and a version stamp, and <code>metrics.json</code> the scores.</li>
+  <li>The app notices the new file on its next prediction. The screener then re-scores videos scored by the old model first.</li>
+</ol>
+<div class="callout warn"><b>Training and the app must share code (B26, B27).</b> Held-out scores can't catch a difference between how training prepared an input and how the app does. Once training read YouTube videos' full descriptions while the app passed only their titles, so the app saw "short text", which training had learned meant "multi-song": 57% of single YouTube videos flagged, while every offline number looked fine. Now there's one function for each input, used by both sides, and after any change the real app path is tested on real videos.</div>
+
+<h2 id="notebook">The lab notebook: every change, before and after</h2>
+<p>Training runs found on disk <span class="badge-gen">generated <span data-gen-date></span></span> (the live model, plus any trial runs written to a separate folder with <code>--out</code>):</p>
+<div id="runs"></div>
+<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY and NEXT_SESSION, 2026-11-21</span>:</p>
+<div class="timeline" style="--part:var(--c-det)">
+  <div class="ev"><div class="when">next · planned, not started</div><b>Step 2: teach the network that music stopping isn't a song change.</b>
+    <p>Splice your real marked gaps (talk, silence, effects) into the made-up clips, so "song → talk → same song" is a single-song example; grade "song A → gap → song B" as "at least one change somewhere in the gap" instead of a cut at both edges; add a report line counting false alarms at gap edges. This is also the moment a "music here?" output could join the network. <b>Judged by:</b> fewer singles-with-talk flagged, gap-edge false alarms down, real-cut recall and the verdict's AP not worse. Trained into a separate folder; swapped in only if those hold. Options and trade-offs: <code>docs/DETECTOR_EXPLAINED.md</code> §8.</p></div>
+  <div class="ev"><div class="when">2026-11-20 · step 1 · tried, kept off (D31)</div><b>Give the verdict the music/no-music context.</b>
+    <p>Your idea: the labelling page already shows which parts are music, so tell the verdict. Nine new inputs: changes sorted into inside-music / music starts / music stops (count and strength), gaps with music on both sides, how different the music sounds across each gap, and the share of no-music, all from gap scores the gap model made without having seen the video.</p>
+    <div class="tablewrap"><table><thead><tr><th>Verdict, same held-out network scores</th><th class="num">AUC</th><th class="num">AP</th><th class="num">Singles with talk flagged</th></tr></thead><tbody>
+      <tr class="best"><td>Before: the live design</td><td class="num">0.845</td><td class="num">0.733</td><td class="num">14%</td></tr>
+      <tr><td>After: + the 9 no-music inputs</td><td class="num">0.835</td><td class="num">0.713</td><td class="num">14%</td></tr>
+      <tr><td>Best of 6 other variants</td><td class="num">0.841</td><td class="num">0.718</td><td class="num">≈14%</td></tr>
+    </tbody></table></div>
+    <p><b>What it showed:</b> "every peak is at a gap edge" happens to 4% of singles <i>and</i> 7% of multis (song A, talk, song B looks the same), so it doesn't single out singles. And the worst-scored singles are mostly talk (69–81% no-music), where the network's own scores go near 1. The problem is in the network, which is why step 2 changes its training. Kept from this: verdict experiments now take minutes (<code>--from-oof</code>), and every training report breaks results down by "with no-music parts" vs "without".</p></div>
+  <div class="ev"><div class="when">2026-11-16 · measured</div><b>Music ↔ silence edges look like song changes.</b>
+    <p>On your 54 hand-marked videos, the change chance at the edge of a gap that isn't a song change averaged <b>0.44</b> (13 of 35 above 0.5), against 0.16 mid-song and 0.61 at real changes; 13 of the 72 false peaks sat on gap edges. Cause: made-up clips never contain silence, and marks put a cut at both edges of "A, gap, B".</p></div>
+  <div class="ev"><div class="when">2026-11-05 · the live model</div><b>Retrained with your first labels and the YouTube videos.</b>
+    <p>87 multi-song videos (75 tagged by you), 336 single, 707 clips in the splicing pool. Verdict AUC 0.853, AP 0.741; at threshold 0.672 it flags 6.8% of singles with precision 0.70 and recall 0.62. Smart Shazam: 90% of songs for 61% of the windows.</p></div>
+  <div class="ev"><div class="when">2026-11-03 · fixed (B27)</div><b>The app was feeding the model different text from training.</b>
+    <p>Single YouTube videos flagged 57.5% → 22.5% once the app fetched the same description training had used. One shared function now builds the text for both.</p></div>
+  <div class="ev"><div class="when">2026-11 · fixed (B21, B24)</div><b>The first model had never heard a YouTube video, and automatic runs added junk.</b>
+    <p>Every YouTube download had silently failed with HTTP 403 during the first harvest, so the training data had only reels. Combined with Shazam's chance matches, early automatic runs added unrelated songs. Fixed downloads (Node.js for yt-dlp), retrained with YouTube videos, and added the guard.</p></div>
+  <div class="ev"><div class="when">2026-11 · first model (D25)</div><b>Synthetic splicing, two heads, a stacked verdict, ONNX in the app.</b>
+    <p>Planned from a clean slate first, then compared with a reference project. Trained in its own Python environment as a separate process so a crash can't take the app down. Full design history: <code>docs/MULTISONG_DETECTOR.md</code>.</p></div>
+</div>
+
+<h2 id="retrain">How to retrain</h2>
+<ul>
+  <li><b>From the app:</b> <code>/train</code> → <b>Retrain</b> (about 30 minutes; the page shows the log live). The current model stays in use until the new one passes its checks. <b>Retrain gaps</b> retrains the gap model in seconds, and it only goes live if it passes its safety limits.</li>
+  <li><b>Trying a change without touching the live model:</b> <code>.venv-train\Scripts\python.exe scripts\detector_train.py --out data\detector\some_name</code>, then compare its <code>metrics.json</code>. It appears in the notebook above when the guide's data is regenerated.</li>
+  <li><b>Trying a verdict change in minutes:</b> add <code>--from-oof data\detector\staging-d31 --no-final</code> to reuse an earlier run's held-out network scores (refused if your labels changed since).</li>
+</ul>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>scripts/detector_train.py</code>: everything on this page (labels, <code>splice</code>, <code>make_batch</code>, <code>DetectorNet</code>, <code>loss_fn</code>, folds, thresholds, export).</li>
+  <li><code>scripts/detector_harvest.py</code>: downloading and fingerprinting the training audio.</li>
+  <li><code>scripts/gap_train.py</code>: the gap model.</li>
+  <li><code>app/multisong/detector/service.py</code>: the labelling queue and saving labels.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/detector.js"></script>
+<script src="data/counts.js"></script>
+<script src="assets/guide.js"></script>
+<script src="assets/widgets.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, D = G.detector || {}, meta = D.meta || {}, c = G.counts || {};
+  const ns = "http://www.w3.org/2000/svg";
+  const S = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  const L = c.labels || {}, mc = (D.metrics || {}).counts || {};
+  document.getElementById("label-counts").textContent = `you've labelled ${L["multisong:multi"] || 0} videos multi-song and ${L["multisong:single"] || 0} single-song (${L["multisong:unsure"] || 0} "can't tell"). The live model trained on ${mc.positives} multi (${mc.tagged} tagged by you), ${mc.negatives} single, and a pool of ${mc.pool} clips.`;
+
+  // ---- sections → labels (a copy of signals.sections_to_labels)
+  function toLabels(secs, dur) {
+    secs = secs.map((x) => [Math.max(0, x[0]), Math.min(dur, x[1]), x[2]]).filter((x) => x[1] > x[0]).sort((a, b) => a[0] - b[0]);
+    const cuts = [];
+    for (let i = 0; i + 1 < secs.length; i++) { const [, a1, sa] = secs[i], [b0, , sb] = secs[i + 1]; if (sa === sb) continue; if (b0 - a1 <= 3) cuts.push((a1 + b0) / 2); else cuts.push(a1, b0); }
+    const gaps = []; let at = 0;
+    for (const [a, b] of secs) { if (a > at) gaps.push([at, a]); at = Math.max(at, b); }
+    if (dur > at) gaps.push([at, dur]);
+    return { cuts, gaps, songs: new Set(secs.map((x) => x[2])).size };
+  }
+  const SC = {
+    "Song A, talk, song B": [[0, 22, 1], [30, 60, 2]],
+    "Song A, talk, song A again": [[0, 22, 1], [30, 60, 1]],
+    "Song A straight into song B": [[0, 31, 1], [31, 60, 2]],
+    "Talk, one song, talk": [[8, 50, 1]],
+    "Crossfade: A overlaps B": [[0, 32, 1], [30, 60, 2]],
+  };
+  const sbtn = document.getElementById("sec-btns"), ssvg = document.getElementById("sec-svg"), ssay = document.getElementById("sec-say");
+  function showSec(name) {
+    const secs = SC[name], dur = 60, x = (t) => 20 + (t / dur) * 860, lab = toLabels(secs, dur);
+    ssvg.innerHTML = "";
+    ssvg.append(S("rect", { x: 20, y: 20, width: 860, height: 30, rx: 5, fill: "var(--panel-2)", stroke: "var(--line)" }));
+    for (const [a, b] of lab.gaps) ssvg.append(S("rect", { x: x(a), y: 20, width: x(b) - x(a), height: 30, fill: "var(--c-bg)", "fill-opacity": 0.25 }));
+    secs.forEach(([a, b, s], i) => { ssvg.append(S("rect", { x: x(a), y: 20 + (i % 2) * 2, width: x(b) - x(a), height: 26, rx: 4, fill: G.widgets.songColor(s), "fill-opacity": 0.85 })); ssvg.append(S("text", { x: (x(a) + x(b)) / 2, y: 38 + (i % 2) * 2, "text-anchor": "middle", fill: "#fff", "font-size": 12.5 }, "song " + s)); });
+    for (const t of lab.cuts) { ssvg.append(S("path", { d: `M${x(t)} 12V58`, stroke: "#ff9f1c", "stroke-width": 3 })); ssvg.append(S("text", { x: x(t), y: 74, "text-anchor": "middle", "font-size": 11.5, fill: "#ff9f1c" }, t.toFixed(1) + " s")); }
+    for (const [a, b] of lab.gaps) ssvg.append(S("text", { x: (x(a) + x(b)) / 2, y: 92, "text-anchor": "middle", "font-size": 11.5, class: "muted" }, "gap"));
+    ssay.innerHTML = `→ <b>${lab.songs}</b> song${lab.songs > 1 ? "s" : ""} (${lab.songs > 1 ? "multi-song" : "single-song"}), <b>${lab.cuts.length}</b> cut${lab.cuts.length === 1 ? "" : "s"} (orange), <b>${lab.gaps.length}</b> gap${lab.gaps.length === 1 ? "" : "s"} (grey). The gaps also teach the gap model what "no music" sounds like.`;
+    sbtn.querySelectorAll("button").forEach((b) => b.classList.toggle("primary", b.textContent === name));
+  }
+  Object.keys(SC).forEach((n) => sbtn.append(h("button", { class: "btn", type: "button", onclick: () => showSec(n) }, n)));
+  showSec("Song A, talk, song B");
+
+  // ---- splicing demo (same rules as splice(), simplified to pieces and joins)
+  const sp = document.getElementById("splice-svg"), say = document.getElementById("splice-say");
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function make(multi) {
+    sp.innerHTML = "";
+    let pieces = [], kind;
+    if (multi) {
+      const n = 2 + Math.floor(Math.random() * 6);
+      for (let i = 0; i < n; i++) pieces.push({ song: i + 1, len: Math.exp(rnd(Math.log(4), Math.log(30))), fade: i && Math.random() < 0.3 ? rnd(0.2, 2) : 0 });
+      kind = `${n} pieces of ${n} different songs`;
+    } else if (Math.random() < 0.5) {
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) pieces.push({ song: 1, len: rnd(4, 15), fade: 0, jump: i > 0 });
+      kind = `a jump-cut: ${n} pieces of the same song, out of order`;
+    } else { pieces.push({ song: 1, len: rnd(10, 60), fade: 0 }); kind = "one piece of one song"; }
+    let total = 0; pieces.forEach((p) => { p.at = total; total += p.len - p.fade / 2; });
+    const show = Math.min(total, 60), x = (t) => 20 + (t / 60) * 860;
+    sp.append(S("text", { x: 20, y: 14, "font-size": 11.5, class: "muted" }, "the clip (first 60 s)"));
+    pieces.forEach((p) => { if (p.at >= 60) return; sp.append(S("rect", { x: x(p.at), y: 22, width: Math.max(2, x(Math.min(p.at + p.len, 60)) - x(p.at)), height: 34, rx: 3, fill: G.widgets.songColor(p.song), "fill-opacity": 0.55 + 0.4 * ((p.song % 2) || 0.5), stroke: "var(--panel)", "stroke-width": 1.5 })); if (p.jump && p.at < 60) sp.append(S("text", { x: x(p.at) + 4, y: 44, "font-size": 11, fill: "#fff" }, "jump")); });
+    sp.append(S("text", { x: 20, y: 82, "font-size": 11.5, class: "muted" }, "the right answer per 0.256 s step"));
+    const cuts = multi ? pieces.slice(1).map((p) => p.at) : [];
+    const base = 140;
+    let d = "";
+    for (let t = 0; t <= show; t += 0.256) { let v = 0; for (const cc of cuts) v = Math.max(v, Math.exp(-(((t - cc) / 0.256) ** 2) / 2)); d += `${d ? "L" : "M"}${x(t).toFixed(1)} ${(base - v * 46).toFixed(1)}`; }
+    sp.append(S("path", { d: `M20 ${base}H880`, stroke: "var(--line)" }));
+    sp.append(S("path", { d, fill: "none", stroke: "var(--c-det)", "stroke-width": 2 }));
+    say.textContent = `This one: ${kind}${cuts.length ? `, ${cuts.length} change${cuts.length > 1 ? "s" : ""}` : ", so the right answer is \"no change anywhere\""}${pieces.some((p) => p.fade) ? " (some joins crossfade)" : ""}. Training makes thousands of these, different every time.`;
+  }
+  document.getElementById("mk-multi").onclick = () => make(true);
+  document.getElementById("mk-single").onclick = () => make(false);
+  make(true);
+
+  // ---- target bump
+  const bs = document.getElementById("bump-svg"), bx = (k) => 450 + k * 80, by = (v) => 140 - v * 110;
+  bs.append(S("path", { d: "M60 140H840", stroke: "var(--line-strong)" }));
+  for (let k = -5; k <= 5; k++) {
+    const v = Math.abs(k) <= 4 ? Math.exp(-(k * k) / 2) : 0;
+    bs.append(S("rect", { x: bx(k) - 22, y: by(v), width: 44, height: 140 - by(v), rx: 3, fill: "var(--c-det)", "fill-opacity": 0.75 }));
+    bs.append(S("text", { x: bx(k), y: 160, "text-anchor": "middle", "font-size": 11.5, class: "muted" }, (k > 0 ? "+" : "") + k));
+    if (v > 0.005) bs.append(S("text", { x: bx(k), y: by(v) - 6, "text-anchor": "middle", "font-size": 11.5 }, v.toFixed(2)));
+  }
+  bs.append(S("text", { x: 60, y: 16, "font-size": 12, class: "muted" }, "target chance by step from the cut (1 step = 0.256 s)"));
+
+  // ---- 5-fold diagram
+  const cs = document.getElementById("cv-svg");
+  for (let m = 0; m < 5; m++) {
+    cs.append(S("text", { x: 10, y: 34 + m * 34, "font-size": 12 }, `model ${m + 1}`));
+    for (let f = 0; f < 5; f++) {
+      const held = f === m;
+      cs.append(S("rect", { x: 90 + f * 150, y: 20 + m * 34, width: 144, height: 24, rx: 4, fill: held ? "var(--c-review)" : "var(--c-det)", "fill-opacity": held ? 0.9 : 0.25 }));
+      cs.append(S("text", { x: 162 + f * 150, y: 36 + m * 34, "text-anchor": "middle", "font-size": 11.5, fill: held ? "#fff" : "var(--fg)" }, held ? "scored, never seen" : `group ${f + 1}: train`));
+    }
+  }
+
+  // ---- PR demo + metrics table
+  G.widgets.prDemo(document.getElementById("pr"), D.oof, meta.threshold);
+  if (D.oof) document.getElementById("pr").append(h("p", { class: "small muted" }, `Scores from the evaluation run in data/detector/${D.oof.folder} (${D.oof.trained_at}); the live threshold ${meta.threshold != null ? meta.threshold.toFixed(3) : ""} was chosen by the same rule on the live model's run.`));
+  const T = (D.metrics || {}).table || {};
+  const NM = { "novelty baseline (no neural)": "Novelty curve only (no learning)", "caption text only": "Caption clues only", "novelty + caption": "Novelty + caption", "neural clip head": "Network: clip head", "neural boundary head (noisy-OR)": "Network: boundary head (noisy-OR)", "neural both heads": "Network: both heads", "stack: neural + novelty + caption": "The verdict: everything combined" };
+  const rows = Object.entries(T).map(([k, v]) => ({ name: NM[k] || k, ...v }));
+  const tb = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Using"), h("th", { class: "num" }, "AUC"), h("th", { class: "num" }, "AP"), h("th", { class: "num" }, "Recall at 80% precision"))));
+  const body = h("tbody", {});
+  rows.forEach((r) => body.append(h("tr", { class: r.name.startsWith("The verdict") ? "best" : "" }, h("td", {}, r.name), h("td", { class: "num" }, r.auc.toFixed(3)), h("td", { class: "num" }, r.ap.toFixed(3)), h("td", { class: "num" }, G.pct(r.recall_at_p80)))));
+  tb.append(body);
+  document.getElementById("table").append(h("div", { class: "tablewrap" }, tb));
+
+  // ---- thresholds
+  const op = (D.metrics || {}).operating_point || {}, gx = D.gap_metrics || {}, ss = (D.metrics || {}).smart_shazam || {};
+  document.getElementById("t-flag").textContent = op.threshold != null ? `${op.threshold} → precision ${op.precision}, recall ${op.recall}, flags ${G.pct(op.flag_rate_on_negatives, 1)} of singles` : "–";
+  document.getElementById("t-probe").textContent = meta.probe_threshold != null ? `threshold ${meta.probe_threshold}, gap ${meta.probe_max_gap} s → ${G.pct(ss.song_recall)} of songs with ${G.pct(ss.window_ratio)} of windows` : "–";
+  document.getElementById("t-gap").textContent = gx.threshold != null ? `${gx.threshold} → catches ${G.pct(gx.gap_recall)} of gaps, flags ${G.pct(gx.music_flagged, 1)} of music` : "–";
+
+  // ---- runs on disk
+  const rb = document.getElementById("runs");
+  const runs = D.runs || [];
+  const t2 = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Folder"), h("th", {}, "Trained"), h("th", {}, "Data"), h("th", { class: "num" }, "Verdict AUC"), h("th", { class: "num" }, "AP"), h("th", {}, "Flag point"), h("th", {}, "Notes"))));
+  const b2 = h("tbody", {});
+  for (const r of runs) {
+    const st = (r.table || {})["stack: neural + novelty + caption"] || {}, gp = (r.table || {})["stack + no-music features (D31)"];
+    const p = r.operating_point || {};
+    b2.append(h("tr", { class: r.live ? "best" : "" }, h("td", {}, h("code", {}, r.folder), r.live ? h("div", { class: "small" }, "← live") : null), h("td", { class: "small" }, r.trained_at || "–"),
+      h("td", { class: "small" }, r.counts ? `${r.counts.positives} multi · ${r.counts.negatives} single` : "–"),
+      h("td", { class: "num" }, st.auc != null ? st.auc.toFixed(3) : "–"), h("td", { class: "num" }, st.ap != null ? st.ap.toFixed(3) : "–"),
+      h("td", { class: "small" }, p.threshold != null ? `${p.threshold} (P ${p.precision}, R ${p.recall})` : "–"),
+      h("td", { class: "small" }, [gp ? `with no-music inputs: AUC ${gp.auc.toFixed(3)}, AP ${gp.ap.toFixed(3)}` : "", r.has_network ? "" : "verdict-only run (no network exported)"].filter(Boolean).join(" · "))));
+  }
+  t2.append(b2);
+  rb.append(h("div", { class: "tablewrap" }, t2));
+})();
+</script>
+</body>
+</html>

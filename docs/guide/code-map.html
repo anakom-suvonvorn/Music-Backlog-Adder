@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the code is organised · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">03 · Start here</span>
+<h1>How the code is organised</h1>
+<p class="lead">Every file in the project: what it's for, how big it is, and the functions inside, each with its own one-line description.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>All the app's code is in <code>app/</code>, one folder per job. <code>app/main.py</code> holds every URL the app answers; each route hands the real work to a "service" module (<code>review.py</code>, <code>picker.py</code>, <code>resolve/</code>, <code>ytmusic/</code>…). <code>app/db/</code> defines the tables. Pages are templates in <code>app/web/templates/</code>. Standalone programs, like training the detector, are in <code>scripts/</code>. Your data and secrets are in <code>data/</code> and a few root files, none of which go into git.</p>
+</div>
+
+<h2 id="folders">The folders, and what calls what</h2>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="deps-svg" data-arrows viewBox="0 0 900 360" style="min-width:680px" role="img" aria-label="Which folders call which">
+    <g class="p-web"><rect class="pbox" x="330" y="10" width="240" height="50" rx="9"/><text x="450" y="32" text-anchor="middle" font-weight="700" class="mono">app/main.py</text><text x="450" y="50" text-anchor="middle" font-size="12">every route · startup</text></g>
+    <g class="p-web"><rect class="pbox" x="620" y="10" width="270" height="50" rx="9"/><text x="755" y="32" text-anchor="middle" font-weight="700" class="mono">app/web/templates/</text><text x="755" y="50" text-anchor="middle" font-size="12">the pages (Jinja + inline JS)</text></g>
+    <path class="wire" d="M570 35H618"/>
+    <g class="p-bg"><rect class="pbox" x="10" y="10" width="270" height="50" rx="9"/><text x="145" y="32" text-anchor="middle" font-weight="700" class="mono">app/workers.py · screener.py</text><text x="145" y="50" text-anchor="middle" font-size="12">background threads</text></g>
+    <path class="wire" d="M450 60V96"/><path class="wire" d="M145 60V96"/>
+    <g font-size="12.5">
+      <g class="p-review"><rect class="pbox" x="10" y="98" width="200" height="60" rx="8"/><text x="110" y="122" text-anchor="middle" class="mono" font-weight="600">review.py · picker.py</text><text x="110" y="141" text-anchor="middle">suggest.py · analytics.py</text></g>
+      <g class="p-sources"><rect class="pbox" x="225" y="98" width="140" height="60" rx="8"/><text x="295" y="122" text-anchor="middle" class="mono" font-weight="600">ingest/</text><text x="295" y="141" text-anchor="middle" class="mono">normalize/</text></g>
+      <g class="p-resolve"><rect class="pbox" x="380" y="98" width="140" height="60" rx="8"/><text x="450" y="122" text-anchor="middle" class="mono" font-weight="600">resolve/</text><text x="450" y="141" text-anchor="middle" class="mono">llm/</text></g>
+      <g class="p-yt"><rect class="pbox" x="535" y="98" width="150" height="60" rx="8"/><text x="610" y="122" text-anchor="middle" class="mono" font-weight="600">ytmusic/</text><text x="610" y="141" text-anchor="middle" class="mono">ytmusic/backends/</text></g>
+      <g class="p-multi"><rect class="pbox" x="700" y="98" width="190" height="60" rx="8"/><text x="795" y="122" text-anchor="middle" class="mono" font-weight="600">multisong/</text><text x="795" y="141" text-anchor="middle" class="mono">multisong/detector/</text></g>
+    </g>
+    <path class="wire" d="M450 158V194"/>
+    <g class="p-db"><rect class="pbox" x="250" y="196" width="400" height="56" rx="9"/><text x="450" y="219" text-anchor="middle" font-weight="700" class="mono">app/db/  (models.py · session.py)</text><text x="450" y="238" text-anchor="middle" font-size="12">tables as Python classes · the connection · migrations · settings</text></g>
+    <g><rect class="box" x="10" y="282" width="270" height="62" rx="9"/><text x="145" y="306" text-anchor="middle" font-weight="700" class="mono">app/config.py</text><text x="145" y="325" text-anchor="middle" font-size="12">paths · first-run settings · used by all</text></g>
+    <g class="p-det"><rect class="pbox" x="300" y="282" width="300" height="62" rx="9"/><text x="450" y="306" text-anchor="middle" font-weight="700" class="mono">scripts/</text><text x="450" y="325" text-anchor="middle" font-size="12">training · harvest · setup · migrations · guide data</text></g>
+    <g><rect class="box" x="620" y="282" width="270" height="62" rx="9"/><text x="755" y="306" text-anchor="middle" font-weight="700" class="mono">data/  (not in git)</text><text x="755" y="325" text-anchor="middle" font-size="12">backlog.db · sources · logs · detector files</text></g>
+    <path class="wire dash noarrow" d="M650 224H755V280"/>
+  </svg>
+  </div>
+  <figcaption>Arrows point from the caller to what it uses. Services also use each other (review uses ytmusic to add; multisong uses ytmusic to match). <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+
+<div class="callout analogy"><b>a building directory.</b> <code>main.py</code> is the reception desk: it knows which office handles every request, but does no work itself. Each folder in <code>app/</code> is an office. <code>app/db/</code> is the filing room everyone shares.</div>
+
+<h2 id="size">Where the code is</h2>
+<p>Lines of code per folder <span class="badge-gen">generated <span data-gen-date></span></span>:</p>
+<div id="sizes"></div>
+
+<h2 id="files">Every file</h2>
+<p>Click a file to see its description (the comment at the top of the file, written to explain <i>why</i> it exists) and every function in it, with the line it starts on. The filter searches file names, descriptions and function names.</p>
+<div class="controls"><input type="search" id="filter" placeholder="Filter: e.g. snooze, shazam, picker…" aria-label="Filter files" style="min-width:260px"><span id="fcount" class="small muted"></span><button class="btn" type="button" id="openall">Open all</button></div>
+<div id="tree" class="filelist"></div>
+
+<h2 id="reading-code">How to read the code</h2>
+<ol>
+  <li><b>Start from what you see.</b> Find the page's URL in <a href="reference.html#routes">the routes list</a>; it names the function in <code>main.py</code> and its line.</li>
+  <li><b>Follow the call.</b> The route is a few lines that call a service, like <code>review.snooze_link(s, link_id)</code>. That's where the logic is.</li>
+  <li><b>Read the docstrings and comments.</b> They explain why, and often cite the bug or decision behind a line (<code>B14</code>, <code>D10</code>). Look those up in <a href="history.html">Why it's like this</a>.</li>
+  <li><b>Check the data.</b> Open Drizzle Studio on the table the code touches. Real rows make the code concrete.</li>
+</ol>
+<div class="callout warn"><b>Names that look alike.</b> <code>app/review.py</code> is the review <i>service</i>; <code>app/web/templates/review.html</code> is the review <i>page</i>. <code>multisong/pipeline.py</code> finds songs; <code>multisong/detector/</code> only predicts whether there are several. <code>scripts/detector_train.py</code> trains; <code>app/multisong/detector/model.py</code> runs what training produced.</div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/files.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, files = G.files || [];
+  // Hand-written: what each folder is for (the file list itself is generated).
+  const FOLDERS = {
+    "": ["web", "The project root: launchers, the command-line tool, requirements, and the instructions for Claude."],
+    "app": ["web", "The application. main.py has every route; the loose modules are services used by several routes."],
+    "app/db": ["db", "The tables (models.py) and the database connection, migrations and settings helpers (session.py)."],
+    "app/ingest": ["sources", "Reading your source files. One parser per kind; runner.py turns what they read into mentions and links."],
+    "app/normalize": ["sources", "Turning messy URLs and text into one stable key per item."],
+    "app/resolve": ["resolve", "Working out the song(s) for an item: one resolver per kind of link, plus remix originals and tag-driven retries."],
+    "app/ytmusic": ["yt", "Everything YouTube Music: search, matching, the playlist cache, adding, liking, logging in, connection health."],
+    "app/ytmusic/backends": ["yt", "The four ways of logging in to YouTube, each behind the same small interface."],
+    "app/llm": ["resolve", "Language-model plumbing: one entry point, prompts, the local (Ollama) and API (Claude) paths, a cache."],
+    "app/multisong": ["multi", "The multi-song pipeline: download, comments, OCR, Shazam windows, the final LLM pass."],
+    "app/multisong/detector": ["det", "The neural detector as the app runs it: features, the ONNX model, the gap model, scoring, the screener."],
+    "app/web/templates": ["web", "The pages. Jinja templates with their own CSS and JavaScript inside; base.html is the shared frame and menu."],
+    "scripts": ["det", "Standalone programs: detector harvest and training, gap training, auth setup, one-off migrations, and this guide's generator."],
+  };
+  const byDir = {};
+  for (const f of files) {
+    const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
+    (byDir[dir] = byDir[dir] || []).push(f);
+  }
+  const dirs = Object.keys(byDir).sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
+
+  // sizes
+  const sizes = document.getElementById("sizes");
+  const totals = dirs.map((d) => [d, byDir[d].reduce((a, f) => a + (f.path.endsWith(".py") || f.path.endsWith(".html") ? f.lines : 0), 0)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  const mx = Math.max(...totals.map((t) => t[1]));
+  for (const [d, n] of totals) {
+    const part = (FOLDERS[d] || ["web"])[0];
+    sizes.append(h("div", { style: "display:flex;gap:10px;align-items:center;margin:3px 0;font-size:13.5px" },
+      h("code", { style: "min-width:190px;background:none" }, (d || "(root)") + "/"),
+      h("div", { style: `height:12px;border-radius:3px;background:var(--c-${part});width:${Math.max(2, (n / mx) * 60)}%` }),
+      h("span", { class: "muted" }, G.fmt(n))));
+  }
+  sizes.append(h("p", { class: "small muted" }, `Python and template lines only. ${G.fmt(totals.reduce((a, t) => a + t[1], 0))} in total.`));
+
+  // tree
+  const tree = document.getElementById("tree");
+  const nodes = [];
+  for (const d of dirs) {
+    const [part, about] = FOLDERS[d] || ["web", ""];
+    const sec = h("section", { "data-dir": d, style: `--part:var(--c-${part})` });
+    sec.append(h("h3", { id: "dir-" + (d || "root").replace(/\//g, "-") }, h("span", { class: "names" }, about), (d || "(project root)") + "/"));
+    for (const f of byDir[d].sort((a, b) => a.path.localeCompare(b.path))) {
+      const name = f.path.split("/").pop();
+      const firstLine = (f.doc || "").split(/\n\s*\n/)[0].replace(/\s+/g, " ").trim();
+      const det = h("details", { class: "file", id: f.path });
+      det.append(h("summary", {}, h("code", {}, name), h("span", { class: "ln" }, G.fmt(f.lines) + " lines"), firstLine ? h("span", { class: "d" }, firstLine.length > 200 ? firstLine.slice(0, 200) + "…" : firstLine) : null));
+      const body = h("div", { class: "body" });
+      if (f.doc && f.doc.length > firstLine.length + 5) body.append(h("pre", {}, f.doc));
+      if (f.rendered_by && f.rendered_by.length) body.append(h("p", {}, "Rendered by: ", ...f.rendered_by.flatMap((r, i) => [i ? ", " : "", h("code", {}, r)])));
+      if (f.defs && f.defs.length) {
+        const ul = h("ul", { class: "defs" });
+        for (const d2 of f.defs) ul.append(h("li", {}, h("code", {}, (d2.kind === "class" ? "class " : "") + d2.name), h("span", { class: "small" }, ` · line ${d2.line}`), d2.doc ? h("div", { class: "small muted" }, d2.doc) : null));
+        body.append(ul);
+      }
+      det.append(body);
+      sec.append(det);
+      nodes.push([det, (f.path + " " + f.doc + " " + (f.defs || []).map((x) => x.name + " " + x.doc).join(" ")).toLowerCase(), sec]);
+    }
+    tree.append(sec);
+  }
+  const input = document.getElementById("filter"), count = document.getElementById("fcount");
+  function filter() {
+    const q = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let n = 0;
+    const live = new Set();
+    for (const [det, text, sec] of nodes) {
+      const ok = !q.length || q.every((w) => text.includes(w));
+      det.classList.toggle("hide", !ok);
+      if (ok) { n++; live.add(sec); }
+      if (q.length && ok) det.open = true;
+    }
+    tree.querySelectorAll("section").forEach((s) => s.classList.toggle("hide", !live.has(s)));
+    count.textContent = `${n} of ${nodes.length} files`;
+  }
+  input.addEventListener("input", filter);
+  document.getElementById("openall").onclick = () => nodes.forEach(([d]) => (d.open = true));
+  filter();
+  if (location.hash) { const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el && el.tagName === "DETAILS") { el.open = true; } }
+})();
+</script>
+</body>
+</html>

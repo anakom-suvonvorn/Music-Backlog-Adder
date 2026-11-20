@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routes, tables, settings · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">19 · Reference</span>
+<h1>Routes, tables, settings</h1>
+<p class="lead">Generated lists of everything the app is made of, straight from the code and your database. Rerun <code>scripts/build_guide_data.py</code> and these are current again.</p>
+<p><span class="badge-gen">generated <span data-gen-date></span></span></p>
+
+<h2 id="settings"><span class="names">settings table · config.DEFAULT_SETTINGS</span>Every setting</h2>
+<p>Settings live in the database (so you change them on the Setup page, not in code). "Now" is your database's value; "Default" is what a fresh install starts with; the description is the comment in <code>app/config.py</code>.</p>
+<div id="settings-t"></div>
+
+<h2 id="routes"><span class="names">app/main.py</span>Every route</h2>
+<p>See <a href="web.html#routes">How a click becomes a page</a> for what the kinds mean.</p>
+<div id="routes-t"></div>
+
+<h2 id="tables"><span class="names">app/db/models.py</span>Every table</h2>
+<p>Columns and their notes are on <a href="database.html#every-table">the database page</a>.</p>
+<div id="tables-t"></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/routes.js"></script>
+<script src="data/schema.js"></script>
+<script src="data/settings.js"></script>
+<script src="assets/guide.js"></script>
+<script src="assets/widgets.js"></script>
+<script>
+(function () {
+  const G = GUIDE, W = G.widgets;
+  W.table(document.getElementById("settings-t"), [
+    { key: "key", label: "Setting", render: (s) => `<code>${G.esc(s.key)}</code>` },
+    { key: "current", label: "Now", render: (s) => { const changed = s.current != null && s.current !== s.default; return `<code>${G.esc(s.current ?? "–")}</code>${changed ? ' <span class="chip warn">changed</span>' : ""}`; } },
+    { key: "default", label: "Default", render: (s) => `<code>${G.esc(s.default)}</code>` },
+    { key: "note", label: "What it's for", render: (s) => G.esc(s.note) + (s.on_setup ? "" : ' <span class="small muted">(not a Setup field)</span>') },
+  ], G.settings || [], { placeholder: "Filter settings" });
+  const chip = { page: "ok", action: "warn", data: "info", files: "" };
+  W.table(document.getElementById("routes-t"), [
+    { key: "path", label: "URL", render: (r) => `<code>${G.esc(r.methods.join("/"))} ${G.esc(r.path)}</code>`, text: (r) => r.methods.join(" ") + " " + r.path },
+    { key: "kind", label: "Kind", render: (r) => `<span class="chip ${chip[r.kind]}">${r.kind}</span>` },
+    { key: "fn", label: "Function", render: (r) => r.fn ? `<code>${G.esc(r.fn)}</code> <span class="small muted">main.py:${r.line}</span>` : "" },
+    { key: "doc", label: "Description", render: (r) => G.esc(r.doc) + (r.templates.length ? `<div class="small muted">renders ${r.templates.map(G.esc).join(", ")}</div>` : "") },
+  ], G.routes || [], { placeholder: "Filter routes" });
+  W.table(document.getElementById("tables-t"), [
+    { key: "name", label: "Table", render: (t) => `<a href="database.html#t-${t.name}"><code>${G.esc(t.name)}</code></a>` },
+    { key: "rows", label: "Rows now", num: true, render: (t) => G.fmt(t.rows) },
+    { key: "cols", label: "Columns", num: true, render: (t) => String(t.columns.length), text: (t) => "" },
+    { key: "doc", label: "What it holds" },
+  ], (G.schema || {}).tables || [], { placeholder: "Filter tables" });
+})();
+</script>
+</body>
+</html>

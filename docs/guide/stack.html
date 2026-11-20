@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The tech stack, from zero · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">02 · Start here</span>
+<h1>The tech stack, from zero</h1>
+<p class="lead">Every tool the app is built from: what it is, an everyday comparison, what it does in this app, and where to find it.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>The app is <b>Python</b>. <b>FastAPI</b> (served by <b>Uvicorn</b>) answers the browser; <b>Jinja</b> templates build the pages; <b>SQLAlchemy</b> stores everything in one <b>SQLite</b> file. For the outside world it leans on ready-made tools: <b>yt-dlp</b> downloads, <b>ffmpeg</b> converts audio, <b>Shazam</b> recognises songs, <b>ytmusicapi</b> and the <b>YouTube Data API</b> handle YouTube Music, <b>RapidOCR</b> reads on-screen text, and an <b>LLM</b> (Claude, or a local one via Ollama) writes up multi-song results. The detector is trained with <b>PyTorch</b> and run with <b>onnxruntime</b>.</p>
+</div>
+
+<h2 id="where">What runs where</h2>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="where-svg" data-arrows viewBox="0 0 900 420" style="min-width:700px" role="img" aria-label="Programs on your computer and services outside it">
+    <rect x="8" y="8" width="600" height="404" rx="14" fill="none" stroke="var(--line-strong)" stroke-dasharray="6 5"/>
+    <text x="24" y="32" font-weight="700">Your computer</text>
+    <g class="p-review"><rect class="pbox" x="24" y="46" width="150" height="62" rx="9"/><text x="99" y="72" text-anchor="middle" font-weight="600">Browser</text><text x="99" y="90" text-anchor="middle" font-size="12">HTML · CSS · JS</text></g>
+    <path class="wire" d="M174 77H210"/>
+    <rect x="212" y="46" width="384" height="250" rx="12" class="box2"/>
+    <text x="226" y="68" font-weight="700" font-size="13.5">One Python process (pythonw · .venv)</text>
+    <g class="p-web"><rect class="pbox" x="226" y="80" width="170" height="46" rx="8"/><text x="311" y="100" text-anchor="middle" font-weight="600" font-size="13">Uvicorn</text><text x="311" y="116" text-anchor="middle" font-size="11.5">listens on :8077</text></g>
+    <g class="p-web"><rect class="pbox" x="412" y="80" width="170" height="46" rx="8"/><text x="497" y="100" text-anchor="middle" font-weight="600" font-size="13">FastAPI + Jinja</text><text x="497" y="116" text-anchor="middle" font-size="11.5">routes → pages</text></g>
+    <path class="wire" d="M396 103H410"/>
+    <g class="p-resolve"><rect class="pbox" x="226" y="138" width="356" height="46" rx="8"/><text x="404" y="158" text-anchor="middle" font-weight="600" font-size="13">Your app code (app/)</text><text x="404" y="174" text-anchor="middle" font-size="11.5">ingest · resolve · ytmusic · review · multisong · detector (numpy + onnxruntime)</text></g>
+    <g class="p-bg"><rect class="pbox" x="226" y="196" width="170" height="46" rx="8"/><text x="311" y="216" text-anchor="middle" font-weight="600" font-size="13">Background threads</text><text x="311" y="232" text-anchor="middle" font-size="11.5">worker · screener · jobs</text></g>
+    <g class="p-db"><rect class="pbox" x="412" y="196" width="170" height="46" rx="8"/><text x="497" y="216" text-anchor="middle" font-weight="600" font-size="13">SQLAlchemy</text><text x="497" y="232" text-anchor="middle" font-size="11.5">Python ↔ database</text></g>
+    <text x="404" y="270" text-anchor="middle" font-size="11.5" class="muted">libraries inside: yt-dlp · ytmusicapi · shazamio · google-api · RapidOCR · httpx</text>
+    <g class="p-db"><rect class="pbox" x="412" y="316" width="170" height="44" rx="8"/><text x="497" y="336" text-anchor="middle" font-weight="600" font-size="13">data/backlog.db</text><text x="497" y="351" text-anchor="middle" font-size="11.5">SQLite file</text></g>
+    <path class="wire" d="M497 242V314"/>
+    <g><rect class="box" x="24" y="132" width="150" height="40" rx="8"/><text x="99" y="157" text-anchor="middle" font-size="12.5">ffmpeg (audio, frames)</text></g>
+    <g><rect class="box" x="24" y="182" width="150" height="40" rx="8"/><text x="99" y="207" text-anchor="middle" font-size="12.5">Node.js (YouTube, Drizzle)</text></g>
+    <g><rect class="box" x="24" y="232" width="150" height="40" rx="8"/><text x="99" y="257" text-anchor="middle" font-size="12.5">Ollama (local LLM, off)</text></g>
+    <path class="wire dash" d="M210 152H176"/><path class="wire dash" d="M210 202H176"/><path class="wire dash" d="M210 252H176"/>
+    <g class="p-det"><rect class="pbox" x="24" y="316" width="372" height="80" rx="9"/><text x="210" y="340" text-anchor="middle" font-weight="600" font-size="13">Training: a second Python (.venv-train), only when you press Retrain</text><text x="210" y="360" text-anchor="middle" font-size="12">PyTorch on the RTX 3050 · scikit-learn · exports detector.onnx</text><text x="210" y="378" text-anchor="middle" font-size="12">which the app then loads</text></g>
+    <path class="wire dash" d="M396 356H410"/>
+    <text x="630" y="32" font-weight="700">The internet</text>
+    <g class="p-yt" font-size="12.5">
+      <rect class="pbox" x="630" y="46" width="260" height="44" rx="8"/><text x="760" y="73" text-anchor="middle">Instagram (reels, with your cookies)</text>
+      <rect class="pbox" x="630" y="100" width="260" height="44" rx="8"/><text x="760" y="127" text-anchor="middle">YouTube (videos, oEmbed, comments)</text>
+      <rect class="pbox" x="630" y="154" width="260" height="44" rx="8"/><text x="760" y="181" text-anchor="middle">YouTube Music search (no login)</text>
+      <rect class="pbox" x="630" y="208" width="260" height="44" rx="8"/><text x="760" y="235" text-anchor="middle">YouTube Data API (your playlists)</text>
+      <rect class="pbox" x="630" y="262" width="260" height="44" rx="8"/><text x="760" y="289" text-anchor="middle">Shazam (song recognition)</text>
+      <rect class="pbox" x="630" y="316" width="260" height="44" rx="8"/><text x="760" y="343" text-anchor="middle">Anthropic (Claude API, optional)</text>
+    </g>
+    <path class="wire" d="M596 180H628"/>
+  </svg>
+  </div>
+  <figcaption>Everything left of the line is on your machine and works offline, except fetching from the services on the right. <span class="badge-hand">Hand-drawn, checked against requirements.txt 2026-11-21</span></figcaption>
+</figure>
+
+<h2 id="python"><span class="names">.venv · requirements.txt · uv</span>Python, and its two environments</h2>
+<p><span class="t" data-t="python">Python</span> is the language for everything except a little JavaScript in the pages. Its strength here is libraries: almost every hard problem (downloading a reel, recognising a song, talking to YouTube) is solved by someone else's library, and the app's own code is mostly the glue, the rules and the database.</p>
+<p>A Python project keeps its libraries in a <b>virtual environment</b>, a private folder so different projects can't break each other. This project has two:</p>
+<div class="split">
+  <div class="card"><h4><code>.venv</code></h4><p>What the app runs on. The libraries in <code>requirements.txt</code>: the web framework, the database library, yt-dlp, Shazam, the Google client, onnxruntime, numpy… Light enough to start in seconds.</p></div>
+  <div class="card"><h4><code>.venv-train</code></h4><p>Only for training the detector: PyTorch with GPU support (about 2.5 GB), scikit-learn, onnx. Listed in <code>requirements-train.txt</code>. The app never imports it; the Retrain button starts it as a separate program.</p></div>
+</div>
+<div class="callout why"><b>Why two?</b> PyTorch is huge and heavy. Keeping it out of the app means a faster start, and a training run that crashes or runs out of memory can't take the app down with it (it once did, in bug <a href="history.html#B19">B19</a>). See <a href="history.html#D25">D25</a>.</div>
+<p>Libraries are installed with <code>uv</code>, a fast installer. Rule from experience: <b>stop the app before installing anything into <code>.venv</code></b>. Upgrading yt-dlp while the server ran once half-broke the environment (<a href="history.html#B25">B25</a>).</p>
+
+<h2 id="fastapi"><span class="names">fastapi · uvicorn · jinja2 · python-multipart</span>The web part: FastAPI, Uvicorn and Jinja</h2>
+<div class="callout analogy"><b>a restaurant again.</b> Uvicorn is the front door and the person who takes orders off the street. FastAPI reads each order ("GET /review") and sends it to the right cook (a Python function). Jinja is the plating: it takes the cooked data and arranges it into a page.</div>
+<p>A <span class="t" data-t="route">route</span> in this app looks like this (simplified from <code>app/main.py</code>):</p>
+<pre><code>@app.post("/review/skip")                       # when the browser POSTs to /review/skip…
+def review_skip(link_id: int = Form(...)):      # …call this, with the form's link_id
+    with get_session() as s:                    # open the database
+        review.snooze_link(s, link_id)          # the real work lives in a service
+    return RedirectResponse("/review", status_code=303)   # then: go and load the next item</code></pre>
+<p>FastAPI reads the form field <code>link_id</code>, checks it's a number, and passes it in. <code>python-multipart</code> is the small library that lets it read forms and file uploads.</p>
+<p>Pages are built with <span class="t" data-t="jinja">Jinja templates</span> in <code>app/web/templates/</code>. A template is HTML with holes:</p>
+<pre><code>&lt;h2&gt;{{ card.songs|length }} detected song{{ 's' if card.songs|length != 1 }}&lt;/h2&gt;
+{% for s in card.songs %}
+  &lt;div class="song"&gt;{{ s.song.title }} — {{ s.song.artist }}&lt;/div&gt;
+{% endfor %}</code></pre>
+<p>More in <a href="web.html">How a click becomes a page</a>.</p>
+
+<h2 id="browser"><span class="names">HTML · CSS · vanilla JavaScript</span>The browser side: plain HTML, CSS and JavaScript</h2>
+<p>The browser gets ready-made <span class="t" data-t="html">HTML</span> from the server. Styling (<span class="t" data-t="css">CSS</span>) and the small amount of <span class="t" data-t="js">JavaScript</span> live inside each template. There is <b>no React, no build step, no bundler</b>: what's in the template file is exactly what the browser runs.</p>
+<p>JavaScript is used only where a plain page can't do the job:</p>
+<ul>
+  <li>progress bars that ask the server for updates every second (<span class="t" data-t="polling">polling</span>);</li>
+  <li>the live song search in review, and the "Adding 2 of 5" overlay;</li>
+  <li>the dashboard charts (drawn by hand on a canvas, no chart library);</li>
+  <li>the labelling timeline on <code>/train/multisong</code>, with its keyboard shortcuts.</li>
+</ul>
+<div class="callout why"><b>Why no framework?</b> For one person's tool on one machine, a framework adds a toolchain, a build step and a second copy of the app's state in the browser, with bugs that come from keeping the two in sync. Plain forms are slower to make fancy but easy to follow: every action is one request you can read in <code>main.py</code>. Decision <a href="history.html#D1">D1</a>.</div>
+
+<h2 id="sqlite"><span class="names">sqlalchemy · SQLite · data/backlog.db</span>The database: SQLite through SQLAlchemy</h2>
+<p><span class="t" data-t="sqlite">SQLite</span> is a database that is just a file, <code>data/backlog.db</code>. No database server to install or keep running; copying the file is a backup.</p>
+<p><span class="t" data-t="sqlalchemy">SQLAlchemy</span> lets the code treat rows as Python objects. Each table is a class in <code>app/db/models.py</code>:</p>
+<pre><code>class Link(Base):
+    __tablename__ = "links"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))          # ig_reel | yt_video | text | …
+    times_mentioned: Mapped[int] = mapped_column(Integer, default=1)
+    fetch_status: Mapped[str] = mapped_column(String(16), default="pending")</code></pre>
+<p>…so code can say <code>link.times_mentioned += 1</code> and SQLAlchemy writes the SQL. More in <a href="database.html">The database</a>.</p>
+<div class="callout why"><b>Why not a "real" database like Postgres?</b> It would need its own server process, setup and upkeep, for one user and a few thousand rows. The cost of SQLite is that only one part of the app can write at a time; the app handles that by saving often (<a href="history.html#D2">D2</a>, <a href="history.html#B1">B1</a>).</div>
+
+<h2 id="outside"><span class="names">yt-dlp · ffmpeg · shazamio · ytmusicapi · google-api-python-client · httpx · rapidocr</span>The tools that reach the outside world</h2>
+<div class="cards">
+  <div class="card"><h4>yt-dlp</h4><p>Downloads audio and video from Instagram, YouTube and hundreds of sites, and reads titles, descriptions, chapters and comments.</p><p class="what">Instagram resolving, the multi-song pipeline, the detector's audio. YouTube needs Node.js for its challenges (<a href="history.html#B21">B21</a>).</p></div>
+  <div class="card"><h4>ffmpeg</h4><p>The universal audio/video converter, a separate program the app calls.</p><p class="what">Converts audio to mp3 for Shazam, to 16 kHz for the detector, cuts 10 s clips, grabs frames for OCR.</p></div>
+  <div class="card"><h4>shazamio</h4><p>An unofficial library for the Shazam service: send audio, get a song.</p><p class="what">How most of your reels are identified (2,347 songs so far). Every call has a 45 s timeout (<a href="history.html#B20">B20</a>).</p></div>
+  <div class="card"><h4>ytmusicapi</h4><p>An unofficial library that talks to YouTube Music the way its website does.</p><p class="what">Used without logging in, for search: free, no quota, finds the proper "song" version.</p></div>
+  <div class="card"><h4>google-api-python-client</h4><p>Google's official library for the YouTube Data API, plus <code>google-auth-oauthlib</code> for logging in.</p><p class="what">Reading your playlists, adding to them, liking songs.</p></div>
+  <div class="card"><h4>httpx</h4><p>A library for making web requests from Python.</p><p class="what">oEmbed lookups (a link's title), and talking to Ollama.</p></div>
+  <div class="card"><h4>RapidOCR</h4><p>Reads text in images, running on onnxruntime.</p><p class="what">The multi-song pipeline reads song names shown on screen in video frames.</p></div>
+</div>
+
+<h2 id="ml"><span class="names">numpy · onnxruntime · torch · scikit-learn · onnx</span>The machine-learning tools</h2>
+<div class="cards">
+  <div class="card"><h4>numpy</h4><p>Fast maths on big grids of numbers. A spectrogram is a numpy array.</p><p class="what">Both the app and training: spectrograms, the novelty curve, the gap model.</p></div>
+  <div class="card"><h4>PyTorch</h4><p>The library for building and training neural networks, on the GPU.</p><p class="what">Training only (<code>.venv-train</code>).</p></div>
+  <div class="card"><h4>scikit-learn</h4><p>Classic machine learning: logistic regression, cross-validation, scoring.</p><p class="what">Training only: the verdict formula, the gap model, honest scoring.</p></div>
+  <div class="card"><h4>ONNX + onnxruntime</h4><p>A portable file format for a trained network, and the light library that runs one on the CPU.</p><p class="what">Training saves <code>detector.onnx</code>; the app runs it without PyTorch.</p></div>
+</div>
+<p>All of this is explained from scratch in <a href="detector.html">The detector</a> and <a href="training.html">How it learns</a>.</p>
+
+<h2 id="llm"><span class="names">anthropic · Ollama</span>Language models</h2>
+<p>An <span class="t" data-t="llm">LLM</span> is used in exactly one live place: the multi-song pipeline's final step, which reads all the evidence and writes the song list. It prefers <b>Claude</b> through the <code>anthropic</code> library (if <code>anthropic_key.txt</code> exists), then a small model on your own GPU through <b>Ollama</b>, then just Shazam's hits. General LLM resolving exists in <code>app/llm/</code> but is switched off (<code>llm_mode = pure_only</code>), because guessing a song from an empty caption gave invented answers (<a href="history.html#B6">B6</a>, <a href="history.html#D6">D6</a>).</p>
+
+<h2 id="tools"><span class="names">Node.js · Drizzle Studio · git · Windows .bat · PowerShell</span>The tools around the app</h2>
+<ul>
+  <li><b>Node.js</b> isn't part of the app, but two things need it: yt-dlp uses it to solve YouTube's JavaScript challenges, and <b>Drizzle Studio</b> (<code>Open DB Studio.bat</code>) is a Node tool for browsing the database.</li>
+  <li><b>git</b> keeps the history of the code. Secrets (cookies, tokens, keys) and <code>data/</code> are never committed.</li>
+  <li><b>Windows launchers:</b> <code>Start Music Backlog Adder.bat</code> uses PowerShell to start <code>pythonw</code> with no window. Details in <a href="running.html">Running and operating it</a>.</li>
+</ul>
+
+<h2 id="learning">If you want to learn it properly, in this order</h2>
+<ol>
+  <li><b>Python basics</b>: functions, lists and dicts, classes, <code>with</code> blocks, imports. Enough to read <code>app/review.py</code>.</li>
+  <li><b>How the web works</b>: <span class="t" data-t="http">HTTP requests</span>, GET vs POST, forms, status codes, redirects. Then read <a href="web.html">How a click becomes a page</a> next to <code>app/main.py</code>.</li>
+  <li><b>SQL</b>: tables, rows, keys, <code>select … where … join</code>. Open Drizzle Studio and look at real rows while reading <a href="database.html">The database</a>.</li>
+  <li><b>SQLAlchemy sessions</b>: what commit and flush mean. This is where most of this app's subtle bugs lived.</li>
+  <li><b>Threads</b>: what it means for two things to run at once, and why locks exist (<a href="background.html">Background work</a>).</li>
+  <li><b>Machine learning, intuitively</b>: what training, a loss and overfitting are. <a href="training.html">How it learns</a> covers this from zero.</li>
+</ol>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>requirements.txt</code>: the app's libraries, grouped by what they're for. <code>requirements-train.txt</code>: training's.</li>
+  <li><code>app/config.py</code>: where every file and folder lives, and first-run default settings.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>
