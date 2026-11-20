@@ -32,6 +32,7 @@ Doc index:
 | `docs/DECISIONS.md` | Why it's built this way (D1…). Consult before reversing a decision. |
 | `docs/BUG_HISTORY.md` | Solved bugs (B1…). Search before debugging. |
 | `docs/DETECTOR_EXPLAINED.md` | Plain-language guide to the multi-song detector + gap model: features, network, training, thresholds, where to change things. |
+| `docs/guide/` | The owner's **visual, interactive system guide** (20 HTML pages, served at `/guide/`). Explains everything for a person, with generated data. How it's built and kept current: `docs/guide/DESIGN.md`. |
 
 (There is also a separate personal auto-memory under `~/.claude/.../memory/` with high-level pointers; the repo `docs/` is the detailed source of truth.)
 
@@ -46,6 +47,7 @@ Keep the docs current **as part of finishing work**, not as an afterthought:
 - **Made a real engineering choice** (or reversed one)? Add a `D#` entry to `docs/DECISIONS.md`. Never silently reverse a decision — write a new entry explaining why.
 - **Changed features / components / DB / roadmap?** Update the relevant section of `docs/PROJECT_STATE.md`.
 - **Changed how a flow works?** Update `docs/ARCHITECTURE.md`.
+- **Keep the system guide current** (`docs/guide/`, the owner's main way of understanding the app): rerun `.venv/Scripts/python.exe scripts/build_guide_data.py` after any change to routes, tables, settings, files, docs D#/B# or the detector; if how something works changed, update the page that explains it and its "checked against the code" date. New page → `docs/guide/assets/pages.js`; new jargon → `assets/glossary.js`; a detector experiment → the notebook in `training.html`. Details: `docs/guide/DESIGN.md` §4.
 - Bump the "Last updated" date at the top of any file you edit.
 - Prefer editing the right existing section over appending duplicates. Keep entries comprehensive but not repetitive across files (link/reference instead of copying).
 

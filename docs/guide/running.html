@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running and operating it · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">14 · Living with it</span>
+<h1>Running and operating it</h1>
+<p class="lead">Starting and stopping, the two Python environments, every file the app keeps on disk, the logs, the database browser, secrets, backups and the command-line tool.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Double-click <code>Start Music Backlog Adder.bat</code>: it starts the app with no window (if it isn't already running) and opens <code>http://localhost:8077</code>. Stop it from <b>Setup → 🛑 Stop the app</b>. Everything the app knows is in <code>data/</code> (database, your source files, logs, detector files), and logins are in a few files in the project folder. None of those go into git. Two logs tell you what happened: <code>data/app.log</code> (the app's own diary, also at <b>Logs</b>) and <code>data/server.log</code> (raw output).</p>
+</div>
+
+<h2 id="launch"><span class="names">Start Music Backlog Adder.bat · run_server.py · uvicorn</span>What happens when you double-click</h2>
+<figure class="diagram stepfig" id="launch-fig">
+  <div class="scroll">
+  <svg id="launch-svg" data-arrows viewBox="0 0 900 150" style="min-width:700px" role="img" aria-label="Launch sequence">
+    <g font-size="12.5">
+      <g data-k="a"><rect class="box" x="10" y="40" width="150" height="70" rx="9"/><text x="85" y="68" text-anchor="middle" font-weight="700">the .bat file</text><text x="85" y="88" text-anchor="middle" font-size="11.5">port 8077 in use?</text></g>
+      <g data-k="b"><rect class="box" x="190" y="40" width="160" height="70" rx="9"/><text x="270" y="68" text-anchor="middle" font-weight="700">PowerShell</text><text x="270" y="88" text-anchor="middle" font-size="11.5">starts pythonw, hidden</text></g>
+      <g data-k="c" class="p-bg"><rect class="pbox" x="380" y="40" width="160" height="70" rx="9"/><text x="460" y="68" text-anchor="middle" font-weight="700">run_server.py</text><text x="460" y="88" text-anchor="middle" font-size="11.5">output → server.log</text></g>
+      <g data-k="d" class="p-web"><rect class="pbox" x="570" y="40" width="150" height="70" rx="9"/><text x="645" y="68" text-anchor="middle" font-weight="700">Uvicorn + app</text><text x="645" y="88" text-anchor="middle" font-size="11.5">startup: DB, threads</text></g>
+      <g data-k="e" class="p-review"><rect class="pbox" x="750" y="40" width="140" height="70" rx="9"/><text x="820" y="68" text-anchor="middle" font-weight="700">your browser</text><text x="820" y="88" text-anchor="middle" font-size="11.5">localhost:8077</text></g>
+    </g>
+    <path class="wire" d="M160 75H188"/><path class="wire" d="M350 75H378"/><path class="wire" d="M540 75H568"/><path class="wire" d="M720 75H748"/>
+    <path class="wire dash" d="M85 40V20H820V38"/><text x="452" y="14" text-anchor="middle" font-size="11.5" class="muted">already running → just open the browser</text>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="a"><b class="st">Is it already running?</b><p>The .bat asks Windows whether something is listening on port 8077. If yes, it skips straight to opening the browser, so double-clicking twice is harmless.</p></li>
+    <li data-hl="b"><b class="st">Start it with no window</b><p>PowerShell starts <code>.venv\Scripts\pythonw.exe run_server.py</code>. <code>pythonw</code> is Python without a console window. Paths with spaces are handled inside PowerShell; getting that quoting right took several tries (<a href="history.html#B16">B16</a>).</p></li>
+    <li data-hl="c"><b class="st">Prepare for having no console</b><p>With no window, there's nowhere for output to go, and Uvicorn's logging would crash. So <code>run_server.py</code> first points all output at <code>data/server.log</code>, and makes every program the app later starts (ffmpeg and the like) also open with no window (<a href="history.html#B28">B28</a>).</p></li>
+    <li data-hl="d"><b class="st">The app starts</b><p>Uvicorn starts listening on <code>127.0.0.1:8077</code> (your machine only). The app's startup prepares the database, then starts the worker and the screener (<a href="background.html#startup">details</a>). The .bat waits up to 30 seconds for the port to open.</p></li>
+    <li data-hl="e"><b class="st">The browser opens</b><p>At <code>http://localhost:8077</code>, the Dashboard. The very first page after a start can take 10–15 seconds while everything warms up.</p></li>
+  </ol></div>
+</figure>
+<p><b>Stopping:</b> Setup → <b>🛑 Stop the app</b> ends the process immediately. There's no terminal to close. In Task Manager you'll see <b>two</b> <code>pythonw</code> processes while it runs: the virtual environment's <code>pythonw.exe</code> is a small launcher that starts the real one. That's normal, and the stop button ends both.</p>
+<p><b>Restarting after code changes:</b> templates (HTML) are re-read on every request, but Python code is only read at start, so Python changes need a stop and a start.</p>
+
+<h2 id="two-pythons"><span class="names">.venv · .venv-train · requirements.txt · requirements-train.txt</span>The two Python environments</h2>
+<div class="split">
+  <div class="card"><h4><code>.venv</code>: the app</h4><p>Everything the app imports. Light. <b>Stop the app before installing or upgrading anything here</b>: the running app holds files open, and an upgrade once half-broke the environment (<a href="history.html#B25">B25</a>). Upgrade one library at a time.</p></div>
+  <div class="card"><h4><code>.venv-train</code>: training only</h4><p>PyTorch for the GPU, scikit-learn, onnx. Only the Retrain button (or you, by hand) runs it. The app never imports it.</p></div>
+</div>
+<p>Your system's own Python isn't used by the app; running <code>python …</code> without the venv path will fail to find FastAPI.</p>
+
+<h2 id="files"><span class="names">data/ · config.py</span>Every file the app keeps</h2>
+<div class="tablewrap"><table><thead><tr><th>Where</th><th>What</th><th>Safe to delete?</th></tr></thead><tbody>
+  <tr><td><code>data/backlog.db</code> (+ <code>-wal</code>, <code>-shm</code>)</td><td><b>The database. Everything.</b> The two companion files are SQLite's write-ahead log; they belong with it.</td><td><b>No.</b> Back it up.</td></tr>
+  <tr><td><code>data/sources/</code></td><td>Your three source files, as last uploaded.</td><td>No (the import needs them).</td></tr>
+  <tr><td><code>data/app.log</code> (+ <code>.1</code>…<code>.5</code>)</td><td>The app's diary: requests, resolves, errors. Rotates at 2 MB, keeps 5, so about 12 MB at most.</td><td>Yes.</td></tr>
+  <tr><td><code>data/server.log</code></td><td>Raw output from Uvicorn and libraries; where a crash's last words would be.</td><td>Yes.</td></tr>
+  <tr><td><code>data/cache/</code></td><td>Temporary downloads (reel mp3s), deleted after use.</td><td>Yes.</td></tr>
+  <tr><td><code>data/multisong/&lt;run&gt;/</code></td><td>Each multi-song run's frames and audio clips, for its debug screen.</td><td>Yes, but that run's debug screen loses its pictures and clips.</td></tr>
+  <tr><td><code>data/detector/features/</code></td><td>Spectrograms of every scored video (can grow to ~600 MB).</td><td>Yes; the screener would re-download to re-score.</td></tr>
+  <tr><td><code>data/detector/audio/</code>, <code>windows/</code>, <code>manifest.jsonl</code></td><td>Training data: audio for labelling, Shazam timings, the harvest list.</td><td>No, if you want to retrain.</td></tr>
+  <tr><td><code>data/detector/model/</code></td><td>The live detector: <code>detector.onnx</code>, <code>meta.json</code>, <code>metrics.json</code>.</td><td>No (the detector switches off without it).</td></tr>
+  <tr><td><code>data/detector/gap_model/</code></td><td>The live gap model.</td><td>No.</td></tr>
+  <tr><td><code>data/detector/staging-*/</code></td><td>Trial training runs, for comparison.</td><td>Yes.</td></tr>
+  <tr><td><code>dataapi_token.json</code></td><td>Your YouTube login token (refreshed weekly).</td><td>Deleting logs you out.</td></tr>
+  <tr><td><code>oauth_client.json</code></td><td>Identifies <i>your</i> Google app to Google.</td><td>No.</td></tr>
+  <tr><td><code>instagram_cookies.txt</code></td><td>Your Instagram login, for downloading reels.</td><td>Reels stop resolving.</td></tr>
+  <tr><td><code>anthropic_key.txt</code></td><td>Claude API key for the multi-song final pass (optional).</td><td>Falls back to a local model.</td></tr>
+  <tr><td><code>browser_auth.json</code></td><td>Old cookie login for YouTube Music (not used in hybrid mode).</td><td>Yes, in hybrid mode.</td></tr>
+</tbody></table></div>
+<div class="callout warn"><b>Secrets never go in git.</b> The <code>.gitignore</code> lists every secret file by name, plus all of <code>data/</code>. Only <code>*.example.*</code> templates are committed. This guide's generated data (in <code>docs/guide/data/</code>) deliberately holds counts and numbers, never titles, captions or links.</div>
+
+<h2 id="logs"><span class="names">data/app.log · data/server.log · /logs</span>The two logs</h2>
+<div class="split">
+  <div class="card"><h4><code>app.log</code>: start here</h4><p>Written by the app on purpose: every request with its timing, each link right before it's resolved, each video the screener checks, worker passes, imports, and every error with its full traceback. The <b>Logs</b> page shows the end of it.</p></div>
+  <div class="card"><h4><code>server.log</code>: the raw stream</h4><p>Whatever Uvicorn and the libraries print. Mostly noise, but if the app dies with no error in <code>app.log</code>, the last lines here (and the last line of <code>app.log</code>) are the clue.</p></div>
+</div>
+
+<h2 id="db-studio"><span class="names">Open DB Studio.bat · drizzle.config.ts · drizzle/</span>Looking inside the database</h2>
+<p><code>Open DB Studio.bat</code> starts <b>Drizzle Studio</b> (a Node.js tool) in a small minimised window and opens <code>https://local.drizzle.studio</code>. The page is served from your machine, reading <code>data/backlog.db</code> directly; it's a spreadsheet-like view of every table. Close the "Drizzle Studio" window to stop it. It can run while the app runs.</p>
+<p>It understands the tables through <code>drizzle/schema.ts</code>, generated once from the database. After a new column is added, it may need regenerating (<code>npx drizzle-kit introspect</code>) to show it.</p>
+
+<h2 id="cli"><span class="names">manage.py</span>The command-line tool</h2>
+<p>For doing things without the web page (run with the app's Python):</p>
+<pre><code>.venv\Scripts\python.exe manage.py init           # create tables, seed settings
+.venv\Scripts\python.exe manage.py import         # import all sources
+.venv\Scripts\python.exe manage.py resolve 300    # resolve up to 300 pending links
+.venv\Scripts\python.exe manage.py stats          # quick counts
+.venv\Scripts\python.exe manage.py ytmusic-test   # check the YouTube login works</code></pre>
+<p>Don't run <code>resolve</code> while the app is running: it would be a second resolving pass outside the app's lock.</p>
+
+<h2 id="backup">Backing up</h2>
+<p>Stop the app, then copy <code>data/backlog.db</code> (and its <code>-wal</code>/<code>-shm</code> files if present) somewhere safe. That file plus <code>data/sources/</code> is everything that matters. The detector files can be rebuilt but take hours; copy <code>data/detector/</code> too if you have the space.</p>
+
+<h2 id="this-guide"><span class="names">docs/guide/ · scripts/build_guide_data.py</span>This guide</h2>
+<ul>
+  <li>Open it from the app (<b>📖 Guide</b> in the menu, served at <code>/guide/</code>), or open <code>docs/guide/index.html</code> straight from disk; it works without the app.</li>
+  <li>Regenerate its numbers and lists after changes: <code>.venv\Scripts\python.exe scripts\build_guide_data.py</code> (a few seconds; read-only).</li>
+  <li>How it's built and kept current: <code>docs/guide/DESIGN.md</code>.</li>
+</ul>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

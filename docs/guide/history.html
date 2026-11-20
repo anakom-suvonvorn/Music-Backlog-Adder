@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why it's like this · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">17 · Living with it</span>
+<h1>Why it's like this</h1>
+<p class="lead">Every significant design decision (D1, D2…) and every solved bug (B1, B2…), as recorded in <code>docs/DECISIONS.md</code> and <code>docs/BUG_HISTORY.md</code>, searchable, plus the commit history.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>A <b>decision</b> records a problem, what was chosen, why, what else was considered and the trade-offs. A <b>bug</b> records the symptoms, the real cause, how it was found, the fix, how the fix was checked, and the lesson. Most of the app's careful details trace back to one of these. Reversing a decision means writing a new one that says why.</p>
+</div>
+
+<h2 id="story">How the project grew, in brief</h2>
+<div class="timeline" style="--part:var(--c-db)">
+  <div class="ev"><div class="when">first</div><b>The core loop.</b> Parsers for the three sources, normalising and merging, resolving by title, search and Shazam, matching to YouTube Music, and the review screen with a weighted random picker. Plain server-rendered Python by design (D1, D2, D5).</div>
+  <div class="ev"><div class="when">then</div><b>Making YouTube durable.</b> Cookie logins died within hours, so the hybrid backend (free search + official API) became the default; then the connection checks learned to tell an expired login from a network blip (D3, D4, D11, B2, B12, B13).</div>
+  <div class="ev"><div class="when">then</div><b>Honesty and safety rules.</b> Duplicate songs from parallel passes, phantom adds while logged out, re-imports that would have duplicated everything. Each fix became a rule (B9, B10, B11, D8, D9, D10).</div>
+  <div class="ev"><div class="when">then</div><b>LLMs, paused; evidence instead.</b> Guessing songs from empty captions produced inventions, so general LLM resolving was paused and the multi-song pipeline built: real evidence first, one LLM pass at the end (B6, B8, D6, D7).</div>
+  <div class="ev"><div class="when">2026-11</div><b>The detector.</b> A small audio model to find multi-song videos and where songs change, the screener, smart Shazam, the guard after automatic runs added junk (D24–D26, B20–B28).</div>
+  <div class="ev"><div class="when">2026-11</div><b>Labelling and gaps.</b> Marking where each song plays; a separate no-music model; the age slider; labelling conveniences (D28–D30).</div>
+  <div class="ev"><div class="when">2026-11-20</div><b>A verdict experiment that didn't help</b>, recorded so it isn't retried blindly (D31).</div>
+  <div class="ev"><div class="when">2026-11-21</div><b>This guide.</b></div>
+</div>
+
+<h2 id="all">Every decision and bug</h2>
+<p><span class="badge-gen">generated from docs/DECISIONS.md and docs/BUG_HISTORY.md, <span data-gen-date></span></span></p>
+<div class="controls"><input type="search" id="hsearch" placeholder="Search: e.g. autoflush, shazam, picker" style="min-width:260px" aria-label="Search decisions and bugs"><span class="seg" id="htype"><button type="button" class="on" data-t="all">All</button><button type="button" data-t="D">Decisions</button><button type="button" data-t="B">Bugs</button></span><span id="hcount" class="small muted"></span><button class="btn" type="button" id="hopen">Open all</button></div>
+<div id="entries"></div>
+
+<h2 id="commits">The commit history</h2>
+<p>Every saved change to the code, newest first. Git was set up partway through the project, so the earliest work is all in the first commit.</p>
+<div id="commit-list" class="timeline" style="--part:var(--c-web)"></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/history.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, H = G.history || { decisions: [], bugs: [], commits: [] };
+  const box = document.getElementById("entries");
+  const all = [...H.decisions.map((e) => ({ ...e, t: "D" })), ...H.bugs.map((e) => ({ ...e, t: "B" }))];
+  const nodes = [];
+  for (const e of all) {
+    const det = h("details", { class: "deeper", id: e.id, style: `--part:var(${e.t === "D" ? "--c-resolve" : "--c-yt"})` });
+    det.append(h("summary", {}, h("span", { class: "chip " + (e.t === "D" ? "info" : "bad") }, e.id), " ", e.title));
+    const body = h("div", {});
+    for (const [k, v] of e.fields) body.append(h("p", { html: `<b>${G.esc(k)}:</b> ${G.md(v)}` }));
+    det.append(body);
+    box.append(det);
+    nodes.push([det, e.t, (e.id + " " + e.title + " " + e.fields.map((f) => f.join(" ")).join(" ")).toLowerCase()]);
+  }
+  let type = "all";
+  const input = document.getElementById("hsearch"), count = document.getElementById("hcount");
+  function filter() {
+    const q = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let n = 0;
+    for (const [d, t, text] of nodes) {
+      const ok = (type === "all" || t === type) && (!q.length || q.every((w) => text.includes(w)));
+      d.classList.toggle("hide", !ok);
+      if (ok) n++;
+    }
+    count.textContent = `${n} of ${nodes.length}`;
+  }
+  input.addEventListener("input", filter);
+  document.querySelectorAll("#htype button").forEach((b) => (b.onclick = () => { type = b.dataset.t; document.querySelectorAll("#htype button").forEach((x) => x.classList.toggle("on", x === b)); filter(); }));
+  document.getElementById("hopen").onclick = () => nodes.forEach(([d]) => (d.open = true));
+  filter();
+  const open = () => { const el = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (el && el.tagName === "DETAILS") { el.open = true; setTimeout(() => el.scrollIntoView({ block: "start" }), 40); } };
+  window.addEventListener("hashchange", open);
+  open();
+  const cl = document.getElementById("commit-list");
+  for (const c of H.commits) cl.append(h("div", { class: "ev" }, h("div", { class: "when" }, `${c.date} · ${c.hash}`), c.subject));
+})();
+</script>
+</body>
+</html>

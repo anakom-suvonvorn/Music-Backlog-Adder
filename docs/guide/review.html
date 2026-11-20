@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review and the picker · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">09 · The app, part by part</span>
+<h1>Review and the picker</h1>
+<p class="lead">How the app chooses the next item to show you, what makes an item "done", what every button on the review page does, and how skips, bins and snoozes work.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>The <b>picker</b> gathers every item that still has a matched song you haven't decided on, then draws one at random with odds that favour items you <b>sent more often</b>, songs you saved <b>in several places</b>, and (if you set the age slider) <b>older or newer</b> items. It favours, never forces: everything keeps a chance. An item leaves review once every one of its shown songs is <b>decided</b>: added, liked, confirmed or rejected. Skip and Do later hide an item for a while; Ignore hides it for good.</p>
+</div>
+
+<h2 id="picker"><span class="names">app/picker.py · candidate_links · pool_pick_info · pick_next</span>How the next item is chosen</h2>
+<figure class="diagram stepfig" id="pick-fig">
+  <div class="scroll">
+  <svg id="pick-svg" data-arrows viewBox="0 0 900 230" style="min-width:700px" role="img" aria-label="Picker steps">
+    <g font-size="12.5">
+      <g data-k="p1" class="p-review"><rect class="pbox" x="10" y="20" width="160" height="96" rx="9"/><text x="90" y="44" text-anchor="middle" font-weight="700">1 · The pool</text><text x="90" y="64" text-anchor="middle" font-size="12">fetched items with an</text><text x="90" y="80" text-anchor="middle" font-size="12">undecided, matched song,</text><text x="90" y="96" text-anchor="middle" font-size="12">not snoozed</text></g>
+      <g data-k="p2" class="p-review"><rect class="pbox" x="190" y="20" width="160" height="96" rx="9"/><text x="270" y="44" text-anchor="middle" font-weight="700">2 · Tiers</text><text x="270" y="64" text-anchor="middle" font-size="12">grouped by send count;</text><text x="270" y="80" text-anchor="middle" font-size="12">each lower tier gets</text><text x="270" y="96" text-anchor="middle" font-size="12">(1 − step-down)× less</text></g>
+      <g data-k="p3" class="p-review"><rect class="pbox" x="370" y="20" width="160" height="96" rx="9"/><text x="450" y="44" text-anchor="middle" font-weight="700">3 · Weights</text><text x="450" y="64" text-anchor="middle" font-size="12">inside a tier: songs saved</text><text x="450" y="80" text-anchor="middle" font-size="12">many times ↑, songs</text><text x="450" y="96" text-anchor="middle" font-size="12">already in a playlist ↓</text></g>
+      <g data-k="p4" class="p-review"><rect class="pbox" x="550" y="20" width="160" height="96" rx="9"/><text x="630" y="44" text-anchor="middle" font-weight="700">4 · Age mix</text><text x="630" y="64" text-anchor="middle" font-size="12">optionally blend in</text><text x="630" y="80" text-anchor="middle" font-size="12">"older first" or</text><text x="630" y="96" text-anchor="middle" font-size="12">"newer first" odds</text></g>
+      <g data-k="p5" class="p-review"><rect class="pbox" x="730" y="20" width="160" height="96" rx="9"/><text x="810" y="44" text-anchor="middle" font-weight="700">5 · Draw</text><text x="810" y="64" text-anchor="middle" font-size="12">one weighted random</text><text x="810" y="80" text-anchor="middle" font-size="12">pick; the shown-items</text><text x="810" y="96" text-anchor="middle" font-size="12">counter goes up by 1</text></g>
+    </g>
+    <path class="wire" d="M170 68H188"/><path class="wire" d="M350 68H368"/><path class="wire" d="M530 68H548"/><path class="wire" d="M710 68H728"/>
+    <g data-k="p2" font-size="11" class="muted">
+      <text x="190" y="150">send count:</text>
+      <rect x="260" y="140" width="22" height="70" class="pfill" style="--pc:var(--c-review)" fill-opacity=".9"/><text x="271" y="224" text-anchor="middle">16×</text>
+      <rect x="288" y="175" width="22" height="35" class="pfill" style="--pc:var(--c-review)" fill-opacity=".75"/><text x="299" y="224" text-anchor="middle">15×</text>
+      <rect x="316" y="192" width="22" height="18" class="pfill" style="--pc:var(--c-review)" fill-opacity=".6"/><text x="327" y="224" text-anchor="middle">…</text>
+      <rect x="344" y="201" width="22" height="9" class="pfill" style="--pc:var(--c-review)" fill-opacity=".45"/><text x="355" y="224" text-anchor="middle">1×</text>
+      <text x="380" y="190">share of picks per tier, step-down 0.5</text>
+    </g>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="p1"><b class="st">The pool</b><p>Every item whose status is <code>fetched</code>, that has at least one song that is resolved, matched to YouTube Music, and not yet decided, and that isn't snoozed. Right now: <span class="poolsize"></span> items. In <code>already_in_behavior = skip</code> mode, songs already in one of your playlists count as decided too.</p></li>
+    <li data-hl="p2"><b class="st">Send-count tiers</b><p>Re-sending something in LINE means you want it more. Items are grouped by how many times you sent them. The top tier gets the biggest share, and each tier below gets <code>(1 − picker_stepdown)</code> times the one above it. With step-down 0.5: ½, ¼, ⅛… of the share. This shapes how picks are split <i>between</i> tiers, not inside them.</p></li>
+    <li data-hl="p3"><b class="st">Weights inside a tier</b><p>An item's weight starts at 1. For each <i>other</i> pending item that resolves to the same song, it gains <code>pick_dup_bonus</code> (so a song you saved from three reels has weight 3 by default). If its song is already in one of your playlists, the weight is multiplied by <code>pick_already_in_factor</code> (0.5 by default): less likely, never impossible, because the detection could be wrong and you'd want to fix it (<a href="history.html#D20">D20</a>).</p></li>
+    <li data-hl="p4"><b class="st">The age slider</b><p>Optional. At slider value <i>b</i>, the final odds are <code>(1 − |b|) × the odds above + |b| × age odds</code>, where age odds rise in a straight line with how long ago an item was first sent. So 0.3 means 30% of picks follow age and 70% the usual rules. Mixing, rather than adding a bonus per item, keeps the slider meaningful with thousands of items (<a href="history.html#D30">D30</a>).</p></li>
+    <li data-hl="p5"><b class="st">The draw</b><p>One weighted random choice over the final odds. The setting <code>pick_counter</code> goes up by one each time, which is how "snooze for 20 items" knows when 20 items have been shown. The dashboard shows these exact odds, because it calls the same function (<code>pool_pick_info</code>), so the two can't disagree.</p></li>
+  </ol></div>
+</figure>
+
+<h3 id="simulator">Try it: the picker with your real pool</h3>
+<p>Your actual review pool (counts, send numbers, duplicate flags and ages only; no titles) <span class="badge-gen">generated <span data-gen-date></span></span>. Drag the sliders to see what each setting does to the odds. Nothing here changes the app; the real settings are on the Setup page and the dashboard.</p>
+<figure class="diagram" id="sim"></figure>
+<div class="callout"><b>Reading the bars.</b> Each bar is a send-count tier: its height is the chance the next pick comes from that tier, and the number under it is how many items are in it. Notice how few items the top tiers have: a 16× item can be hundreds of times likelier than a 1× item, yet most picks still come from the big 1× tier, simply because it holds most items.</div>
+
+<h2 id="decided"><span class="names">picker._DECIDED · song_playlists · build_card</span>What makes an item "done"</h2>
+<p>An item stays in review while it has <b>any</b> song that is resolved, matched and undecided. A song becomes decided when:</p>
+<ul>
+  <li>you <b>add</b> it to a playlist and YouTube confirms (a <code>song_playlists</code> row <code>added</code>);</li>
+  <li>you <b>like</b> it (an <code>added</code> row on the Liked Music stand-in);</li>
+  <li>it was already in a playlist and you <b>confirm</b> it's fine there (<code>confirmed</code>);</li>
+  <li>you <b>reject</b> it (the song's own status becomes <code>rejected</code>) or discard it in a multi-song item (<code>discarded</code>).</li>
+</ul>
+<div class="callout warn"><b>Adding never changes the song row.</b> After an add, the song still says <code>resolved</code>; the fact that you dealt with it lives in <code>song_playlists</code>. Code that asks "did the user decide this?" must look there. Two bugs came from looking at the song instead (<a href="history.html#B15">B15</a>, <a href="history.html#B22">B22</a>).</div>
+<h3>"If I add a song to a one-song detection, does it rewrite the detection history?"</h3>
+<p>No. The detected song keeps its own row and how it was found (<code>shazam</code>, say). A song you add by hand is a <b>new</b> song row with <code>resolution_method = manual</code>, joined to the same item. The item now has two songs, so review shows it in the multi-song layout with the header "1 detected song + 1 you added". Nothing is overwritten. One side effect: the detector's automatic training data only uses an item as a "single song" example when it has exactly one live song, so after your addition this item simply drops out of that pool. It doesn't become a "multi" example, and your hand labels on <code>/train/multisong</code> always win.</p>
+
+<h2 id="card"><span class="names">review.build_card · review.html · D16</span>The review card, and its two layouts</h2>
+<p><code>build_card</code> gathers everything for one item: the embedded video or reel, the caption and title, where and how often you sent it, your note, any bins it's in, the detector's hint, and for each matched song its player, the playlists it's already in, and your other playlists ranked by <a href="youtube.html#suggest">the suggester</a>.</p>
+<div class="split">
+  <div class="card"><h4>One song: the quick layout</h4><p>Tick playlists → <b>Add</b> (or <b>♥ Like</b>), and the next item loads. <b>Reject</b> with tags and a note. A search box can <b>replace</b> the detection or <b>add another</b> song alongside. Built first; you said it was already great, so it stays as it is.</p></div>
+  <div class="card"><h4>Several songs: one form for the whole item</h4><p>Per song: playlists to add, ♥, discard, a note. Plus a note for the item, a search to add missing songs, and one <b>Confirm &amp; next</b> that does it all, with an "Adding 2 of 5" overlay. <b>Reject whole item</b> sends it to the Rejected page.</p></div>
+</div>
+<div class="callout story"><b>Don't merge the two layouts (B15, D16)</b><p>A refactor once replaced the single-song layout with the general multi-song form, "for consistency". Single-song review got slower and worse, and songs already in a playlist disappeared from view. It was reverted, and the rule is now written down: one song → the original layout; more than one → the combined form.</p></div>
+
+<h2 id="buttons"><span class="names">POST /review/*</span>Every button, and what it changes</h2>
+<div class="tablewrap"><table><thead><tr><th>Button</th><th>What happens</th><th>Database effect</th></tr></thead><tbody>
+  <tr><td><b>Add</b></td><td>Adds to the ticked playlists on YouTube, then the next item. A failed add keeps you on the item with the reason.</td><td><code>song_playlists</code> <code>added</code> + cache + history, only on success</td></tr>
+  <tr><td><b>♥ Like</b></td><td>Likes the song on YouTube (plus any ticked playlists).</td><td><code>added</code> on the Liked Music stand-in</td></tr>
+  <tr><td><b>Confirm</b> (already-in songs)</td><td>"It's fine where it is."</td><td><code>already_present</code> → <code>confirmed</code></td></tr>
+  <tr><td><b>Reject</b></td><td>Rejects the detection, with optional tags and note. Shows on the Rejected page, where it can be restored or re-detected.</td><td><code>songs.status = rejected</code> + tag rows</td></tr>
+  <tr><td><b>Skip</b></td><td>Hides the item for a while (see snooze below), then the next item.</td><td><code>links.snoozed_until_pick</code> or <code>_ts</code></td></tr>
+  <tr><td><b>Do later</b></td><td>Files it in the Do-later bin <i>and</i> snoozes it.</td><td><code>bins</code> row + snooze</td></tr>
+  <tr><td><b>Rabbit hole</b></td><td>Files it in the Rabbit-hole bin (press again to remove). Stays on the item.</td><td><code>bins</code> row (toggle)</td></tr>
+  <tr><td><b>Ignore</b></td><td>Hides it from review for good (restorable on the Ignored page).</td><td><code>links.fetch_status = ignored</code></td></tr>
+  <tr><td><b>Note</b></td><td>Saves your note on the item.</td><td><code>links.user_note</code></td></tr>
+  <tr><td><b>Search → Replace / Add another</b></td><td>Swap the detection for the song you found, or add it alongside.</td><td>new song (<code>manual</code>); old one discarded on replace</td></tr>
+  <tr><td><b>Confirm &amp; next</b> (multi)</td><td>Applies every per-song choice and manual addition in one go.</td><td>all of the above per song</td></tr>
+  <tr><td><b>Reject whole item</b> (multi)</td><td>Rejects every shown song; for a multi-song-run item, goes back to its original rejected detection.</td><td>songs rejected / run reverted</td></tr>
+  <tr><td><b>🔍 Find all songs</b></td><td>Shown when the detector thinks there are several songs: starts the multi-song pipeline.</td><td>a <code>multisong_runs</code> row; songs added when done</td></tr>
+</tbody></table></div>
+
+<h2 id="snooze"><span class="names">review.snooze_link · skip_delay_mode · skip_delay_value · pick_counter</span>Snoozes: how Skip brings things back</h2>
+<p>Without a snooze, a much-sent item you skip could be drawn again immediately. A snooze hides it until either:</p>
+<ul>
+  <li><code>items</code> mode (default): <span id="snooze-val">20</span> more items have been shown. The counter is <code>pick_counter</code>, which the picker increases on every draw.</li>
+  <li><code>minutes</code> mode: that many minutes have passed.</li>
+  <li><code>off</code>: no snooze.</li>
+</ul>
+<p>The labelling page's <b>Skip for now</b> works the same way but counts labels instead: a skipped video comes back after <code>label_skip_after</code> more labels (<a href="training.html#labels">labels</a>).</p>
+
+<h2 id="bins"><span class="names">bins · /bins · /rejected · /ignored · /manual</span>The side lists</h2>
+<div class="cards">
+  <div class="card"><h4>Bins</h4><p>Do later and Rabbit hole. Filing doesn't decide anything: binned items still come up in review.</p></div>
+  <div class="card"><h4>Rejected</h4><p>Rejected detections with their tags. <b>Restore &amp; review</b> un-rejects and opens the item; <b>Find all songs</b> for multi-tagged ones.</p></div>
+  <div class="card"><h4>Ignored</h4><p>Items you hid for good, restorable.</p></div>
+  <div class="card"><h4>Manual bin</h4><p>Items the app couldn't work out, most-sent first. <b>Review &amp; add</b> opens them in review with a search; <b>Retry</b> tries again.</p></div>
+  <div class="card"><h4>History</h4><p>Every real add, grouped when one action added to several playlists.</p></div>
+</div>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/picker.py</code>: <code>candidate_links</code>, <code>pool_pick_info</code> (the odds), <code>apply_age_bias</code>, <code>pick_next</code>.</li>
+  <li><code>app/review.py</code>: <code>build_card</code>, <code>add_song_to_playlists</code>, <code>resolve_item</code> (multi form), <code>reject_song</code>, <code>snooze_link</code>, <code>bin_item</code>, <code>manual_replace</code> / <code>manual_add</code>.</li>
+  <li><code>app/analytics.py</code>: the dashboard's numbers (it calls <code>pool_pick_info</code> too).</li>
+  <li><code>app/item_dates.py</code>: when each item was first sent (for the age slider).</li>
+  <li><code>app/web/templates/review.html</code>: both layouts, the search, the overlay.</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li>Dashboard → the review-pool chart: one bar per item, height = its real chance of being next. Click a bar to open that item.</li>
+  <li>Dashboard → age slider: drag it and watch the preview; <b>Apply</b> saves it for the real picker.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/pool.js"></script>
+<script src="data/settings.js"></script>
+<script src="assets/guide.js"></script>
+<script src="assets/widgets.js"></script>
+<script>
+(function () {
+  const G = GUIDE, pool = G.pool || { items: [], settings: {} };
+  document.querySelectorAll(".poolsize").forEach((e) => (e.textContent = G.fmt(pool.items.length)));
+  const sv = (G.settings || []).find((x) => x.key === "skip_delay_value");
+  if (sv) document.getElementById("snooze-val").textContent = sv.current || sv.default;
+  G.widgets.pickerSim(document.getElementById("sim"), pool);
+})();
+</script>
+</body>
+</html>

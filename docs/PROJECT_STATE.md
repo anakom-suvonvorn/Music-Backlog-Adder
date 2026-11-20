@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-11-15._
+_Last updated: 2026-11-21._
 
 ---
 
@@ -104,6 +104,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - Setup page: auth mode, playlist selection, cache refresh, **verify-added-songs repair**, settings (picker curve, snooze, dedup mode, already-in behavior, LLM, multi-song, dashboard "Others" fold), source management, stop button, in-app reconnect.
 - **App action log** (`data/app.log`, rotating): every HTTP request (method→status+ms), each link right before resolving, worker passes, import results, and unhandled errors with tracebacks. Viewable at **`/logs`** (nav link). Separate from `data/server.log` (uvicorn/yt-dlp output; yt-dlp progress now silenced). See D22 / B19. (`app/logsetup.py`)
 - Windowless launcher + Drizzle Studio launcher. Logs to `data/server.log`.
+- **System guide** (`docs/guide/`, served at `/guide/`, 📖 in the menu): 20 interactive pages explaining every part of the app and the detector, with generated data from `scripts/build_guide_data.py` (D32).
 
 ---
 
@@ -150,6 +151,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 | Launchers | `Start Music Backlog Adder.bat`, `Open DB Studio.bat`, `run_server.py` |
 | DB browser | `drizzle.config.ts`, `drizzle/` (introspected schema), `package.json` |
 | CLI | `manage.py` |
+| System guide | `docs/guide/` (pages, `assets/`, generated `data/`), `scripts/build_guide_data.py` |
 | One-time migration scripts | `scripts/migrate_sources_dir.py`, `scripts/migrate_note_keys.py` |
 | Auth setup scripts | `scripts/setup_dataapi.py`, `scripts/setup_ytmusic.py`, `scripts/setup_auto_cookie.py` |
 

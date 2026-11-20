@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">18 · Reference</span>
+<h1>Glossary</h1>
+<p class="lead">Every term this guide uses, in plain words. Anywhere in the guide, a word with a dotted underline opens its entry beside the text.</p>
+
+<div class="controls"><input type="search" id="gsearch" placeholder="Filter terms" style="min-width:260px" aria-label="Filter terms"><span id="gcount" class="small muted"></span></div>
+<div id="letters" class="small" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 16px"></div>
+<div id="terms" class="nolink"></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h;
+  const entries = Object.entries(G.glossary || {}).sort((a, b) => a[1].term.localeCompare(b[1].term, "en", { sensitivity: "base" }));
+  const box = document.getElementById("terms"), letters = document.getElementById("letters");
+  const items = [];
+  let cur = null;
+  for (const [key, t] of entries) {
+    const L = t.term[0].toUpperCase().replace(/[^A-Z]/, "0");
+    const shown = L === "0" ? "#" : L;  // terms starting with a digit or symbol
+    if (L !== cur) { cur = L; box.append(h("h3", { id: "letter-" + L }, shown)); letters.append(h("a", { href: "#letter-" + L }, shown)); }
+    const card = h("div", { class: "card", id: key, style: "margin:8px 0" },
+      h("h4", {}, t.term, t.aka && t.aka.length ? h("span", { class: "small muted", style: "font-weight:400" }, " · also " + t.aka.join(", ")) : null),
+      h("div", { html: t.def }),
+      t.see && t.see.length ? h("p", { class: "small" }, "See: ", ...t.see.flatMap((s, i) => [i ? " · " : "", h("a", { href: s }, G.pageTitle(s.split("#")[0]) + (s.includes("#") ? " → " + s.split("#")[1].replace(/-/g, " ") : ""))])) : null);
+    box.append(card);
+    items.push([card, (t.term + " " + (t.aka || []).join(" ") + " " + t.def).toLowerCase()]);
+  }
+  const input = document.getElementById("gsearch"), count = document.getElementById("gcount");
+  function filter() {
+    const q = input.value.trim().toLowerCase();
+    let n = 0;
+    items.forEach(([c, text]) => { const ok = !q || text.includes(q); c.classList.toggle("hide", !ok); n += ok; });
+    box.querySelectorAll("h3").forEach((h3) => { let el = h3.nextElementSibling, any = false; while (el && el.tagName !== "H3") { if (!el.classList.contains("hide")) any = true; el = el.nextElementSibling; } h3.classList.toggle("hide", !any); });
+    count.textContent = `${n} of ${items.length} terms`;
+  }
+  input.addEventListener("input", filter);
+  filter();
+  if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) { el.style.outline = "2px solid var(--accent)"; setTimeout(() => el.scrollIntoView({ block: "center" }), 40); } }
+})();
+</script>
+</body>
+</html>

@@ -682,6 +682,12 @@ def main() -> None:
         "stack_kind": args.stack, "no_music_groups": by_group,
     }
     (MODEL_DIR / "metrics.json").write_text(json.dumps(metrics, indent=1), encoding="utf-8")
+    # Every real video's held-out verdict score and its true label, nothing else. The system
+    # guide (docs/guide) draws its precision/recall threshold demo from these.
+    (MODEL_DIR / "oof_scores.json").write_text(json.dumps({
+        "trained_at": metrics["trained_at"], "stack_kind": args.stack, "threshold": round(threshold, 4),
+        "y": [int(v) for v in y], "plain": [round(float(v), 4) for v in plain_oof],
+        "gap": [round(float(v), 4) for v in gap_oof]}), encoding="utf-8")
     if args.no_final:
         print("--no-final: metrics written, no model exported.", flush=True)
         return

@@ -226,7 +226,10 @@ def main() -> int:
     version = time.strftime("gaps-%Y%m%d-%H%M")
     metrics = {**chosen, "live": why is None, "why": why, "version": version,
                "gap_videos": len(with_gaps), "videos": len(clips), "weak_videos": len(weak),
-               "gap_seconds": round(marked)}
+               "gap_seconds": round(marked),
+               # Every threshold tried, for the system guide's trade-off slider (docs/guide).
+               "candidates": [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in c.items()}
+                              for c in candidates]}
     if why is None:
         X, y, w = training_rows(labels, clips, hits, weak)
         model = {**fit(X, y, w), "threshold": chosen["threshold"], "version": version,

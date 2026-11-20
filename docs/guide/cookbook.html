@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changing things · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">16 · Living with it</span>
+<h1>Changing things</h1>
+<p class="lead">Recipes: "I want to… → edit these files → then do this." Plus the rules that must never be broken, in plain words. Useful whether you change the code yourself or ask Claude to; knowing the shape of a change helps you check it.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Most changes follow a pattern the code already uses: a route in <code>main.py</code> that calls a service, a template that extends <code>base.html</code>, a setting in three places, a column in two. Follow the pattern rather than inventing a new one. And respect the nine rules at the bottom of this page: each one was bought with a real bug.</p>
+</div>
+
+<h2 id="setting"><span class="names">config.DEFAULT_SETTINGS · setup.html · main.setup_page · main.setup_settings</span>Add a setting you can change on the Setup page</h2>
+<ol>
+  <li><code>app/config.py</code>: add <code>"my_setting": "default"</code> to <code>DEFAULT_SETTINGS</code>, with a comment saying what it does. New and existing databases get it at the next start.</li>
+  <li><code>app/web/templates/setup.html</code>: add the input field (<code>name="my_setting"</code>) where it belongs.</li>
+  <li><code>app/main.py</code>, three spots: add the key to <code>settings_keys</code> in <code>setup_page</code> (so the page shows the current value); add a parameter <code>my_setting: str = Form(default="…")</code> to <code>setup_settings</code>; add it to the dict that <code>setup_settings</code> saves.</li>
+  <li>Where it's used: <code>get_setting(s, "my_setting", "default")</code>. Settings are text; convert carefully (<code>float(…)</code> inside a try).</li>
+</ol>
+
+<h2 id="column"><span class="names">models.py · session._MIGRATIONS · init_db</span>Add a database column</h2>
+<ol>
+  <li><code>app/db/models.py</code>: add the field to the class, with a trailing comment explaining it (it shows up in <a href="database.html#every-table">this guide's table list</a>).</li>
+  <li><code>app/db/session.py</code>: add <code>"ALTER TABLE x ADD COLUMN y TYPE"</code> to <code>_MIGRATIONS</code> so your existing database gets it; add <code>CREATE INDEX IF NOT EXISTS …</code> if it's searched often.</li>
+  <li>If existing rows need a value, fill it in <code>init_db</code> (look at <code>_backfill_norm_keys</code>).</li>
+  <li>Restart the app. Optionally regenerate Drizzle's view (<code>npx drizzle-kit introspect</code>) and this guide's data.</li>
+</ol>
+<div class="callout warn"><b>When changing real data</b> (a clean-up, a repair): dry run first. Count and sample what would change, show it, then run it for real, and keep anything you decided (adds, confirmations, rejections). That's the project's rule.</div>
+
+<h2 id="page"><span class="names">@app.get · TemplateResponse · base.html</span>Add a page</h2>
+<ol>
+  <li><code>app/main.py</code>: a route <code>@app.get("/thing", response_class=HTMLResponse)</code> that opens a session, gathers data (from a service), and returns <code>TEMPLATES.TemplateResponse(request, "thing.html", {…})</code>.</li>
+  <li><code>app/web/templates/thing.html</code>: starts with <code>{% extends "base.html" %}</code> and fills <code>{% block body %}</code>. CSS and any JavaScript go inside it.</li>
+  <li><code>base.html</code>: add a link in the top menu if it should be there.</li>
+</ol>
+
+<h2 id="button"><span class="names">form method=post · RedirectResponse(…, 303)</span>Add a button that changes something</h2>
+<ol>
+  <li>In the template: <code>&lt;form method="post" action="/thing/do"&gt;</code> with hidden inputs for ids, and a submit button.</li>
+  <li>In <code>main.py</code>: <code>@app.post("/thing/do")</code> taking <code>Form(...)</code> parameters, calling a <b>service function</b> that does the work, then <code>return RedirectResponse("/thing?msg=Done", status_code=303)</code>.</li>
+  <li>The service (in <code>app/review.py</code> or the right module) holds the logic, so it can be reused and tested.</li>
+  <li>If it talks to YouTube or anything outside: record success <b>only after</b> the outside service confirms (rule 1 below).</li>
+</ol>
+
+<h2 id="job"><span class="names">threading.Thread · progress dict · JSON route · setInterval</span>Add a long job with a progress bar</h2>
+<p>Copy the playlist-refresh pattern (<code>workers.refresh_selected_async</code> and <code>/setup/cache-progress</code>): a module-level dictionary for progress, a function started in a daemon thread that updates it and commits per item, a small JSON route that returns the dictionary, and a few lines of JavaScript that poll it every second. Make failures visible: an error in the dictionary, a red bar, never "done" when it wasn't (<a href="background.html#progress">the pattern</a>).</p>
+
+<h2 id="source"><span class="names">app/ingest/* · runner.PARSERS · ParsedMention</span>Read a new kind of source file</h2>
+<ol>
+  <li>Write <code>app/ingest/newkind.py</code> with <code>parse(path)</code> yielding <code>ParsedMention</code>s (text, line, time if any, note if any).</li>
+  <li>Give each an <code>occurrence_key</code> that doesn't depend on its position in the file: the text plus a duplicate number, like the note parsers. Position-based keys duplicate everything on re-import (<a href="history.html#B9">B9</a>).</li>
+  <li>Register it in <code>PARSERS</code> in <code>app/ingest/runner.py</code>, and add the kind to the Setup "add source" form.</li>
+</ol>
+
+<h2 id="kind"><span class="names">normalize_url · resolve/runner._dispatch · classify._MEDIA_KINDS</span>Support a new kind of link</h2>
+<ol>
+  <li><code>app/normalize/urls.py</code>: recognise the host in <code>normalize_url</code>; return a new <code>kind</code> and a stable <code>dedup_key</code> (the site's own id, not the full URL).</li>
+  <li><code>app/resolve/newsite.py</code>: <code>resolve(url, max_tier)</code> returning a <code>ResolveOutcome</code>. Put a timeout on every outside call.</li>
+  <li><code>app/resolve/runner.py</code>: route the kind in <code>_dispatch</code>; <code>classify.py</code>: add it to the media kinds.</li>
+</ol>
+
+<h2 id="odds"><span class="names">picker.pool_pick_info</span>Change how items are picked</h2>
+<p>Try the existing knobs first: the <a href="review.html#simulator">simulator</a> shows what each does on your real pool. For a new rule, change <code>pool_pick_info</code> only: both the picker and the dashboard call it, so they stay in agreement (<a href="history.html#D19">D19</a>, <a href="history.html#D20">D20</a>). Keep every item's chance above zero unless hiding is truly intended.</p>
+
+<h2 id="model"><span class="names">scripts/detector_train.py · --out · --from-oof</span>Change the detector</h2>
+<div class="tablewrap"><table><thead><tr><th>To change…</th><th>Edit</th><th>Then</th></tr></thead><tbody>
+  <tr><td>What the audio looks like (rate, bands)</td><td><code>features.py</code></td><td>Rebuild <b>all</b> spectrograms, retrain</td></tr>
+  <tr><td>The network's shape</td><td><code>DetectorNet</code></td><td>Retrain (the app doesn't care what's inside the ONNX file)</td></tr>
+  <tr><td>What training clips look like</td><td><code>splice</code>, <code>make_batch</code>, <code>augment</code></td><td>Retrain</td></tr>
+  <tr><td>How mistakes are scored</td><td><code>loss_fn</code>, <code>POS_WEIGHT</code></td><td>Retrain</td></tr>
+  <tr><td>The verdict's inputs or formula</td><td><code>signals.stack_features</code>, the stack part of <code>main()</code></td><td><code>--from-oof … --no-final</code> to try in minutes; <code>--reuse-net</code> to apply</td></tr>
+  <tr><td>How your marks become cuts and gaps</td><td><code>signals.sections_to_labels</code></td><td>Retrain both models</td></tr>
+  <tr><td>Gap model features or strictness</td><td><code>gaps.second_features</code>, <code>gap_train.py</code></td><td>Retrain gaps (seconds)</td></tr>
+</tbody></table></div>
+<p>Always train into a separate folder first (<code>--out data\detector\try_x</code>), compare its <code>metrics.json</code> with the live one (or regenerate this guide, and both appear in the <a href="training.html#notebook">notebook</a>), and only then make it live. Judge by the held-out numbers on real videos, never by how good the made-up clips look. Anything training and the app both compute must live in one shared function (rule 9).</p>
+<div class="callout"><b>The agreement for multi-song accuracy:</b> no tuning unprompted. You look at the debug screen and say what to change.</div>
+
+<h2 id="guide"><span class="names">docs/guide/ · assets/pages.js · glossary.js · build_guide_data.py</span>Update this guide</h2>
+<ul>
+  <li><b>Numbers, routes, tables, settings, files, history:</b> rerun <code>scripts/build_guide_data.py</code>.</li>
+  <li><b>An explanation changed:</b> edit that page's HTML and update its "checked against the code" date.</li>
+  <li><b>A new page:</b> copy an existing one, add it to <code>assets/pages.js</code> (that's the only list of pages).</li>
+  <li><b>A new word:</b> add it to <code>assets/glossary.js</code>; every page then underlines it automatically.</li>
+</ul>
+
+<h2 id="finish">Before calling a change finished</h2>
+<ol>
+  <li>Actually run it: the code path, the page, an edge case. Report what was observed, not what the code should do.</li>
+  <li>Update <code>docs/NEXT_SESSION.md</code>; add a <code>D#</code> to DECISIONS for a real design choice, a <code>B#</code> to BUG_HISTORY for a fixed bug.</li>
+  <li>Update this guide (see above).</li>
+  <li>Commit (Claude may commit as it goes; pushing is yours).</li>
+</ol>
+
+<h2 id="rules">The nine rules never to break</h2>
+<p>From <code>CLAUDE.md</code>, in plain words, each with the bug that taught it:</p>
+<div class="cards">
+  <div class="card"><h4>1 · Done means confirmed</h4><p>Record an add (or any outside action) only after the outside service says it worked.</p><p class="what"><a href="history.html#B11">B11</a> · <a href="history.html#D10">D10</a></p></div>
+  <div class="card"><h4>2 · One resolve at a time</h4><p>Only one resolving pass runs at once, and a link that has songs is never resolved again.</p><p class="what"><a href="history.html#B10">B10</a> · <a href="history.html#D9">D9</a></p></div>
+  <div class="card"><h4>3 · Health means a real check</h4><p>"Is YouTube working?" is answered by a real request, not by a file existing; a network blip is not an expired login.</p><p class="what"><a href="history.html#B12">B12</a> · <a href="history.html#B13">B13</a></p></div>
+  <div class="card"><h4>4 · Flush before you ask</h4><p>Sessions don't flush on their own; flush before a query that must see rows you just added, and query rather than trusting loaded relationships.</p><p class="what"><a href="history.html#B14">B14</a></p></div>
+  <div class="card"><h4>5 · Commit per item</h4><p>In any loop with slow outside calls, commit after each item, so the single write slot is never held for long.</p><p class="what"><a href="history.html#B1">B1</a></p></div>
+  <div class="card"><h4>6 · Decisions live on song_playlists</h4><p>Whether a song is done comes from its playlist rows, not its status. Don't invent new ways to hide things.</p><p class="what"><a href="history.html#B15">B15</a> · <a href="history.html#B22">B22</a></p></div>
+  <div class="card"><h4>7 · Import keys don't depend on position</h4><p>The source's id plus content, never a path or line number.</p><p class="what"><a href="history.html#B9">B9</a> · <a href="history.html#D8">D8</a></p></div>
+  <div class="card"><h4>8 · Keep single and multi review separate</h4><p>One song: the original quick layout. Several: the combined form.</p><p class="what"><a href="history.html#D16">D16</a></p></div>
+  <div class="card"><h4>9 · The pipeline records everything</h4><p>The multi-song pipeline stays plain Python with a full trace, so the debug screen can be trusted. (And for the detector: training and the app share code, never two matching copies.)</p><p class="what"><a href="history.html#D7">D7</a> · <a href="history.html#B27">B27</a></p></div>
+</div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/guide.js"></script>
+</body>
+</html>

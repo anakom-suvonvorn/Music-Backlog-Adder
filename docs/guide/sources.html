@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting items in · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">06 · The app, part by part</span>
+<h1>Getting items in</h1>
+<p class="lead">How your LINE export, iPhone notes and Obsidian note become items, why importing the same file again adds nothing, and how a dozen spellings of one link become one key.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Each source file has a <b>parser</b> that reads it into individual mentions (one per message or line). Each mention gets a <b>fingerprint</b> (<code>content_hash</code>); if that fingerprint is already stored, it's skipped. That's what makes re-importing a full export safe. New mentions are <b>normalised</b>: tracking junk is stripped from URLs and text is tidied, giving a <code>dedup_key</code> like <code>ig:ABC123</code>. Mentions with the same key become one <b>link</b> (item), whose <span class="t" data-t="sends">send count</span> goes up each time.</p>
+</div>
+
+<h2 id="flow"><span class="names">app/ingest/runner.py · import_source</span>From a file to items</h2>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="ingest-svg" data-arrows viewBox="0 0 900 260" style="min-width:700px" role="img" aria-label="Import flow">
+    <g class="p-sources" font-size="12.5">
+      <rect class="pbox" x="10" y="10" width="150" height="44" rx="8"/><text x="85" y="37" text-anchor="middle">[LINE]Music stuff.txt</text>
+      <rect class="pbox" x="10" y="64" width="150" height="44" rx="8"/><text x="85" y="91" text-anchor="middle">From iPhone notes.txt</text>
+      <rect class="pbox" x="10" y="118" width="150" height="44" rx="8"/><text x="85" y="145" text-anchor="middle">music to add….md</text>
+      <rect class="pbox" x="200" y="10" width="140" height="44" rx="8"/><text x="270" y="37" text-anchor="middle" class="mono">line.parse</text>
+      <rect class="pbox" x="200" y="64" width="140" height="44" rx="8"/><text x="270" y="91" text-anchor="middle" class="mono">iphone.parse</text>
+      <rect class="pbox" x="200" y="118" width="140" height="44" rx="8"/><text x="270" y="145" text-anchor="middle" class="mono">obsidian.parse</text>
+    </g>
+    <path class="wire" d="M160 32H198"/><path class="wire" d="M160 86H198"/><path class="wire" d="M160 140H198"/>
+    <path class="wire" d="M340 32Q370 32 370 70H378"/><path class="wire" d="M340 86H378"/><path class="wire" d="M340 140Q370 140 370 102H378"/>
+    <g font-size="12.5">
+      <rect class="box" x="380" y="56" width="150" height="60" rx="8"/><text x="455" y="80" text-anchor="middle" font-weight="600">ParsedMention</text><text x="455" y="98" text-anchor="middle" class="muted" font-size="11.5">text · time · key · note</text>
+      <rect class="box" x="570" y="56" width="140" height="60" rx="8"/><text x="640" y="80" text-anchor="middle" font-weight="600">hash seen?</text><text x="640" y="98" text-anchor="middle" class="muted" font-size="11.5">content_hash</text>
+      <text x="640" y="150" text-anchor="middle" class="muted" font-size="12">yes → skip (already imported)</text>
+      <rect class="box" x="750" y="10" width="140" height="56" rx="8"/><text x="820" y="34" text-anchor="middle" font-weight="600">normalize</text><text x="820" y="52" text-anchor="middle" class="muted" font-size="11.5">→ kind, dedup_key</text>
+    </g>
+    <path class="wire" d="M530 86H568"/><path class="wire" d="M640 116V134"/>
+    <path class="wire" d="M710 76Q735 76 740 50H748"/><text x="724" y="96" font-size="11.5" class="muted">no</text>
+    <g class="p-db" font-size="12.5">
+      <rect class="pbox" x="560" y="186" width="160" height="56" rx="8"/><text x="640" y="210" text-anchor="middle" class="mono">raw_mentions</text><text x="640" y="228" text-anchor="middle" font-size="11.5">+1 row, with the hash</text>
+      <rect class="pbox" x="750" y="186" width="140" height="56" rx="8"/><text x="820" y="210" text-anchor="middle" class="mono">links</text><text x="820" y="228" text-anchor="middle" font-size="11.5">find or create, sends +1</text>
+    </g>
+    <path class="wire" d="M820 66V184"/><path class="wire" d="M750 214H722"/>
+    <text x="10" y="210" font-size="12.5" class="muted">After a Setup upload: import, then <tspan class="mono">workers.kick()</tspan></text>
+    <text x="10" y="228" font-size="12.5" class="muted">so new items start resolving at once.</text>
+  </svg>
+  </div>
+  <figcaption><span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+
+<h2 id="formats"><span class="names">app/ingest/line.py · iphone.py · obsidian.py</span>Three formats, three parsers</h2>
+<p>A parser only reads; it never touches the database. That keeps each one small and lets the runner treat them all the same. (Samples below are made up but in the real formats.)</p>
+<div class="split">
+<div>
+<h4>LINE chat export</h4>
+<pre><code>2025.11.12 Wednesday
+00:54 Anakom https://www.instagram.com/reel/ABC123/?igsh=x9
+00:54 Anakom https://www.instagram.com/reel/ABC123/?igsh=x9
+03:10 Anakom yoru ni kakeru
+yoasobi
+03:12 Message unsent.</code></pre>
+</div>
+<div>
+<p>A <b>date line</b> sets the day. <b>Time + name</b> starts a message; following lines without a time belong to it (so "yoru ni kakeru / yoasobi" is one message). "Message unsent." is skipped.</p>
+<p>LINE only records minutes, so the two identical messages at 00:54 would look the same. The parser numbers them: keys <code>2025.11.12 00:54#0</code> and <code>#1</code>. Both count as sends.</p>
+</div>
+</div>
+<div class="split">
+<div>
+<h4>iPhone notes</h4>
+<pre><code>Idol YOASOBI
+愛にできることはまだあるかい
+blue bird ikimonogakari</code></pre>
+<p>One item per non-empty line. Mixed Thai, Japanese, English: all kept as-is.</p>
+</div>
+<div>
+<h4>Obsidian note</h4>
+<pre><code># Music to add
+[Gurenge](https://youtu.be/abc12345678)
+https://youtu.be/xyz98765432 cool violin part
+Unravel tk</code></pre>
+<p>Headings and metadata lines are skipped. A markdown link keeps the whole line. A bare URL followed by words keeps the words as your <b>note</b> on the item ("cool violin part"), which shows up in review.</p>
+</div>
+</div>
+
+<h2 id="idempotent"><span class="names">ParsedMention.content_hash · occurrence_key · D8 · B9</span>Why importing twice adds nothing</h2>
+<p>Each export contains <b>your whole history</b>, so most of an import is things already seen. Every mention gets a fingerprint:</p>
+<pre><code>content_hash = sha256( source id  |  occurrence key  |  text )</code></pre>
+<p>If that hash is already in <code>raw_mentions</code>, the mention is skipped. The two inputs besides the text were chosen carefully, after bug <a href="history.html#B9">B9</a>:</p>
+<ul>
+  <li><b>The source's id, not its file path.</b> When the files moved into <code>data/sources/</code>, a path-based hash would have changed for every mention, and the next import would have duplicated everything.</li>
+  <li><b>A position-free occurrence key.</b> For LINE that's the time plus a duplicate number. For notes it's the text itself plus a duplicate number (<code>Unravel tk#0</code>), <i>not</i> the line number. Try it:</li>
+</ul>
+<figure class="diagram" id="keys-demo">
+  <div class="controls"><button class="btn primary" type="button" id="ins">Insert a new song at the top of the note</button><button class="btn" type="button" id="dup">Add a second "Unravel tk"</button><button class="btn" type="button" id="rst">Reset</button></div>
+  <div class="tablewrap"><table><thead><tr><th>Line</th><th>Text</th><th>Key by line number (the old way)</th><th>Key by content (now)</th></tr></thead><tbody id="keys-body"></tbody></table></div>
+  <p class="small" id="keys-say"></p>
+</figure>
+<p>The one thing this can't do: if you <b>delete</b> a line from a source, the item stays in the app. Re-import only ever adds (a deliberate choice, <a href="history.html#D8">D8</a>).</p>
+
+<h2 id="normalize"><span class="names">app/normalize/urls.py · normalize_item · dedup_key</span>Many spellings, one item</h2>
+<p>The same reel arrives as <code>instagram.com/reel/ABC123/?igsh=…</code>, <code>instagram.com/reels/ABC123</code>, with or without <code>www</code>… YouTube has <code>youtu.be/ID</code>, <code>watch?v=ID&amp;t=42</code>, <code>/shorts/ID</code>. <code>normalize_item</code> reduces each to a <b>kind</b> and a <span class="t" data-t="dedupkey">dedup_key</span>, and the links table allows only one row per key. Try some:</p>
+<figure class="diagram">
+  <div class="controls"><input type="text" id="url-in" style="flex:1;min-width:260px" value="https://youtu.be/dQw4w9WgXcQ?si=abc123" aria-label="A link or text"></div>
+  <div id="url-out"></div>
+  <p class="small muted">Examples: <span id="url-ex"></span></p>
+  <figcaption>This is a JavaScript copy of the app's Python rules, for trying things out; the real one is <code>app/normalize/urls.py</code>.</figcaption>
+</figure>
+<p>Plain text is tidied too: Unicode forms unified (full-width letters become normal ones), lowercased, spaces collapsed. So "Unravel&nbsp;&nbsp;TK" and "unravel tk" are one item. Text in different languages or with a typo stays separate; the app can't know they're the same song until it resolves them, and then the <a href="review.html#picker">picker</a> notices duplicates through their videoId.</p>
+
+<h2 id="mentions"><span class="names">links.times_mentioned · links.user_note</span>What an item collects</h2>
+<ul>
+  <li><b>Send count</b>: each new mention adds one to <code>times_mentioned</code>. Today: <span id="sends-summary"></span></li>
+  <li><b>Your notes</b>: Obsidian's trailing words are appended to <code>user_note</code> (joined with " | " if there are several).</li>
+  <li><b>Where it came from</b>: each mention keeps its source, raw text, time and line, so review can show "from LINE, sent 3×".</li>
+</ul>
+<div id="sends-chart"></div>
+
+<h2 id="updating"><span class="names">POST /setup/source/update · /setup/source/add · data/sources/</span>Updating a source</h2>
+<ol>
+  <li>On <b>Setup → Sources</b>, choose the new file next to a source and press Update (or add a new source with a name, a type and a file).</li>
+  <li>The file is saved into <code>data/sources/</code>, replacing the old one.</li>
+  <li>That source is imported: only new fingerprints become mentions.</li>
+  <li><code>workers.kick()</code> starts a resolve pass straight away. New items appear in review as they're resolved, typically a few seconds each for reels.</li>
+</ol>
+<div class="callout story"><b>The day the app vanished (B19)</b><p>After an Update, the app disappeared ("localhost refused to connect") with no error anywhere. Most likely a native crash in an audio tool while resolving a bad reel, which Python can't catch. Since then the log names each link <i>before</i> resolving it, so if it ever happens again, the last line of <code>data/app.log</code> names the culprit.</p></div>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/ingest/base.py</code>: <code>ParsedMention</code> and its <code>content_hash</code>.</li>
+  <li><code>app/ingest/line.py</code>, <code>iphone.py</code>, <code>obsidian.py</code>: the parsers.</li>
+  <li><code>app/ingest/runner.py</code>: <code>import_source</code> (hash check, link get-or-create, send counts).</li>
+  <li><code>app/normalize/urls.py</code>: <code>normalize_item</code>, <code>normalize_url</code>, <code>normalize_text</code>.</li>
+  <li><code>scripts/migrate_sources_dir.py</code>, <code>migrate_note_keys.py</code>: the one-time fixes that re-keyed old hashes (B9).</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li>Update a source with the same file again: Setup says "+0 new items (0 new unique)".</li>
+  <li>In Drizzle Studio, sort <code>links</code> by <code>times_mentioned</code> descending to see what you've sent most.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/counts.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h;
+  // ---- keys demo
+  const base = ["Idol YOASOBI", "blue bird ikimonogakari", "Unravel tk", "Gurenge LiSA"];
+  let lines = base.slice(), stored = null, added = 0;
+  const keysOf = (ls) => {
+    const seen = {};
+    return ls.map((t, i) => { const d = seen[t] || 0; seen[t] = d + 1; return { t, line: "L" + (i + 1), content: `${t}#${d}` }; });
+  };
+  function draw(msg) {
+    const now = keysOf(lines);
+    if (!stored) stored = { line: new Set(now.map((k) => k.line + "|" + k.t)), content: new Set(now.map((k) => k.content)) };
+    const tb = document.getElementById("keys-body");
+    tb.innerHTML = "";
+    let newLine = 0, newContent = 0;
+    for (const k of now) {
+      const nl = !stored.line.has(k.line + "|" + k.t), nc = !stored.content.has(k.content);
+      newLine += nl; newContent += nc;
+      tb.append(h("tr", {}, h("td", {}, k.line.slice(1)), h("td", {}, k.t),
+        h("td", {}, h("code", {}, k.line), nl ? h("span", { class: "chip bad", style: "margin-left:6px" }, "new → re-imported") : null),
+        h("td", {}, h("code", {}, k.content), nc ? h("span", { class: "chip ok", style: "margin-left:6px" }, "new") : null)));
+    }
+    document.getElementById("keys-say").innerHTML = msg || `Already imported: the 4 lines. Now, by line number, <b>${newLine}</b> line(s) look new; by content, <b>${newContent}</b>. ` +
+      (newLine > newContent ? "Line-number keys would duplicate every line below the insert. Content keys only see what's really new." : "");
+  }
+  document.getElementById("ins").onclick = () => { lines.unshift(["Kick Back Kenshi Yonezu", "Mixed Nuts", "Bling-Bang-Bang-Born"][added++ % 3]); draw(); };
+  document.getElementById("dup").onclick = () => { lines.push("Unravel tk"); draw(); };
+  document.getElementById("rst").onclick = () => { lines = base.slice(); added = 0; stored = null; draw("Reset: these 4 lines are the ones already imported."); };
+  draw("These 4 lines are already imported. Press a button to change the note, as if you'd edited it and re-uploaded.");
+
+  // ---- normalize playground: a copy of app/normalize/urls.py
+  const URL_RE = /https?:\/\/[^\s)]+/i, MD_RE = /\[([^\]]*)\]\((https?:\/\/[^)]+)\)/;
+  function normUrl(u) {
+    u = u.trim().replace(/[.,;]+$/, "");
+    let p; try { p = new URL(u); } catch (e) { return { kind: "other", canonical: u, key: "url:" + u }; }
+    const host = p.host.toLowerCase(), path = p.pathname, q = p.searchParams;
+    if (host.includes("youtu.be") || host.includes("youtube.com")) {
+      let vid = null;
+      if (host.includes("youtu.be")) vid = path.replace(/^\/+/, "").split("/")[0] || null;
+      else if (path.startsWith("/watch")) vid = q.get("v");
+      else if (path.startsWith("/shorts/")) vid = path.split("/shorts/")[1].split("/")[0] || null;
+      else if (path.startsWith("/embed/")) vid = path.split("/embed/")[1].split("/")[0] || null;
+      if (path.includes("/playlist")) { const l = q.get("list") || ""; return { kind: "yt_music", canonical: u, key: l ? "ytplaylist:" + l : "url:" + u }; }
+      if (vid) return { kind: host.includes("music.youtube.com") ? "yt_music" : path.includes("/shorts/") ? "yt_shorts" : "yt_video", canonical: "https://www.youtube.com/watch?v=" + vid, key: "yt:" + vid };
+    }
+    if (host.includes("spotify")) {
+      const parts = path.split("/").filter(Boolean);
+      if (parts.length >= 2) return { kind: "spotify", canonical: `https://open.spotify.com/${parts[0]}/${parts[1]}`, key: `spotify:${parts[0]}:${parts[1]}` };
+      return { kind: "spotify", canonical: u, key: "url:" + u };
+    }
+    if (host.includes("instagram.com")) {
+      const parts = path.split("/").filter(Boolean);
+      let ig = null;
+      if ((parts[0] === "reel" || parts[0] === "reels") && parts.length >= 2) ig = ["ig_reel", parts[1]];
+      else if ((parts[0] === "p" || parts[0] === "share") && parts.length >= 2) ig = ["ig_post", parts[1]];
+      if (ig) return { kind: ig[0], canonical: `https://www.instagram.com/${ig[0] === "ig_reel" ? "reel" : "p"}/${ig[1]}/`, key: "ig:" + ig[1] };
+      return { kind: "other", canonical: u, key: "url:" + u };
+    }
+    return { kind: "other", canonical: u, key: "url:" + (`${p.protocol}//${p.host}${p.pathname}`.replace(/\/+$/, "") || u) };
+  }
+  function normItem(text) {
+    const md = text.match(MD_RE);
+    if (md) return normUrl(md[2]);
+    const m = text.match(URL_RE);
+    if (m) return normUrl(m[0]);
+    const key = text.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+    return { kind: "text", canonical: null, key: "text:" + key };
+  }
+  const inp = document.getElementById("url-in"), out = document.getElementById("url-out");
+  function show() {
+    const r = normItem(inp.value);
+    out.innerHTML = "";
+    out.append(h("div", { class: "stat-row" },
+      h("div", { class: "stat" }, h("b", { style: "font-size:17px" }, h("code", {}, r.kind)), h("span", {}, "kind (decides which resolver runs)")),
+      h("div", { class: "stat", style: "flex:3 1 260px" }, h("b", { style: "font-size:15px;overflow-wrap:anywhere" }, h("code", {}, r.key)), h("span", {}, "dedup_key (one item per key)"))));
+    if (r.canonical) out.append(h("p", { class: "small" }, "Stored URL: ", h("code", {}, r.canonical)));
+  }
+  inp.addEventListener("input", show);
+  const ex = ["https://www.instagram.com/reel/ABC123/?igsh=x9", "https://instagram.com/reels/ABC123", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s", "https://youtube.com/shorts/dQw4w9WgXcQ", "https://music.youtube.com/watch?v=dQw4w9WgXcQ", "[Gurenge](https://youtu.be/abc12345678)", "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=1", "Unravel   TK", "ＹＯＡＳＯＢＩ Idol"];
+  const exEl = document.getElementById("url-ex");
+  ex.forEach((e, i) => { exEl.append(i ? " · " : "", h("a", { href: "#normalize", onclick: (ev) => { ev.preventDefault(); inp.value = e; show(); } }, e.length > 42 ? e.slice(0, 40) + "…" : e)); });
+  show();
+
+  // ---- send counts
+  const sends = (G.counts || {}).sends || {};
+  const total = Object.values(sends).reduce((a, b) => a + b, 0);
+  document.getElementById("sends-summary").textContent = `${G.fmt(sends["1"] || 0)} of ${G.fmt(total)} items were sent once; ${G.fmt(total - (sends["1"] || 0))} were sent more than once, up to ${Math.max(...Object.keys(sends).map(Number))} times.`;
+  const chart = document.getElementById("sends-chart"), mx = Math.max(...Object.values(sends));
+  const row = h("div", { style: "display:flex;align-items:flex-end;gap:3px;height:120px;margin:10px 0 2px" });
+  const lab = h("div", { style: "display:flex;gap:3px;font-size:11px;color:var(--muted)" });
+  for (const [k, v] of Object.entries(sends)) {
+    row.append(h("div", { title: `${k}× sent: ${v} items`, style: `flex:1;background:var(--part);border-radius:3px 3px 0 0;height:${Math.max(2, Math.sqrt(v / mx) * 100)}%` }));
+    lab.append(h("div", { style: "flex:1;text-align:center" }, k + "×"));
+  }
+  chart.append(row, lab, h("p", { class: "small muted" }, "Items by how many times you sent them (bar height on a square-root scale, so the small ones are visible). Hover a bar for its count."));
+})();
+</script>
+</body>
+</html>

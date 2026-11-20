@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Working out the song · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">07 · The app, part by part</span>
+<h1>Working out the song</h1>
+<p class="lead">"Resolving" turns an item (a reel, a video, a line of text) into one or more songs with a title and artist. This page covers each kind of item, the effort tiers, what happens when nothing works, and the smarter retries.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>The background worker takes each new (<code>pending</code>) link and sends it to the resolver for its kind. <b>Instagram reels</b> are downloaded and <b>Shazam</b> listens to them. <b>YouTube videos</b> get their title from oEmbed, which is split into artist and song; compilations are split by chapters. <b>Text</b> lines are used directly as a search. Each resolver answers <i>found songs</i>, <i>couldn't tell</i> (manual bin), <i>not music</i>, or <i>network trouble, try later</i>. Found songs are then matched to YouTube Music (<a href="youtube.html">next page</a>).</p>
+</div>
+
+<h2 id="dispatch"><span class="names">app/resolve/runner.py · _dispatch</span>Which resolver handles what</h2>
+<figure class="diagram">
+  <div class="scroll">
+  <svg id="dispatch-svg" data-arrows viewBox="0 0 900 380" style="min-width:720px" role="img" aria-label="Resolvers by kind">
+    <g class="p-resolve"><rect class="pbox" x="10" y="160" width="130" height="56" rx="9"/><text x="75" y="184" text-anchor="middle" font-weight="700" class="ptext">pending link</text><text x="75" y="202" text-anchor="middle" font-size="12">by its kind</text></g>
+    <g font-size="12.5">
+      <g class="p-yt"><rect class="pbox" x="190" y="10" width="200" height="74" rx="9"/><text x="290" y="32" text-anchor="middle" font-weight="700">ig_reel · ig_post</text><text x="290" y="51" text-anchor="middle">download audio (yt-dlp + cookies)</text><text x="290" y="69" text-anchor="middle">→ Shazam → else caption guess</text></g>
+      <g class="p-yt"><rect class="pbox" x="190" y="96" width="200" height="74" rx="9"/><text x="290" y="118" text-anchor="middle" font-weight="700">yt_video · yt_shorts · yt_music</text><text x="290" y="137" text-anchor="middle">oEmbed title → "Artist - Song"</text><text x="290" y="155" text-anchor="middle">compilation → chapters</text></g>
+      <g class="p-web"><rect class="pbox" x="190" y="182" width="200" height="56" rx="9"/><text x="290" y="205" text-anchor="middle" font-weight="700">spotify</text><text x="290" y="224" text-anchor="middle">oEmbed title as the search</text></g>
+      <g class="p-sources"><rect class="pbox" x="190" y="250" width="200" height="56" rx="9"/><text x="290" y="273" text-anchor="middle" font-weight="700">text</text><text x="290" y="292" text-anchor="middle">the text itself is the search</text></g>
+      <g><rect class="box" x="190" y="318" width="200" height="50" rx="9"/><text x="290" y="339" text-anchor="middle" font-weight="700">YT playlist · other</text><text x="290" y="357" text-anchor="middle">→ manual bin</text></g>
+    </g>
+    <path class="wire" d="M140 180Q165 60 188 47"/><path class="wire" d="M140 184Q165 133 188 133"/><path class="wire" d="M140 188H188 M140 188" /><path class="wire" d="M140 196Q165 278 188 278"/><path class="wire" d="M140 204Q165 343 188 343"/>
+    <g font-size="12.5">
+      <g class="p-resolve"><rect class="pbox" x="460" y="40" width="190" height="56" rx="9"/><text x="555" y="63" text-anchor="middle" font-weight="700">RESOLVED</text><text x="555" y="82" text-anchor="middle">songs created → fetched</text></g>
+      <g class="p-review"><rect class="pbox" x="460" y="118" width="190" height="56" rx="9"/><text x="555" y="141" text-anchor="middle" font-weight="700">NEEDS_MANUAL</text><text x="555" y="160" text-anchor="middle">→ the manual bin</text></g>
+      <g class="p-yt"><rect class="pbox" x="460" y="196" width="190" height="56" rx="9"/><text x="555" y="219" text-anchor="middle" font-weight="700">FAILED</text><text x="555" y="238" text-anchor="middle">network: retried later</text></g>
+      <g><rect class="box" x="460" y="274" width="190" height="56" rx="9"/><text x="555" y="297" text-anchor="middle" font-weight="700">NOT_MUSIC</text><text x="555" y="316" text-anchor="middle">a tip or note, set aside</text></g>
+    </g>
+    <path class="wire" d="M390 100H458"/><path class="wire dash" d="M390 120Q425 146 458 146"/>
+    <g class="p-yt"><rect class="pbox" x="700" y="40" width="190" height="96" rx="9"/><text x="795" y="63" text-anchor="middle" font-weight="700" class="ptext">then: match</text><text x="795" y="83" text-anchor="middle" font-size="12">search YouTube Music</text><text x="795" y="100" text-anchor="middle" font-size="12">for each new song,</text><text x="795" y="117" text-anchor="middle" font-size="12">check your playlists</text></g>
+    <path class="wire" d="M650 68H698"/>
+    <text x="700" y="180" font-size="12" class="muted">Also in each pass: remix originals</text><text x="700" y="197" font-size="12" class="muted">(variants.expand_originals)</text>
+  </svg>
+  </div>
+  <figcaption>Every resolver returns the same shape (<code>ResolveOutcome</code>), so the runner treats them alike. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+</figure>
+<p>How your songs were found so far <span class="badge-gen">generated</span>:</p>
+<div id="methods"></div>
+
+<h2 id="guard"><span class="names">resolve_link · idempotency guard · fetch_status</span>One link, step by step</h2>
+<figure class="diagram stepfig" id="rl-fig">
+  <div class="scroll">
+  <svg id="rl-svg" data-arrows viewBox="0 0 900 140" style="min-width:680px" role="img" aria-label="resolve_link steps">
+    <g font-size="12.5">
+      <g data-k="g"><rect class="box" x="10" y="30" width="150" height="70" rx="9"/><text x="85" y="58" text-anchor="middle" font-weight="700">1 · Guard</text><text x="85" y="78" text-anchor="middle" class="muted" font-size="12">has songs already?</text></g>
+      <g data-k="c"><rect class="box" x="190" y="30" width="150" height="70" rx="9"/><text x="265" y="58" text-anchor="middle" font-weight="700">2 · Classify</text><text x="265" y="78" text-anchor="middle" class="muted" font-size="12">music or a tip?</text></g>
+      <g data-k="d"><rect class="box" x="370" y="30" width="150" height="70" rx="9"/><text x="445" y="58" text-anchor="middle" font-weight="700">3 · Dispatch</text><text x="445" y="78" text-anchor="middle" class="muted" font-size="12">the kind's resolver</text></g>
+      <g data-k="p"><rect class="box" x="550" y="30" width="150" height="70" rx="9"/><text x="625" y="58" text-anchor="middle" font-weight="700">4 · Save</text><text x="625" y="78" text-anchor="middle" class="muted" font-size="12">songs + link_songs</text></g>
+      <g data-k="m"><rect class="box" x="730" y="30" width="160" height="70" rx="9"/><text x="810" y="58" text-anchor="middle" font-weight="700">5 · Commit</text><text x="810" y="78" text-anchor="middle" class="muted" font-size="12">this link only</text></g>
+    </g>
+    <path class="wire" d="M160 65H188"/><path class="wire" d="M340 65H368"/><path class="wire" d="M520 65H548"/><path class="wire" d="M700 65H728"/>
+  </svg>
+  </div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="g"><b class="st">The guard: never resolve twice</b><p>First, a fresh database query: does this link already have songs? If so, stop. Two passes once ran at the same time and both created a song for the same reel, so ~186 items showed their song twice (<a href="history.html#B10">B10</a>). The pass lock prevents the overlap; this guard catches anything that slips past.</p></li>
+    <li data-hl="c"><b class="st">Classify</b><p>Links to media are music. A text line containing words like "tip", "how to", "reminder" is a note to yourself, set aside as <code>not_music</code>. Anything unclear counts as music: better to show you something odd than hide a song.</p></li>
+    <li data-hl="d"><b class="st">Dispatch</b><p>The link goes to the resolver for its kind, which returns an outcome: a status, the songs it found, the effort tier it used, and metadata (title, caption, channel…) kept on the link for the review screen.</p></li>
+    <li data-hl="p"><b class="st">Save</b><p>Found songs are created as <code>resolved</code>, with how they were found and how sure (Shazam 0.85, a parsed title 0.8, a caption guess 0.4), and linked to the item. The link becomes <code>fetched</code>. Otherwise it becomes <code>needs_manual</code>, <code>failed</code> or <code>not_music</code>.</p></li>
+    <li data-hl="m"><b class="st">Commit, then the next one</b><p>Every link is committed on its own, so a slow reel never holds the database's single write lock for the whole batch (<a href="history.html#B1">B1</a>).</p></li>
+  </ol></div>
+</figure>
+
+<h2 id="instagram"><span class="names">app/resolve/instagram.py · ig_fetch.py · shazam</span>Instagram reels: listening, not reading</h2>
+<p>Most of your backlog is reels (<span id="reel-share"></span>), and a reel's caption rarely names the song. So the app listens:</p>
+<ol>
+  <li><b>Download</b> with <span class="t" data-t="ytdlp">yt-dlp</span> using <code>instagram_cookies.txt</code> (Instagram won't show reels to logged-out visitors). One download gives the audio as mp3, the caption and the uploader. At most one Instagram request every 2.5 s, so your account doesn't get flagged.</li>
+  <li><b>Shazam</b> the mp3 (at most one call a second, 45 s limit). A hit becomes the song with confidence 0.85.</li>
+  <li><b>Caption guess</b> if Shazam doesn't know it: a short line shaped like "Song - Artist" that isn't hashtags. Confidence 0.4.</li>
+  <li>Otherwise <b>needs_manual</b>: review can show you the reel and caption.</li>
+</ol>
+<p>A download failure (deleted reel, private account, expired cookies) is <code>failed</code>, not manual, because it may work later.</p>
+<div class="callout story"><b>The silent hang (B20)</b><p>Shazam limits how often one IP address can ask, roughly 100 times in 8 minutes. Past that it stops answering, and the library quietly retries forever. In the resolver, a call that never returns would also hold the pass lock forever, and nothing would resolve again. The fix: every Shazam call has its own deadline. The lesson the project took: <i>every outside call needs a timeout</i>.</p></div>
+
+<h2 id="youtube"><span class="names">app/resolve/youtube.py · parse.py · fetch.py</span>YouTube videos: reading the title</h2>
+<ol>
+  <li><span class="t" data-t="oembed">oEmbed</span> gives the title and channel: free, instant, no login.</li>
+  <li>Junk is stripped: "(Official Music Video)", "[MV]", "Lyrics", "4K"…</li>
+  <li>If the title has a separator (<code>Artist - Song</code>, <code>Artist | Song</code>), it's split: confidence 0.8. If not, the whole title is the song and the channel (minus " - Topic") the artist: confidence 0.5.</li>
+  <li>If the title looks like a compilation ("mix", "playlist", "top 10", "full album"…), yt-dlp fetches the <b>chapters</b>, and each chapter becomes a song. No chapters: the item is marked as multi-song and waits for the <a href="multisong.html">multi-song pipeline</a> or you.</li>
+</ol>
+
+<h2 id="text"><span class="names">app/resolve/text.py · spotify.py</span>Text lines and Spotify links</h2>
+<p>A note line like <code>blue bird ikimonogakari</code> is already a search, so the text resolver just passes it on, with lower confidence for long, lyric-like lines. The real test is the YouTube Music search in the match step: if that finds nothing, the song becomes <code>unmatched</code> and stays out of review until you re-match. Spotify links work the same way, using the title from Spotify's oEmbed.</p>
+
+<h2 id="tiers"><span class="names">TIER_PURE · TIER_LOCAL · TIER_API · max_effort_tried · resolution_exhausted</span>Effort tiers: cheapest first</h2>
+<div class="tablewrap"><table><thead><tr><th>Tier</th><th>What it means</th><th>Costs</th></tr></thead><tbody id="tiers"></tbody></table></div>
+<p>Each link records the highest tier any resolver used on it (<code>max_effort_tried</code>). A link that gave up below the top tier stays retryable: the <b>Manual bin</b> page's <b>Retry</b> button re-runs every non-exhausted <code>needs_manual</code> and <code>failed</code> link (sharing the worker's lock, so it can't overlap a pass). A link is marked <code>resolution_exhausted</code> only once the top tier itself has been tried.</p>
+<div class="callout"><b>An honest note.</b> The ladder is mostly a record today. Each resolver already does everything it can in one go, and tier 2 (paid AI plus web search) is largely unbuilt, because the multi-song pipeline turned out to be the useful "try harder" tool (<a href="history.html#D5">D5</a>, <a href="history.html#D6">D6</a>). In practice, Retry mostly helps <code>failed</code> links whose network trouble has passed.</div>
+
+<h2 id="remix"><span class="names">app/resolve/variants.py · expand_originals · role · variant_of</span>Remixes: offering the original too</h2>
+<p>If a detected title looks like a remix, cover, nightcore, sped-up or instrumental version, each worker pass adds a sibling song on the same item: the title with those tags stripped, marked <code>role = original</code>. Review then shows both, "🎬 Version from the video" and "⭐ Original version", and you add either, both or neither.</p>
+
+<h2 id="redetect"><span class="names">app/resolve/redetect.py · rejection tags</span>Smarter retries from your rejection tags</h2>
+<p>When you reject a detection and tag why, the tag says how to try again:</p>
+<div class="tablewrap"><table><thead><tr><th>Tag</th><th>What the retry does</th></tr></thead><tbody>
+  <tr><td>remix not original · instrumental not original</td><td>Search for the original (tags stripped)</td></tr>
+  <tr><td>original not remix</td><td>Offer three versions to choose from: the title + "remix", + "cover", + "acoustic"</td></tr>
+  <tr><td>multiple not just one</td><td>The Rejected page offers <b>🎬 Find all songs</b>, which runs the <a href="multisong.html">multi-song pipeline</a>. (Re-detect itself would ask an LLM to list songs from the title, which does nothing while LLM mode is off.)</td></tr>
+  <tr><td>wrong song · same name · same creator · others</td><td>Re-resolve from the item's context, avoiding the wrong hit (needs an LLM, so limited while LLM mode is off)</td></tr>
+</tbody></table></div>
+<p>The rejected song stays rejected as history; the retry adds fresh songs to review.</p>
+
+<h2 id="llm"><span class="names">app/llm/ · llm_mode = pure_only</span>Why the language model is switched off here</h2>
+<p>The app has full plumbing to ask an <span class="t" data-t="llm">LLM</span> to resolve hard items: local through Ollama, or Claude, with caching. It's switched off (<code>llm_mode = pure_only</code>) because it made things up. Asked "what song is this reel?" with only <code>title = "Video by someuser"</code> and an empty caption, a small model invented an answer: the song is in the <i>audio</i>, which the model never heard (<a href="history.html#B6">B6</a>). The lesson became the multi-song pipeline's design: give the model real evidence (Shazam hits, on-screen text) and ask only once it has it.</p>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>app/resolve/runner.py</code>: <code>resolve_pending</code> (the batch loop), <code>resolve_link</code>, <code>_dispatch</code>.</li>
+  <li><code>app/resolve/base.py</code>: <code>ResolveOutcome</code>, <code>SongCandidate</code> and the four statuses.</li>
+  <li>One file per kind: <code>instagram.py</code> (+ <code>ig_fetch.py</code>), <code>youtube.py</code> (+ <code>parse.py</code>, <code>fetch.py</code>), <code>spotify.py</code>, <code>text.py</code>, <code>classify.py</code>.</li>
+  <li><code>variants.py</code> (remix originals), <code>redetect.py</code> (tag-driven retries).</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Manual bin</b>: everything that couldn't be worked out, most-sent first, with Retry.</li>
+  <li><b>Logs</b>: lines like <code>resolving link 4812 [ig_reel] ig:…</code> and <code>resolve pass: resolve={'fetched': 3}</code>.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/counts.js"></script>
+<script src="data/schema.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, c = G.counts || {};
+  const m = c.song_method || {}, total = Object.values(m).reduce((a, b) => a + b, 0) || 1, mx = Math.max(...Object.values(m), 1);
+  const el = document.getElementById("methods");
+  const NAMES = { shazam: "Shazam listened", text: "a note line used as the search", multisong: "the multi-song pipeline", oembed: "a YouTube title", ig_caption: "guessed from a reel caption", chapters: "a video's chapters", manual: "you, by hand", variant_original: "remix original added", spotify: "a Spotify title" };
+  for (const [k, v] of Object.entries(m)) el.append(h("div", { style: "display:flex;gap:8px;align-items:center;font-size:13.5px;margin:3px 0" },
+    h("code", { style: "min-width:130px;background:none" }, k), h("div", { style: `height:11px;border-radius:3px;background:var(--part);width:${Math.max(1, (v / mx) * 45)}%` }), h("span", { class: "muted" }, `${G.fmt(v)} · ${G.pct(v / total)} · ${NAMES[k] || ""}`)));
+  const lk = c.link_kind || {}, all = Object.values(lk).reduce((a, b) => a + b, 0) || 1;
+  document.getElementById("reel-share").textContent = `${G.fmt((lk.ig_reel || 0) + (lk.ig_post || 0))} of ${G.fmt(all)} items, ${G.pct(((lk.ig_reel || 0) + (lk.ig_post || 0)) / all)}`;
+  const costs = { "-1": "", 0: "Free and instant: no downloads, no AI", 1: "Free but slow: downloading audio, calling Shazam (rate-limited)", 2: "Paid per use: Claude API, web search" };
+  const tb = document.getElementById("tiers");
+  for (const [k, v] of Object.entries((G.schema || {}).tiers || {})) if (k !== "-1") tb.append(h("tr", {}, h("td", {}, h("code", {}, k)), h("td", {}, v), h("td", { class: "small" }, costs[k] || "")));
+})();
+</script>
+</body>
+</html>
