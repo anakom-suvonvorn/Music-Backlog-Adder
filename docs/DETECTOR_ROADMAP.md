@@ -156,3 +156,11 @@ Spread between repeats ~0.005–0.010. Only the caption score moves AP up consis
 
 **Decision (D33):** keep LR; no text model or chunk features in the app yet; all three re-tested in phase 2. Pending the owner: retrain the live verdict with real text (`--from-oof data/detector/staging-p0 --reuse-net`, minutes, verdict only).
 
+
+---
+
+## 7. Phase 1 results (running, 2026-12-01)
+
+Setup: labels frozen in `data/detector/phase1/labels.db` (441 videos, 90 multi, 78 hand-marked); every run 5 folds × 3000 steps, `--no-final`, same folds; compared by `scripts/phase1_compare.py` (live verdict recipe on each run's held-out scores, 5 × 5 splits, paired vs base). Baseline = `phase1/base`, which also became the live verdict (D34).
+
+**Noise (same recipe, seeds +10) vs base**, i.e. what a retrain moves by chance: verdict AP 0.721 vs 0.723 (−0.002); false peaks inside music 79 vs 92; changes found 3–6 s 36% vs 41%, ≥ 6 s 56% vs 51%, < 3 s 23% both; singles with talk flagged 6.5% vs 7.5% (one video ≈ 1%). A variant has to beat differences of this size.
