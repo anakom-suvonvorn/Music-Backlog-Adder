@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-01. Status: PLAN ONLY, nothing built. The owner asked for a detailed plan first._
+_Last updated: 2026-12-01. Status: phase 0 DONE (results in §6, decision D33); phase 1 not started._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -112,7 +112,7 @@ New inputs, all out-of-fold: chunk stats; noisy-OR; changes inside music (count,
 - The owner's earlier "4-class softmax / fully learned verdict" when labels are several times more.
 
 ### Targets (held out)
-Verdict AUC up by more than the repeated-CV noise; singles with talk flagged ≤ 7% (14% now); change recall when the next change is < 3 s away ≥ 50% (15% now); gap-edge false peaks halved (13 of 72 now); no-music head at least as good as the gap model; A–gap–B same/different right on the 17 hand-marked cases.
+Verdict AP up by more than the repeated-CV spread (honest baseline AUC 0.836 / AP 0.723, spread ~0.008); singles with talk flagged below 6.5% (the old 14% was half bug B29); change recall when the next change is < 3 s away ≥ 50% (15% now); gap-edge false peaks halved (13 of 72 now); no-music head at least as good as the gap model; A–gap–B same/different right on the 17 hand-marked cases.
 
 ### Risks
 More heads means more loss weights to balance (start from the values above, adjust only on held-out results). Real test sets are small, so measurements are noisy. A new ONNX output changes `model.py`, `meta.json` and the guide. Training time goes up ~10–20%.
@@ -122,3 +122,37 @@ Mark song sections (not just multi/single) on more videos with fast changes and 
 
 ### Not model work, noticed while answering
 Delete a run's `media.mp4`/`media.mp3` once it finishes (1.5 GB now, unused by the debug screen) and clear `data/cache/` leftovers. Separate small task, owner's call.
+
+---
+
+## 6. Phase 0 results (2026-12-01)
+
+Baseline: the live recipe's network re-scored on all 441 labelled videos (90 multi) with `detector_train.py --out data/detector/staging-p0 --no-final` (~25 min; folds ~4.5 min each); it also saves every chunk's clip score now. Every comparison: 5 repeats × 5-fold, compared with the live recipe on the same splits.
+
+**0a. Boundary report** (`scripts/detector_report.py`, now printed and stored by every training run), 78 hand-marked videos, threshold 0.5:
+- Changes found 171/396, peak precision 0.57. By time to the next change: < 3 s 23%, 3–6 s 41%, ≥ 6 s 51%. Spacing 1 s instead of 3 s: same.
+- False peaks: 17 at music edges, 19 inside no music, **92 inside music** (the biggest group; worth a look in phase 1: jump-cuts, section changes inside a song, or unmarked changes).
+- Curve at music edges: song differs across the gap, median 0.45 (43% over 0.5); talk or same song resumes, median 0.47 (50% over 0.5). The network can't tell them apart.
+
+**0b. Verdict** (`scripts/verdict_lab.py`): AUC / AP / singles-with-talk flagged at the live operating rule.
+
+| Inputs, model | AUC | AP | Talk singles |
+|---|---|---|---|
+| base, LR as live (honest baseline) | 0.836 | 0.723 | 6.5% |
+| base, LR tuned | 0.837 | 0.720 | 6.5% |
+| base, MLP | 0.830 | 0.710 | 6.5% |
+| base, boosted trees | 0.806 | 0.665 | 7.5% |
+| + chunks, LR | 0.832 | 0.718 | 5.6% |
+| + D31 gap inputs, LR | 0.837 | 0.708 | 6.5% |
+| + e5 caption score, LR | 0.840 | 0.730 | 6.5% |
+| + e5 caption score, MLP | 0.847 | 0.731 | 6.5% |
+| everything, best | 0.839 | 0.723 | 9.3% |
+
+Spread between repeats ~0.005–0.010. Only the caption score moves AP up consistently (+0.007, 4/5 repeats).
+
+**0c. Caption models alone** (`scripts/caption_lab.py`): rules 0.677 / 0.517; char n-grams 0.663 / 0.393; char + rules + weak 0.725 / 0.574; MiniLM 0.738 / 0.502; e5 0.752 / 0.550; e5 + rules 0.736 / 0.587; **e5 + rules + weak 0.755 / 0.625**. Weak labels (2,397 links, 121 with 2+ songs, weight 0.3) help every model. Thai no-space augmentation: no effect. In the verdict, char + rules + weak adds nothing (AP 0.722).
+
+**B29 check:** putting the blank text back gives AP 0.750 and 13.1% of singles with talk flagged, vs 0.723 and 6.5% with real text. The blank caption was a fake clue ("labelled on the page" ≈ single).
+
+**Decision (D33):** keep LR; no text model or chunk features in the app yet; all three re-tested in phase 2. Pending the owner: retrain the live verdict with real text (`--from-oof data/detector/staging-p0 --reuse-net`, minutes, verdict only).
+

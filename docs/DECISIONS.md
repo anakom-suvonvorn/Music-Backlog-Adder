@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-11-21._
+_Last updated: 2026-12-01._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -227,3 +227,10 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Rules it keeps:** no personal content in generated data (it's committed); copies of app formulas in JS are either verified on the page against the app's numbers (picker simulator: max diff ~1e-8) or labelled as teaching copies; every page has "checked against the code" dates.
 - **Cost:** it must be maintained. CLAUDE.md's documentation protocol now includes regenerating the data and updating the affected page; `DESIGN.md` §4 has the checklist and a link checker.
 - **Small code changes that came with it:** `detector_train.py` writes `oof_scores.json` (held-out verdict scores + labels) and `gap_train.py` adds every tried threshold to its `metrics.json`, both for the guide's interactive demos. `base.html` has a 📖 Guide link.
+
+## D33. Phase 0 of the detector roadmap: the verdict stays logistic regression; no text model yet (2026-12-01)
+- **Context:** the owner's 2026-12-01 ideas (MLP verdict, caption text model, use every chunk's score), tested before any network retrain. Plan and numbers: `docs/DETECTOR_ROADMAP.md`. Benches: `scripts/verdict_lab.py`, `scripts/caption_lab.py`, `scripts/detector_report.py`; baseline held-out scores in `data/detector/staging-p0/` (441 videos).
+- **Result (5 × 5-fold, same held-out network scores):** honest baseline AUC 0.836 / AP 0.723 / singles with talk flagged 6.5%. MLP 0.830 / 0.710, boosted trees 0.806 / 0.665, + all chunks 0.832 / 0.718, + D31 inputs 0.837 / 0.708, + e5 caption model 0.840 / 0.730 (better in 4/5 repeats). The e5 + rules + weak-label caption model alone: AUC 0.755 / AP 0.625 vs the rules' 0.677 / 0.517; character n-grams add nothing to the verdict.
+- **Decision:** keep logistic regression; don't ship a text model or chunk features now. A bigger verdict can't fix inputs that look the same (as D31 found); the text gain (+0.007 AP) doesn't justify a 470 MB encoder and a tokenizer in the app's `.venv`. Re-test all three in phase 2, on the retrained network's richer inputs.
+- **Also found:** B29 (91 page-labelled videos trained on blank text) had inflated the reported AP (0.750 vs 0.723 honest) and doubled singles-with-talk flagged (13% vs 6.5%). Retraining the verdict with real text is a cheap fix (`detector_train.py --from-oof data/detector/staging-p0 --reuse-net`), waiting on the owner.
+

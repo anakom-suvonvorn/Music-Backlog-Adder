@@ -94,6 +94,8 @@ def main() -> None:
     ap.add_argument("--oof", required=True, help="a training run's folder holding oof.npz")
     ap.add_argument("--text", default=None, help="caption model name from text_lab/oof_text.json (default: best AP)")
     ap.add_argument("--repeats", type=int, default=5)
+    ap.add_argument("--sets", default=None, help="comma-separated input sets to run (default: all)")
+    ap.add_argument("--models", default=None, help="comma-separated model names to run (default: all)")
     args = ap.parse_args()
     t0 = time.time()
 
@@ -157,8 +159,14 @@ def main() -> None:
     ref_ap = np.array([average_precision_score(y, o) for o in ref])
     ref_auc = np.array([roc_auc_score(y, o) for o in ref])
     results = {}
+    want_sets = set(args.sets.split(",")) if args.sets else None
+    want_models = set(args.models.split(",")) if args.models else None
     for set_name, X in sets.items():
+        if want_sets and set_name not in want_sets and set_name != "base":
+            continue
         for m_name, make in models().items():
+            if want_models and m_name not in want_models:
+                continue
             outs = ref if (set_name == "base" and m_name == "LR as live (C=1)") else repeated_oof(make, X, y, args.repeats)
             auc = np.array([roc_auc_score(y, o) for o in outs])
             apv = np.array([average_precision_score(y, o) for o in outs])
@@ -171,7 +179,8 @@ def main() -> None:
             print(f"  {set_name:18s} {m_name:20s} AUC {row['auc']:.3f}±{row['auc_sd']:.3f}  AP {row['ap']:.3f}±{row['ap_sd']:.3f}"
                   f"  vs live AP {row['ap_vs_live']:+.3f} (better in {row['ap_wins']}/{args.repeats})"
                   f"  singles w/ talk flagged {row['groups']['singles with no-music parts']}  ({time.time() - t0:.0f}s)", flush=True)
-    out = Path(args.oof) / "verdict_lab.json"
+    out = Path(args.oof) / ("verdict_lab.json" if not (args.sets or args.models or args.text) else
+                            f"verdict_lab_{(args.text or 'default').replace(' ', '_').replace('+', 'p')}.json")
     out.write_text(json.dumps({"run_at": time.strftime("%Y-%m-%d %H:%M"), "repeats": args.repeats,
                                "group_sizes": {g: int(m.sum()) for g, m in groups.items()},
                                "results": results}, indent=1), encoding="utf-8")

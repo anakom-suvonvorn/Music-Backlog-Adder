@@ -115,10 +115,29 @@
 <h2 id="notebook">The lab notebook: every change, before and after</h2>
 <p>Training runs found on disk <span class="badge-gen">generated <span data-gen-date></span></span> (the live model, plus any trial runs written to a separate folder with <code>--out</code>):</p>
 <div id="runs"></div>
-<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY and NEXT_SESSION, 2026-11-21</span>:</p>
+<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY and NEXT_SESSION, 2026-12-01</span>:</p>
 <div class="timeline" style="--part:var(--c-det)">
-  <div class="ev"><div class="when">next · planned, not started</div><b>Step 2: teach the network that music stopping isn't a song change.</b>
-    <p>Splice your real marked gaps (talk, silence, effects) into the made-up clips, so "song → talk → same song" is a single-song example; grade "song A → gap → song B" as "at least one change somewhere in the gap" instead of a cut at both edges; add a report line counting false alarms at gap edges. This is also the moment a "music here?" output could join the network. <b>Judged by:</b> fewer singles-with-talk flagged, gap-edge false alarms down, real-cut recall and the verdict's AP not worse. Trained into a separate folder; swapped in only if those hold. Options and trade-offs: <code>docs/DETECTOR_EXPLAINED.md</code> §8.</p></div>
+  <div class="ev"><div class="when">next · planned, not started</div><b>Phase 1: retrain the network, as separate variants.</b>
+    <p>From your 2026-12-01 notes (plan: <code>docs/DETECTOR_ROADMAP.md</code>): shorter pieces and rapid-fire clips in the made-up data (fast changes); skip source pieces that are mostly talk and splice real gaps in; music edges taught as "not a song change", tried against your "section divider" rule; a <b>no-music head</b> beside the boundary head; a <b>song-identity head</b> (a fingerprint per moment, compared across gaps of any length). Each is a flag, trained into its own folder and judged by the report below, against this baseline. Nothing goes live without your say.</p></div>
+  <div class="ev"><div class="when">2026-12-01 · phase 0 · measured, nothing live changed</div><b>Measure first: verdict models, caption models, and a better report.</b>
+    <p>The network re-scored on all 441 labelled videos (same recipe), then 5 repeats of 5-fold cross-validation for every comparison, so a difference smaller than the repeat-to-repeat spread doesn't count as progress.</p>
+    <div class="tablewrap"><table><thead><tr><th>Verdict (same held-out network scores)</th><th class="num">AUC</th><th class="num">AP</th><th class="num">Singles with talk flagged</th></tr></thead><tbody>
+      <tr><td>Live recipe, but the 91 page-labelled videos with blank text (bug B29)</td><td class="num">0.844</td><td class="num">0.750</td><td class="num">13%</td></tr>
+      <tr class="best"><td>Live recipe, real text everywhere: the honest baseline</td><td class="num">0.836</td><td class="num">0.723</td><td class="num">6.5%</td></tr>
+      <tr><td>Small neural network (MLP) instead of logistic regression</td><td class="num">0.830</td><td class="num">0.710</td><td class="num">6.5%</td></tr>
+      <tr><td>Boosted trees</td><td class="num">0.806</td><td class="num">0.665</td><td class="num">7.5%</td></tr>
+      <tr><td>+ every chunk's score (decay-weighted, mean, count)</td><td class="num">0.832</td><td class="num">0.718</td><td class="num">5.6%</td></tr>
+      <tr><td>+ the D31 no-music inputs</td><td class="num">0.837</td><td class="num">0.708</td><td class="num">6.5%</td></tr>
+      <tr><td>+ caption sentence model (e5 + rules + weak labels)</td><td class="num">0.840</td><td class="num">0.730</td><td class="num">6.5%</td></tr>
+    </tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>Caption models on their own</th><th class="num">AUC</th><th class="num">AP</th></tr></thead><tbody>
+      <tr><td>The 8 hand-made rules (live)</td><td class="num">0.677</td><td class="num">0.517</td></tr>
+      <tr><td>Character patterns (TF-IDF 2–5) + LR</td><td class="num">0.663</td><td class="num">0.393</td></tr>
+      <tr><td>Character patterns + rules + weak labels</td><td class="num">0.725</td><td class="num">0.574</td></tr>
+      <tr><td>Sentence model e5 + LR</td><td class="num">0.752</td><td class="num">0.550</td></tr>
+      <tr class="best"><td>e5 + rules + weak labels (2,397 links: 2+ songs = multi)</td><td class="num">0.755</td><td class="num">0.625</td></tr>
+    </tbody></table></div>
+    <p><b>What it showed:</b> a bigger verdict model doesn't help with today's inputs; the inputs are the limit, as with D31. The caption sentence model reads captions much better than the rules, but adds only +0.007 AP to the verdict (better in 4 of 5 repeats), because the audio already carries most of it. The earlier "14% of singles with talk flagged" was half bug B29: training saw blank text for videos labelled on the page. The boundary report on the hand-marked videos: changes 3 s or less from the next found 23% (vs 51% for 6 s+); 17 false peaks at music edges, 19 inside no music, 92 inside music; where talk stops or the same song resumes, half the edges still look like changes.</p></div>
   <div class="ev"><div class="when">2026-11-20 · step 1 · tried, kept off (D31)</div><b>Give the verdict the music/no-music context.</b>
     <p>Your idea: the labelling page already shows which parts are music, so tell the verdict. Nine new inputs: changes sorted into inside-music / music starts / music stops (count and strength), gaps with music on both sides, how different the music sounds across each gap, and the share of no-music, all from gap scores the gap model made without having seen the video.</p>
     <div class="tablewrap"><table><thead><tr><th>Verdict, same held-out network scores</th><th class="num">AUC</th><th class="num">AP</th><th class="num">Singles with talk flagged</th></tr></thead><tbody>
