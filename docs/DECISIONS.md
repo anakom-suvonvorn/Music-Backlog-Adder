@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-01._
+_Last updated: 2026-12-02._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -240,3 +240,9 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **What:** `detector_train.py --reuse-net --db data/detector/phase1/labels.db --out data/detector/phase1/base` (labels frozen; it doubles as the phase 1 baseline). Same network (`detector.onnx` byte-identical), new verdict weights and threshold (0.672 → 0.666); version `20261105-1749+20261201-2105`. Held out: AUC 0.847 / AP 0.739 (single 5-fold; D33's 5 × 5 figure for this recipe is 0.836 / 0.723).
 - **Checked on the real serving path** (`scripts/verdict_replay.py`: `model.predict_mel` with the app's own text, 2,535 stored videos): flagged 15.2% → 13.1%; resolved videos with 1 song 10.0% → 8.3%, with 2+ songs 78.8% → 78.8%; AUC for "2+ songs" 0.874 → 0.870 (same); YouTube not hit (videos 16.3 → 15.2%, shorts 15.0 → 15.9%). Fewer wasted runs, no real multis lost.
 - **Live** since 2026-12-01 21:10 (files copied into `data/detector/model/`; the previous folder is kept as `data/detector/model-backup-20261105-1749/`). The screener re-scores older-version scores first, so stored flags update as it runs.
+
+## D35. Phase 1 of the detector roadmap: no network goes live; no-music head + divider policy recommended for phase 2 (2026-12-02)
+- **Context:** the owner approved phase 1 (network variants as flags, ablation, nothing live without them). 15 runs on frozen labels (`data/detector/phase1/labels.db`, 441 videos, 90 multi), compared by `scripts/phase1_compare.py` (live verdict recipe, 5 × 5 CV, paired vs base, recipe means over seeds). Full results: `docs/DETECTOR_ROADMAP.md` §7–§8.
+- **Finding:** single runs differ by up to ~0.04 verdict AP from seed alone, so only recipe means count. Over seeds, no recipe beats base on the verdict (base 0.719 ± 0.005; v4 inside + no-music head 0.713 ± 0.021; v4d divider + no-music head 0.710 ± 0.002). Robust in every seed: the no-music head beats the live gap model (AUC ~0.95 vs 0.911, ~68% vs 41% caught at 2% music flagged); inside/divider policies cut music-edge false peaks 34 → ~6 and raise change precision 0.53 → 0.63–0.66.
+- **Dropped:** synthetic short/rapid-fire pieces (worse, no help with fast changes), the identity head in both forms tried (joint training hurts the other heads; detached it's weak), crop labels.
+- **Decision:** nothing goes live from phase 1. Recommended (owner's call): the v4d recipe as phase 2's network, with the verdict given no-music share and inside-music changes from the new head. Divider over inside: same verdict, better precision, steadier across seeds, singles with talk no worse than base. Going live later needs `model.py` to read ONNX outputs by name, a serving replay (`verdict_replay.py`), its own D#.

@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-01. Status: phase 0 DONE (results in §6, decision D33); phase 1 RUNNING since 2026-12-01 (flags built, variants queued in `data/detector/phase1/`)._
+_Last updated: 2026-12-02. Status: phase 0 DONE (§6, D33); phase 1 DONE 2026-12-02 (§7 results, §8 conclusions, D35): no verdict gain; no-music head + divider policy recommended for phase 2, waiting on the owner._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -159,7 +159,7 @@ Spread between repeats ~0.005–0.010. Only the caption score moves AP up consis
 
 ---
 
-## 7. Phase 1 results (running, 2026-12-01)
+## 7. Phase 1 results (2026-12-01 to 12-02)
 
 Setup: labels frozen in `data/detector/phase1/labels.db` (441 videos, 90 multi, 78 hand-marked); every run 5 folds × 3000 steps, `--no-final`, same folds; compared by `scripts/phase1_compare.py` (live verdict recipe on each run's held-out scores, 5 × 5 splits, paired vs base). Baseline = `phase1/base`, which also became the live verdict (D34).
 
@@ -190,3 +190,25 @@ Setup: labels frozen in `data/detector/phase1/labels.db` (441 videos, 90 multi, 
 **v5c-detach (identity head can't train the shared network) — and what it says about noise.** Verdict AP 0.694, clip AUC 0.781; identity head weaker (across a gap 0.76). Since a detached head can't change the shared network, v5c is effectively **v4 with other random draws**, yet it scored 0.043 AP below v4. So the run-to-run spread of these recipes is far bigger than the one base/noise pair suggested (0.002 was luck), and single-run differences of ~0.03–0.04 AP tonight (v4 "best", v5a/v5b/v4d "worse") are not trustworthy. Queued (`run_more5.sh`): `base-seed3`, `v4-seed3`, `v4d-seed2`, to compare recipe means (base × 3, v4 × 3 + v5c, divider × 2). Holding conclusions until then. Robust so far regardless of noise: the no-music head beats the gap model in every run (AUC 0.935–0.964 vs 0.911; 64–70% caught vs 41%), and every inside/divider run cuts music-edge false peaks from ~17 to 2–10.
 
 **v4-seed2 (v4 again, other seeds): AP 0.699.** v4 recipe over 2 seeds: verdict AP 0.718 ± 0.028 vs base recipe 0.722 ± 0.001 (base + noise). So **v4's verdict gain was luck**; what holds across seeds is the boundary curve (changes inside music 137 ± 10 at precision 0.62 vs 156 ± 4 at 0.53; music-edge false peaks 8 vs 34) and the no-music head. The base recipe is very stable seed to seed, the new recipes swing a lot (likely the small real-gap bank, 57 stretches / 544 s, sampled at random). Waiting for base-seed3, v4-seed3, v4d-seed2.
+
+**Final seeds (base-seed3, v4-seed3, v4d-seed2) and recipe means** (`phase1_compare.py`, 5 × 5 verdict CV per run, then averaged over seeds):
+
+| recipe (runs) | verdict AP | changes inside music found (of 354) | precision | music-edge false peaks | singles with talk flagged | no-music head AUC / caught at 2% |
+|---|---|---|---|---|---|---|
+| base (base, noise, base-seed3) | 0.719 ± 0.005 | 153 ± 7 | 0.53 | 34 | 7.8% | — (gap model 0.911 / 41%) |
+| v4 inside + no-music head (v4, v4-seed2, v4-seed3) | 0.713 ± 0.021 | 134 ± 9 | 0.63 | 6 | 9.4% | 0.942–0.958 / 65–72% |
+| v4d divider + no-music head (v4d, v4d-seed2) | 0.710 ± 0.002 | 138 ± 4 | 0.66 | 6 | 7.5% | 0.947–0.964 / 66–70% |
+
+base-seed3 alone scored 0.714, so the base recipe moves ~0.01 between seeds too (the 0.002 base/noise pair was lucky).
+
+## 8. Phase 1 conclusions (2026-12-02, decision D35)
+
+1. **No recipe makes the verdict better.** Every recipe's mean verdict AP sits within its seed spread of base (0.719). The phase 1 verdict target (beat 0.723 by more than the spread) is not met; v4's 0.737 was one lucky seed. The verdict still reads only the old inputs, so this is "the network's other heads didn't spill over into the clip head", not "the new heads are useless".
+2. **What holds in every seed:**
+   - **No-music head beats the live gap model** in all 6 runs that had it (AUC 0.935–0.964 vs 0.911; 64–72% of no-music seconds caught at 2% of music flagged vs 41%). Meets its target.
+   - **Inside/divider policies fix the music-edge false peaks** (34 → ~6, target was "halve"), and the precision of changes inside music rises 0.53 → 0.63–0.66, at the cost of ~15 fewer changes found at threshold 0.5 (matched for recall they're as good, §7 v3).
+   - **Divider ≈ inside, divider slightly ahead:** precision 0.66 vs 0.63, steadier between seeds (AP spread 0.002 vs 0.021), singles with talk 7.5% (= base) vs 9.4%. The owner's policy is the better pick when it's a tie on the main number.
+3. **Didn't work, dropped in this form:** short/rapid-fire synthetic pieces (v1, v1b: AP −0.03 to −0.04, no help on changes < 3 s apart; fast changes need real marked examples); identity head trained jointly (v5/v5a/v6/v6a: costs the other heads even at weight 0.05) or detached (v5c: weak, across-gap AUC 0.76; as verdict input AP −0.037); crop labels (v5b). Fast changes (< 3 s apart, ~20% found) are not improved by anything tried.
+4. **Recipes with real gaps swing more between seeds** than base (v4 ±0.021). Likely cause: the small real-gap bank (57 stretches, 544 s, 34 videos) sampled at random. More hand-marked gaps would help this and the no-music head.
+
+**Recommendation (owner decides; nothing live changed):** make the **v4d recipe** (`--clean-sources --real-gaps --nomusic-head --gap-policy divider`) the phase 2 network, because of the cleaner boundaries and the better no-music head, not because of the verdict. Phase 2 then feeds the verdict what it can't see now: no-music share and changes inside music from the no-music head (`song_change_probs`), which is the plausible route to the talk-singles problem. Before any of it goes live: `app/multisong/detector/model.py` must request ONNX outputs by name (it unpacks exactly 2 today), the gap model use is replaced or compared on the real serving path (`verdict_replay.py`), D#, guide. Cheapest next labelling: hand-mark more videos with fast changes and with gaps between songs.
