@@ -170,6 +170,40 @@ def main() -> None:
                   f"across a gap {i.get('different, across a gap', {}).get('auc_vs_halves')}; median distance "
                   f"same {i['same_song_halves']['median_distance']} vs different "
                   f"{i.get('different, touching', {}).get('median_distance')}; real same-song neighbours {i['same_song_real_neighbours']}")
+    # Single runs of one recipe differ by up to ~0.04 AP (v4 vs v5c, 2026-12-02), so compare recipes
+    # by the mean over their seeds: runs whose options match apart from seed_offset.
+    recipes: dict[str, list[str]] = {}
+    for n, row in out.items():
+        # Older runs recorded fewer options (base: none); fill the defaults they ran with.
+        o = {"pieces": "legacy", "clean": False, "real_gaps": False, "policy": "legacy", "nm_head": False,
+             "id_dim": 0, "crop_labels": False, "width": 96, "id_weight": 0.3, "id_detach": False,
+             **(row.get("options") or {})}
+        o.pop("seed_offset", None)
+        if not o["id_dim"]:
+            o.pop("id_weight"), o.pop("id_detach")
+        recipes.setdefault(json.dumps(o, sort_keys=True), []).append(n)
+    print("\nrecipes (mean over seeds ± spread across seeds; n = runs):")
+    summary = {}
+    for key, members in recipes.items():
+        def stat(f):
+            v = np.array([f(out[m]) for m in members], dtype=float)
+            return float(v.mean()), float(v.std(ddof=1)) if len(v) > 1 else float("nan")
+        ap_m, ap_s = stat(lambda r: r["verdict_ap"])
+        auc_m, auc_s = stat(lambda r: r["verdict_auc"])
+        clip_m, clip_s = stat(lambda r: r["clip_auc"])
+        found_m, found_s = stat(lambda r: r["boundary_inside"]["changes_found"])
+        prec_m, _ = stat(lambda r: r["boundary_inside"]["precision"] or 0.0)
+        edge_m, _ = stat(lambda r: r["boundary_inside"]["false_peaks_at"]["music edge"])
+        talk_m, talk_s = stat(lambda r: r["flagged"]["singles with no-music parts"])
+        summary[" + ".join(members)] = {"n": len(members), "verdict_ap": [round(ap_m, 3), round(ap_s, 3)],
+                                        "verdict_auc": [round(auc_m, 3), round(auc_s, 3)], "clip_auc": [round(clip_m, 3), round(clip_s, 3)],
+                                        "changes_found_inside": [round(found_m, 1), round(found_s, 1)],
+                                        "precision_inside": round(prec_m, 3), "edge_fp": round(edge_m, 1),
+                                        "talk_singles_flagged": [round(talk_m, 3), round(talk_s, 3)]}
+        print(f"  {' + '.join(members):34s} n={len(members)}  AP {ap_m:.3f}±{ap_s:.3f}  AUC {auc_m:.3f}±{auc_s:.3f}  "
+              f"clip {clip_m:.3f}±{clip_s:.3f}  changes {found_m:.0f}±{found_s:.0f} @ {prec_m:.2f}  edge FP {edge_m:.0f}  "
+              f"talk singles {talk_m:.1%}±{talk_s:.1%}")
+    out["_recipes"] = summary
     (base_dir / "compare.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(f"\nwrote {base_dir / 'compare.json'}")
 
