@@ -389,6 +389,9 @@ def splice2(rng: np.random.Generator, pool: list[dict], want_multi: bool, bank: 
     level = float(rng.uniform(-25, -10))
     short = OPT.pieces == "short"
     lo_len = 1.0 if short else 4.0
+    # "rapid": only the rapid-fire clips, normal piece and jump-cut lengths (short pieces made
+    # things worse on 2026-12-01; this tells which half did it).
+    rapid_ok = OPT.pieces in ("short", "rapid")
 
     def take(clip, seconds):
         n = max(1, min(int(seconds / FRAME_S), clip["mel"].shape[0]))
@@ -432,7 +435,7 @@ def splice2(rng: np.random.Generator, pool: list[dict], want_multi: bool, bank: 
         else:
             plan = [("music", clip, float(rng.uniform(10, 60)))]
     else:
-        rapid = short and rng.random() < 0.15
+        rapid = rapid_ok and rng.random() < 0.15
         n_seg = int(rng.integers(6, 21)) if rapid else int(rng.integers(2, 8))
         picks: list[dict] = []
         tries = 0
@@ -953,7 +956,8 @@ def main() -> None:
                     help="which verdict goes live: with the no-music features (D31) or without")
     ap.add_argument("--db", default=None, help="read labels from this copy of backlog.db (a frozen snapshot)")
     # Phase 1 variants (DETECTOR_ROADMAP §5). None of them is live; defaults = the live recipe.
-    ap.add_argument("--pieces", choices=("legacy", "short"), default="legacy", help="1a: synthetic piece lengths")
+    ap.add_argument("--pieces", choices=("legacy", "short", "rapid"), default="legacy",
+                    help="1a: synthetic piece lengths (short: 1-30 s + rapid-fire + 1 s jump-cuts; rapid: rapid-fire only)")
     ap.add_argument("--clean-sources", action="store_true", help="1b: pieces avoid their video's no-music parts")
     ap.add_argument("--real-gaps", action="store_true", help="1b: splice real hand-marked no-music stretches in")
     ap.add_argument("--gap-policy", choices=("legacy", "inside", "divider"), default="legacy",
