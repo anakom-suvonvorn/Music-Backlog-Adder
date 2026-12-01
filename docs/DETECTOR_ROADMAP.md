@@ -73,6 +73,16 @@ What it is: Thai call transcripts → a fully fine-tuned WangchanBERTa (CamemBER
 
 ---
 
+## Owner's answers (2026-12-01, second message)
+
+1. **Order: phase 0 first** (Claude's recommendation). Phase 0 needs no GPU: the verdict trains on 423 rows, the caption models on a few hundred texts; only training the audio network needs the GPU.
+2. **Song-identity head + label policy at gaps: still under discussion.** The owner asked how the identity head works, and proposed an alternative label policy: **"section divider"**, where the boundary head fires at EVERY change, including music→no-music and no-music→music, and the no-music head then labels each section between dividers as music or not. Claude's view: both policies are consistent (the label never depends on something out of sight, which the current A–gap–B rule does), so both are learnable. Claude prefers "song changes inside music only, music edges get target 0" (each head owns one fact; peak count keeps meaning "song changes"), but both can run as phase 1 variants and be compared. Either way, "same song across a gap?" needs the identity head (or the D31 hand-made comparison).
+   - Revised 1c: music edges get **target 0** on the boundary head (consistently "not a song change", whatever follows), rather than weight 0.
+3. **Install `sentence-transformers` into `.venv-train`:** yes.
+4. **Weak "2+ songs" text labels experiment:** yes.
+5. **Disk cleanup:** left to Claude. Done 2026-12-01: run videos are deleted when a run ends (`pipeline._drop_run_video`; only OCR frame extraction read them, a re-run re-downloads anyway), and 156 old files were removed (139 run `media.mp4`, 2 `.part`, 15 interrupted-download leftovers in `data/cache/`), 1.37 GB. Kept: run mp3s, frames and clips; the spike scripts' test files in `data/cache/`.
+6. **Labelling:** same page and same way as now (mark song sections); the ask is only which videos are worth the extra minute: fast changes and songs with talk/silence between them.
+
 ## 5. The plan (nothing started; the owner decides the order)
 
 Every change is judged on real held-out videos with out-of-fold scores, never on videos a model saw. Live models change only when the owner says so.

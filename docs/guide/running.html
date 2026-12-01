@@ -58,7 +58,7 @@
   <tr><td><code>data/app.log</code> (+ <code>.1</code>…<code>.5</code>)</td><td>The app's diary: requests, resolves, errors. Rotates at 2 MB, keeps 5, so about 12 MB at most.</td><td>Yes.</td></tr>
   <tr><td><code>data/server.log</code></td><td>Raw output from Uvicorn and libraries; where a crash's last words would be.</td><td>Yes.</td></tr>
   <tr><td><code>data/cache/</code></td><td>Temporary downloads (reel mp3s), deleted after use.</td><td>Yes.</td></tr>
-  <tr><td><code>data/multisong/&lt;run&gt;/</code></td><td>Each multi-song run's frames and audio clips, for its debug screen.</td><td>Yes, but that run's debug screen loses its pictures and clips.</td></tr>
+  <tr><td><code>data/multisong/&lt;run&gt;/</code></td><td>Each multi-song run's frames and audio clips, for its debug screen, plus its mp3. (The video itself is deleted when the run ends: only reading text off the frames needed it.)</td><td>Yes, but that run's debug screen loses its pictures and clips.</td></tr>
   <tr><td><code>data/detector/features/</code></td><td>Spectrograms of every scored video (can grow to ~600 MB).</td><td>Yes; the screener would re-download to re-score.</td></tr>
   <tr><td><code>data/detector/audio/</code>, <code>windows/</code>, <code>manifest.jsonl</code></td><td>Training data: audio for labelling, Shazam timings, the harvest list.</td><td>No, if you want to retrain.</td></tr>
   <tr><td><code>data/detector/model/</code></td><td>The live detector: <code>detector.onnx</code>, <code>meta.json</code>, <code>metrics.json</code>.</td><td>No (the detector switches off without it).</td></tr>
