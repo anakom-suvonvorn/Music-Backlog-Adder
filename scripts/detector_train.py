@@ -52,7 +52,7 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 # Phase 1 variants (docs/DETECTOR_ROADMAP.md §5), each a flag, so they run back to back and each
 # change's effect shows on the same held-out videos. The defaults are the recipe that's live.
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
-                         id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3)
+                         id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False)
 NM_WEIGHT = 0.5    # loss weight of the no-music head
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
@@ -659,7 +659,8 @@ class DetectorNet(nn.Module):
     exactly when a transition happens. The dilated stack sees about +/-16 s around each step,
     enough to compare "before" with "after"."""
 
-    def __init__(self, ch: int = 96, drop: float = 0.15, nomusic: bool = False, id_dim: int = 0):
+    def __init__(self, ch: int = 96, drop: float = 0.15, nomusic: bool = False, id_dim: int = 0,
+                 id_detach: bool = False):
         super().__init__()
         def block(a, b, pool):
             return nn.Sequential(nn.Conv2d(a, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
@@ -676,6 +677,12 @@ class DetectorNet(nn.Module):
         # chance of no music, and a unit-length "which song is this" fingerprint.
         self.nomusic = nn.Conv1d(ch, 1, 1) if nomusic else None
         self.ident = nn.Conv1d(ch, id_dim, 1) if id_dim else None
+        # --id-detach: the identity head reads the shared features without training them (with
+        # gradients into the trunk it cost the other heads, even at weight 0.05: 2026-12-02), so
+        # it gets two layers of its own to learn with.
+        self.id_detach = bool(id_dim and id_detach)
+        if self.id_detach:
+            self.ident = nn.Sequential(nn.Conv1d(ch, 64, 1), nn.ReLU(), nn.Conv1d(64, id_dim, 1))
 
     def forward(self, x):
         h = self.enc(x)
@@ -687,7 +694,8 @@ class DetectorNet(nn.Module):
         if self.nomusic is None and self.ident is None:
             return boundary, clip  # the live model's two outputs, unchanged
         nm = self.nomusic(h).squeeze(1) if self.nomusic is not None else None
-        emb = F.normalize(self.ident(h).float(), dim=1) if self.ident is not None else None
+        emb = (F.normalize(self.ident(h.detach() if self.id_detach else h).float(), dim=1)
+               if self.ident is not None else None)
         return boundary, clip, nm, emb
 
 
@@ -750,7 +758,7 @@ def train_model(pool, real_pos, real_neg, steps: int, seed: int, tag: str, bank=
     seed += OPT.seed_offset
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
-    net = DetectorNet(OPT.width, nomusic=OPT.nm_head, id_dim=OPT.id_dim).to(DEVICE)
+    net = DetectorNet(OPT.width, nomusic=OPT.nm_head, id_dim=OPT.id_dim, id_detach=OPT.id_detach).to(DEVICE)
     opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=1e-3, total_steps=steps, pct_start=0.1)
     scaler = torch.amp.GradScaler(DEVICE, enabled=DEVICE == "cuda")
@@ -968,6 +976,8 @@ def main() -> None:
                     help="1f: a hand-marked crop is multi only if 2+ songs are in it")
     ap.add_argument("--id-weight", type=float, default=ID_WEIGHT,
                     help="identity loss weight (0.3 made it ~3/4 of the total loss and hurt the other heads, 2026-12-01)")
+    ap.add_argument("--id-detach", action="store_true",
+                    help="identity head doesn't train the shared network (its own 2 layers instead)")
     ap.add_argument("--width", type=int, default=96, help="projection/TCN channels")
     ap.add_argument("--seed-offset", type=int, default=0, help="another run of the same recipe, to measure noise")
     args = ap.parse_args()
@@ -979,6 +989,7 @@ def main() -> None:
     OPT.width, OPT.seed_offset = args.width, args.seed_offset
     ID_WEIGHT = args.id_weight
     OPT.id_weight = ID_WEIGHT
+    OPT.id_detach = args.id_detach
     if OPT.policy == "divider" and not OPT.nm_head:
         raise SystemExit("--gap-policy divider needs --nomusic-head: dividers are read as song changes "
                          "only where there's music on both sides")
