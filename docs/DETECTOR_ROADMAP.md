@@ -1,0 +1,113 @@
+# Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
+
+_Last updated: 2026-12-01. Status: PLAN ONLY, nothing built. The owner asked for a detailed plan first._
+
+The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
+
+---
+
+## 1. Facts measured on 2026-12-01 (for the plan)
+
+From the 55 videos with hand-marked song sections, and the held-out (out-of-fold) network scores in `data/detector/staging-d31/oof.npz`:
+
+- **Fast song changes are common.** 43 of 255 gaps between consecutive changes are under 3 s, 124 under 6 s. Videos 580 (changes every ~1.1 s), 1179 (1–3 s), 2295, 825, 4550, 3618 are the fast ones.
+- **The 3 s peak spacing is NOT what loses them.** Lowering it to 2 / 1.5 / 1 / 0.75 s finds the same 111 of 296 changes. The network simply doesn't fire there: the median boundary chance within 1 s of a change is 0.19 when the next change is under 3 s away, 0.35 for 3–6 s, 0.52 for 6 s or more (found: 15% / 35% / 51%). Why: synthetic pieces are 4–30 s long, so the network has never seen a song shorter than 4 s.
+- **Long gaps between two different songs do happen.** 17 song-A-gap-song-B cases; 4 are longer than the TCN's ±15.9 s reach (16.4, 24.1, 31.4, 64.5 s). Of all 63 gaps, 8 are longer than 15.9 s.
+- **Clip-label noise is small.** Only 4% of possible 60 s training crops of hand-marked multi videos hold no change yet are labelled multi (median video 40 s; 32% are over 60 s).
+- **Files on disk:** per-run folders `data/multisong/<run>/` (video .mp4, OCR frames, Shazam windows, .mp3) are kept until the item is re-run: 149 runs, 2.1 GB (1.3 GB of it .mp4). `data/detector/audio/` 676 MB (labelling-page audio, kept), `data/detector/features/` 481 MB (spectrograms, kept), `data/cache/` 41 MB (stray temp downloads, some `.temp`/`.part` leftovers).
+- **Text labels available:** 4,223 video links; 706 harvested clips carry a caption; 2,838 video links have songs (135 with 2+ songs, 2,703 with 1), a possible weak label source for a text model.
+- **The splicing sources aren't clean music.** Of 656 single/unlabelled source clips, the live gap model (which misses about two-thirds of no-music, so this is a floor) finds 10%+ no music in 27% and 50%+ in 9%. A synthetic "song change" can land on a talk-to-music edge, which teaches exactly the gap-edge false alarm.
+- **Fast changes: synthetic training never shows pieces under 4 s** (`splice`: log-uniform 4–30 s), nor jump-cuts under 4 s.
+- **The A–gap–B label is impossible for long gaps.** `sections_to_labels` puts a cut at BOTH edges of a gap between different songs, so at song A's end the network is told "a change is here" while song B may be up to 64 s away, outside what it can see. It can only learn "music stopping = change": the gap-edge false alarms of thread 5.
+- **The debug screen only needs a run's `frames/` and `windows/`.** `media.mp4` (1.3 GB over 149 runs) and `media.mp3` (172 MB) are unused once a run finishes.
+- **A full training run took 62 min** for the live model (`metrics.json` seconds 3692); about 50 min without the final model (`--no-final`).
+- **Libraries:** the app's `.venv` has numpy + onnxruntime only (no scikit-learn, no tokenizers). `.venv-train` has torch, scikit-learn, onnx, onnxruntime; no transformers/tokenizers.
+
+---
+
+## 2. Caption/text classifier: my plan from a clean slate (written BEFORE reading the owner's Scam_Detect project)
+
+**Goal:** a probability "this text says the video holds several songs", fed to the verdict as one more input (not replacing the 8 hand-made caption rules at first; keep both and let held-out scores decide).
+
+**Constraints that shape it:**
+- Few labels: ~420 labelled videos (87 multi). Weak labels could add ~2,800 (links with 2+ songs vs 1), but those are biased (multi-song videos where the user kept one song look "single").
+- Text is mixed Thai / Japanese / English / emoji, often short (a title plus hashtags).
+- Must run in the app's `.venv` on CPU with numpy + onnxruntime, and training and serving must share the same text code (B26/B27).
+- Feeding it to the verdict needs held-out scores, or the verdict over-trusts it (the D31 lesson).
+
+**Options, cheapest first:**
+1. **Character n-gram TF-IDF + logistic regression.** Character n-grams (2–5 chars) work for Thai and Japanese without a word splitter. Tiny, trains in seconds, can be exported as a vocabulary + weights JSON and run in numpy. Learns phrases like "top 10", "เพลง", "メドレー", numbered lines.
+2. **Frozen multilingual sentence embedding + small classifier.** A small multilingual encoder (e.g. a MiniLM/E5-small class model, ~100–120 MB) turns text into a 384-number vector; a logistic regression or 1-hidden-layer MLP on top. Understands meaning, not just strings ("my favourite songs this year" without a keyword). Costs: a tokenizer at serve time (a new dependency in `.venv`, or a pure-numpy port), ~0.1 s per text, a model download.
+3. **Fine-tuning the encoder.** Best in principle; with ~420 labels it would overfit. Revisit past ~1,500 labels.
+
+**How it'd be judged:** 5-fold out-of-fold AUC/AP on the same real videos, alone and added to the verdict, against the current 8 rules (caption-only AUC 0.694, AP 0.541 today). Ship only if the verdict improves on held-out videos.
+
+**Clean-slate recommendation:** try 1 first (a morning's work), then 2 frozen; use whichever wins held out; no fine-tuning yet. Add weak labels only as a separate experiment.
+
+## 3. What the owner's Scam_Detect project adds (read 2026-12-01, read-only)
+
+What it is: Thai call transcripts → a fully fine-tuned WangchanBERTa (CamemBERT architecture, 12 layers, 768 wide, ~110M weights, Thai-only vocabulary of 25k) → scam / normal. Trained with Hugging Face `Trainer`, lr 1e-5, up to 20 epochs, early stopping on F1, on roughly 1–3k rows. Long texts are cut into 800-character windows with 50% overlap; each window is scored; the windows' scores are sorted and combined with a **decay-weighted average** (weights 1, 0.6, 0.36, … so the riskiest window counts most but not alone). SHAP gives each word a "risk" contribution. Dataset versions named `no_data_leakage` / `no_file_overlap` show leakage between train and test was found and fixed by splitting per source file.
+
+**Taken:**
+- **The decay-weighted chunk score** is exactly the owner's "use all the chunks, not just the max" idea, already tried there. Planned as extra verdict inputs for the clip head (§5, 1e).
+- **Per-word explanations.** With a character n-gram model they're exact (weight × count), no SHAP needed: show "these bits of the caption pushed toward multi-song" on the labelling/debug pages.
+- **Split by group, not by row.** Here: by link (already), and also by near-identical caption (reposts share captions), so the text model can't score a caption it has effectively seen.
+- **Text augmentation by removing spaces** in Thai (they drop spaces in half the rows); cheap robustness for caption text, worth trying.
+
+**Not taken, and why:**
+- **Fully fine-tuning a 110M-weight encoder:** ~420 labelled videos (87 multi) is a fraction of their data, so it would memorise. Also too heavy for the app's CPU-only `.venv`.
+- **A Thai-only model:** captions here mix Thai, Japanese, English and emoji; a multilingual encoder or character n-grams fit better.
+- **Choosing the best epoch on the test set** (their `eval_dataset` is the test set with `load_best_model_at_end`), which makes the reported score optimistic. Here selection stays inside the training folds and scores stay out-of-fold.
+
+**Result of comparing:** the clean-slate plan stands (char n-grams first, then a frozen multilingual encoder, fine-tuning only past ~1,500 labels), plus the four things above.
+
+---
+
+## 4. The owner's three model ideas, judged
+
+1. **A no-music head after the TCN, beside the boundary head.** Agree, as proposed: a 1×1 conv on the TCN output, one no-music chance per 0.256 s step. It needs the TCN's ±16 s context (the encoder alone sees only ~2 s). It shares what the network learns, so the boundary head can learn "talk edge ≠ song change", and it can replace the separate hand-feature gap model if it beats it held out.
+2. **A small MLP instead of logistic regression for the verdict.** Worth testing, cheaply (minutes, `--from-oof`). Partly agree: an MLP can learn interactions ("peaks only matter when there's little talk") that LR can't. But D31's worst singles had the clip head and peaks near 1 on talk, so their inputs looked like real multis; no verdict can separate rows that look the same. Expect the MLP to pay off once the inputs are richer (§5 phase 2), not before. With 423 rows, judge it by repeated cross-validation: D31's 0.01 AUC differences are within noise.
+3. **A caption text model feeding the verdict.** Agree, as an added input next to the 8 rules (§2, §3). Text needs no download, so it could also learn from ~2,800 weakly-labelled links.
+
+**Added by Claude (from the "how does it know it's a different song after a gap?" question):** a **song-identity embedding head**: per step, a short vector that's the same for the same song and different for different songs, trained free from synthetic splices (pieces from one source clip = same, from different clips = different, jump-cuts = same). Averaging it over each music section and comparing sections answers "same song or new song?" across a gap of any length, counts distinct songs, and treats jump-cuts as one song.
+
+---
+
+## 5. The plan (nothing started; the owner decides the order)
+
+Every change is judged on real held-out videos with out-of-fold scores, never on videos a model saw. Live models change only when the owner says so.
+
+### Phase 0: measure first, cheap (minutes to an hour, no GPU training, nothing live changes)
+- **0a. Better report from `detector_train.py`:** change recall split by spacing to the next change (<3 s / 3–6 s / ≥6 s); false peaks at gap edges vs inside music; A–gap–B handled right; repeated CV (5×5) for verdict comparisons, so small differences aren't mistaken for real ones.
+- **0b. Verdict: logistic regression vs small MLP** (one hidden layer, ~8–16 units, strong weight decay) on the existing out-of-fold inputs, plain and with D31's features. If the MLP wins beyond noise, it's exported as weights JSON and run in numpy (no new dependency).
+- **0c. Caption text model:** char n-gram (2–5) TF-IDF + LR, out-of-fold over the same 423 videos, alone and added to the verdict. Then a frozen multilingual sentence encoder + LR for comparison (needs `sentence-transformers` in `.venv-train`; the app would need a tokenizer to serve it, so it must win clearly). Optional: weak labels from links with 2+ songs vs 1.
+
+### Phase 1: retrain the network (GPU, ~50 min per variant; run as an ablation so each change's effect is visible)
+Each item is a flag on `detector_train.py`, so variants run back to back in the background.
+- **1a. Fast changes:** synthetic pieces log-uniform 1–30 s (from 4–30), plus ~15% "rapid-fire" clips of 6–20 pieces of 0.8–3 s, and short jump-cuts inside one song (so fast edits of ONE song still don't count). Then lower the peak spacing to ~1 s (useless before this, measured).
+- **1b. Cleaner sources + real gaps (step 2's "A"):** skip source pieces that are mostly no music; splice real no-music stretches (from marked gaps, never from a held-out fold's videos) into synthetic clips: same song–gap–same song (no change), talk–song–talk (single), A–gap–B.
+- **1c. Label policy at gaps (step 2's "B3", revised):** the boundary head means "the song changes inside continuous music" only. Changes across a gap longer than 3 s get no boundary target and zero weight ±2 s around each gap edge; the no-music head marks the edges, the embedding head decides same/different. This removes the impossible "fire at A's end without seeing B" target.
+- **1d. No-music head** (owner's idea 1): targets from hand-marked sections and the gap task (reuse `gap_train.load_data`, so labels can't drift), plus the spliced real gaps; unknown steps get weight 0. Loss weight ~0.5. Compare with the gap model on its own held-out metric (catches 32% of no-music seconds at 1.4% of music flagged today).
+- **1e. Song-identity embedding head** (Claude's addition): 1×1 conv to 32 numbers per step, unit length; supervised contrastive loss on steps sampled per clip (same source = pull together, different = push apart; steps within 1 s of a change left out). Real hand-marked sections supervise it too. Loss weight ~0.25–0.5.
+- **1f. Clip head, all chunks** (owner's idea): keep every chunk's clip score, and give the verdict max, decay-weighted mean (0.6, as in Scam_Detect) and chunk count, instead of the max alone. Also label a hand-marked multi crop with no change in it as single (4% of crops; cheap).
+- Optional: projection/TCN width 64 vs 96 vs 128, one variant each, to settle "why 96" with data.
+
+### Phase 2: rebuild the verdict on the richer inputs
+New inputs, all out-of-fold: chunk stats; noisy-OR; changes inside music (count, strength); no-music share; **estimated number of distinct songs** (embedding sections clustered); biggest different-song score across a gap; caption text probability; the 8 caption rules; novelty; length. LR vs small MLP, decided by repeated CV. Post-processing (sections, clustering) goes in `signals.py`, shared by training and the app (B26/B27). Then: replay on the real serving path, compare with the live model on real outcomes, write D#, update the guide (`detector.html`, `training.html` notebook "before/after"), and only then go live, on the owner's word.
+
+### Later
+- Fine-tune the text encoder once ~1,500 labelled videos exist.
+- Use the embedding in smart Shazam: a section that matches an already-identified one needn't be probed (fewer calls, kinder to the rate limit).
+- The owner's earlier "4-class softmax / fully learned verdict" when labels are several times more.
+
+### Targets (held out)
+Verdict AUC up by more than the repeated-CV noise; singles with talk flagged ≤ 7% (14% now); change recall when the next change is < 3 s away ≥ 50% (15% now); gap-edge false peaks halved (13 of 72 now); no-music head at least as good as the gap model; A–gap–B same/different right on the 17 hand-marked cases.
+
+### Risks
+More heads means more loss weights to balance (start from the values above, adjust only on held-out results). Real test sets are small, so measurements are noisy. A new ONNX output changes `model.py`, `meta.json` and the guide. Training time goes up ~10–20%.
+
+### Labelling that would help most
+Mark song sections (not just multi/single) on more videos with fast changes and with long gaps between songs: sections feed all three heads.
+
+### Not model work, noticed while answering
+Delete a run's `media.mp4`/`media.mp3` once it finishes (1.5 GB now, unused by the debug screen) and clear `data/cache/` leftovers. Separate small task, owner's call.
