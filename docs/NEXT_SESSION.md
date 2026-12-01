@@ -9,7 +9,7 @@ _Last updated: 2026-12-01._
 
 The app is **stable and in daily use**, running windowless on detector model `20261105-1749` and gap model `gaps-20261105-1753`. Everything is committed (Claude commits as it goes; the owner pushes). Secrets and `/data/` are gitignored. The owner's way into the whole system is the guide at `/guide/` (`docs/guide/`).
 
-**Waiting on the owner (2026-12-01):** they've read the guide's model pages (`docs/guide/detector.html`, `training.html`) and have notes/questions about the model and training to give next. Start from those; don't start step 2 (below) until they've been discussed.
+**Waiting on the owner (2026-12-01):** they sent notes/questions on the model pages and three model ideas (no-music head after the TCN, MLP verdict, caption text model). Claude answered them and wrote a phased plan in **`docs/DETECTOR_ROADMAP.md`** (measured facts, Scam_Detect reference comparison, phases 0–2, targets). PLAN ONLY: nothing built; the owner picks the order. It supersedes "step 2" below (folded into phase 1).
 
 No task is mid-flight. In the background the screener keeps scoring videos (older-model scores first, then ~2,400 unscored at one per 30 s of uptime), and auto-runs the pipeline on flagged ones, capped at 10 per 24 h.
 
@@ -68,4 +68,4 @@ No task is mid-flight. In the background the screener keeps scoring videos (olde
 - DB browser: `Open DB Studio.bat` (or `npx drizzle-kit studio`).
 - Restart for testing (PowerShell): stop pythonw/python, then `Start-Process "<root>\.venv\Scripts\pythonw.exe" -ArgumentList 'run_server.py' -WorkingDirectory "<root>\"`. First request after start can be a slow cold hit — allow ~10-15s.
 - Logs: `data/app.log` (`/logs`), `data/server.log`.
-- Retrain to staging: `.venv-train/Scripts/python.exe scripts/detector_train.py --out <dir>` (~27 min), then compare before copying into `data/detector/model/`.
+- Retrain to staging: `.venv-train/Scripts/python.exe scripts/detector_train.py --out <dir>` (~1 h; the live model's run took 62 min, ~50 min with `--no-final`), then compare before copying into `data/detector/model/`.
