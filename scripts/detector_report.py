@@ -50,7 +50,12 @@ def _bucket(spacing: float) -> str:
 
 
 def boundary_report(ids: list[int], probs: list[np.ndarray], step_s: float, thr: float = 0.5,
-                    min_gap_s: float = 3.0, marked: dict[int, dict] | None = None) -> dict:
+                    min_gap_s: float = 3.0, marked: dict[int, dict] | None = None,
+                    inside_only: bool = False) -> dict:
+    """inside_only: count only song changes inside continuous music (not the two cuts the
+    current labels put at the edges of song A - gap - song B), so a network trained not to fire
+    at music edges (--gap-policy inside/divider) isn't scored as missing them. Peaks there then
+    count as music-edge false peaks for every network alike."""
     marked = marked if marked is not None else marked_videos()
     found: dict[str, list[int]] = {"<3s": [0, 0], "3-6s": [0, 0], ">=6s": [0, 0]}
     false_at = {"music edge": 0, "inside no music": 0, "inside music": 0}
@@ -63,6 +68,9 @@ def boundary_report(ids: list[int], probs: list[np.ndarray], step_s: float, thr:
             continue
         n_videos += 1
         cuts = sorted(lab["cuts"])
+        if inside_only:
+            big = [(a, b) for a, b in lab["gaps"] if b - a >= MIN_GAP_S]
+            cuts = [t for t in cuts if not any(abs(t - a) < 0.05 or abs(t - b) < 0.05 for a, b in big)]
         pred = signals.peaks(p, thr, step_s, min_gap_s)
         n_pred += len(pred)
         used = set()

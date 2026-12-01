@@ -21,11 +21,40 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 from sklearn.metrics import average_precision_score, roc_auc_score  # noqa: E402
 
-from scripts import detector_train as dt, verdict_lab as vl  # noqa: E402
-from app.multisong.detector import signals  # noqa: E402
+from scripts import detector_report as dr, detector_train as dt, verdict_lab as vl  # noqa: E402
+from app.multisong.detector import gaps, signals  # noqa: E402
 
 ORDER = ["base", "noise", "v1-short", "v2-gaps", "v3-inside", "v4-nomusic", "v5-identity", "v6-divider",
          "v5-w64", "v5-w128"]
+
+
+def identity_features(nm, emb, step_s: float, win_s: float = 8.0) -> list[float]:
+    """A first try at what phase 2 would give the verdict from the two new heads: (1) the biggest
+    fingerprint distance between music stretches either side of a no-music gap (song A - gap -
+    song B, which --gap-policy inside stops the boundary head from flagging), (2) the biggest
+    distance between 8 s windows of music one window apart (a song change seen by the identity head)."""
+    if nm is None or emb is None or not len(emb):
+        return [0.0, 0.0]
+    emb = np.asarray(emb, dtype=np.float32)
+    sec = dr.per_second(np.asarray(nm, dtype=float), step_s)
+    spans = signals.music_spans(float(sec.size), gaps.ranges_from(sec > 0.5, 3))
+
+    def mean(a, b):
+        i, j = int((a + 1) / step_s), min(len(emb), int((b - 1) / step_s))
+        if j - i < 4:
+            return None
+        m = emb[i:j].mean(axis=0)
+        return m / (np.linalg.norm(m) + 1e-6)
+
+    def dist(x, y):
+        return None if x is None or y is None else float(1 - x @ y)
+
+    across = [d for (a1, b1), (a2, b2) in zip(spans, spans[1:]) if (d := dist(mean(a1, b1), mean(a2, b2))) is not None]
+    win = []
+    for a, b in spans:
+        ms = [mean(t, t + win_s) for t in np.arange(a, b - win_s + 1e-6, win_s / 2)]
+        win += [d for x, z in zip(ms, ms[2:]) if (d := dist(x, z)) is not None]
+    return [max(across, default=0.0), max(win, default=0.0)]
 
 
 def main() -> None:
@@ -57,7 +86,10 @@ def main() -> None:
         pk = [dt.peaks(p, 0.5) for p in probs]
         X = np.array([signals.stack_features(cache["clip"][i], cache["nor"][i], len(pk[i]), list(nov[i]), list(cap[i]))
                       for i in range(len(real))])
-        runs[n] = {"X": X, "probs": probs, "clip": cache["clip"], "nor": cache["nor"],
+        ident = None
+        if "emb" in cache.files and cache["emb"][0] is not None and "nm" in cache.files and cache["nm"][0] is not None:
+            ident = np.array([identity_features(cache["nm"][i], cache["emb"][i], dt.STEP_S) for i in range(len(real))])
+        runs[n] = {"X": X, "probs": probs, "ident": ident, "clip": cache["clip"], "nor": cache["nor"],
                    "metrics": json.loads((base_dir / n / "metrics.json").read_text(encoding="utf-8"))}
     if "base" not in runs:
         raise SystemExit("no base run to compare against")
@@ -67,6 +99,7 @@ def main() -> None:
               "multis with no-music parts": (y == 1) & has_gap}
 
     make = vl.models()["LR as live (C=1)"]
+    marked = dr.marked_videos(dt.DB)
     out = {}
     ref_ap = None
     print(f"\n{len(real)} videos ({int(y.sum())} multi), verdict = live recipe, {args.repeats} x 5-fold, paired vs base")
@@ -91,12 +124,35 @@ def main() -> None:
                "options": r["metrics"].get("options"), "synthetic": r["metrics"].get("synthetic_cuts")}
         out[n] = row
         share = lambda d, k: f"{d.get(k, {}).get('share') or 0:.0%}" if d else "-"
+        row["boundary_inside"] = dr.boundary_report(ids, r["probs"], dt.STEP_S, 0.5, marked=marked, inside_only=True)
+        if r["ident"] is not None:
+            outs2 = vl.repeated_oof(make, np.hstack([r["X"], r["ident"]]), y, args.repeats)
+            ap2 = np.array([average_precision_score(y, o) for o in outs2])
+            row["with_identity_inputs"] = {
+                "verdict_auc": round(float(np.mean([roc_auc_score(y, o) for o in outs2])), 3),
+                "verdict_ap": round(float(ap2.mean()), 3), "ap_vs_base": round(float((ap2 - ref_ap).mean()), 3),
+                "ap_wins_vs_base": int((ap2 > ref_ap).sum()),
+                "flagged": vl.flagged_by_group(y, np.mean(outs2, axis=0), groups)}
         fp = b.get("false_peaks_at", {})
         print(f"{n:12s} {row['clip_auc']:8.3f} {row['noisy_or_auc']:8.3f} {row['verdict_auc']:7.3f}±{row['verdict_auc_sd']:.3f} "
               f"{row['verdict_ap']:7.3f}±{row['verdict_ap_sd']:.3f} {row['ap_vs_base']:+8.3f} ({row['ap_wins_vs_base']}/{args.repeats}) "
               f"{fl['singles with no-music parts']:12.1%} | {share(sp, '<3s'):>9s} {share(sp, '3-6s'):>5s} {share(sp, '>=6s'):>5s} "
               f"{b.get('precision') or 0:5.2f} {fp.get('inside music', 0):11d} {fp.get('music edge', 0):7d} | "
               f"{share(b1.get('changes_found_by_spacing', {}), '<3s'):>13s}", flush=True)
+    print("\nsong changes INSIDE music only (fair to every gap policy): found by time to the next change, "
+          "peak precision, false peaks at music edges / inside music")
+    for n, row in out.items():
+        bi = row["boundary_inside"]
+        sp = bi["changes_found_by_spacing"]
+        print(f"  {n:12s} {bi['changes_found']}/{bi['changes']}  <3s {sp['<3s']['share']:.0%}  3-6s {sp['3-6s']['share']:.0%}  "
+              f">=6s {sp['>=6s']['share']:.0%}  precision {bi['precision']}  edge FP {bi['false_peaks_at']['music edge']}  "
+              f"in-music FP {bi['false_peaks_at']['inside music']}")
+    for n, row in out.items():
+        if "with_identity_inputs" in row:
+            w = row["with_identity_inputs"]
+            print(f"  {n:12s} verdict + identity inputs: AUC {w['verdict_auc']}  AP {w['verdict_ap']} "
+                  f"({w['ap_vs_base']:+.3f} vs base, better in {w['ap_wins_vs_base']}/{args.repeats})  "
+                  f"talk singles {w['flagged']['singles with no-music parts']:.1%}")
     print("\ncurve at music edges (median, share over 0.5): different song across the gap | talk or same song")
     for n, row in out.items():
         e = row["boundary"].get("curve_at_music_edges", {})
