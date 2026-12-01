@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-01. Status: phase 0 DONE (results in §6, decision D33); phase 1 not started._
+_Last updated: 2026-12-01. Status: phase 0 DONE (results in §6, decision D33); phase 1 RUNNING since 2026-12-01 (flags built, variants queued in `data/detector/phase1/`)._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
