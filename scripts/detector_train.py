@@ -52,7 +52,7 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 # Phase 1 variants (docs/DETECTOR_ROADMAP.md §5), each a flag, so they run back to back and each
 # change's effect shows on the same held-out videos. The defaults are the recipe that's live.
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
-                         id_dim=0, crop_labels=False, width=96, seed_offset=0)
+                         id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3)
 NM_WEIGHT = 0.5    # loss weight of the no-music head
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
@@ -937,7 +937,7 @@ def smart_shazam_eval(rows: list[dict], max_gap: float = 30.0) -> dict:
 
 
 def main() -> None:
-    global MODEL_DIR, POS_WEIGHT, DB
+    global MODEL_DIR, POS_WEIGHT, DB, ID_WEIGHT
     ap = argparse.ArgumentParser()
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--steps", type=int, default=3000)
@@ -966,6 +966,8 @@ def main() -> None:
     ap.add_argument("--identity-head", type=int, default=0, metavar="DIM", help="1e: song fingerprint head (e.g. 32)")
     ap.add_argument("--crop-labels", action="store_true",
                     help="1f: a hand-marked crop is multi only if 2+ songs are in it")
+    ap.add_argument("--id-weight", type=float, default=ID_WEIGHT,
+                    help="identity loss weight (0.3 made it ~3/4 of the total loss and hurt the other heads, 2026-12-01)")
     ap.add_argument("--width", type=int, default=96, help="projection/TCN channels")
     ap.add_argument("--seed-offset", type=int, default=0, help="another run of the same recipe, to measure noise")
     args = ap.parse_args()
@@ -975,6 +977,8 @@ def main() -> None:
     OPT.pieces, OPT.clean, OPT.real_gaps, OPT.policy = args.pieces, args.clean_sources, args.real_gaps, args.gap_policy
     OPT.nm_head, OPT.id_dim, OPT.crop_labels = args.nomusic_head, args.identity_head, args.crop_labels
     OPT.width, OPT.seed_offset = args.width, args.seed_offset
+    ID_WEIGHT = args.id_weight
+    OPT.id_weight = ID_WEIGHT
     if OPT.policy == "divider" and not OPT.nm_head:
         raise SystemExit("--gap-policy divider needs --nomusic-head: dividers are read as song changes "
                          "only where there's music on both sides")
