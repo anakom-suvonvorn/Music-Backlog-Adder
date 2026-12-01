@@ -52,7 +52,8 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 # Phase 1 variants (docs/DETECTOR_ROADMAP.md §5), each a flag, so they run back to back and each
 # change's effect shows on the same held-out videos. The defaults are the recipe that's live.
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
-                         id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False)
+                         id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
+                         enc_extra=False, proj2=0)
 NM_WEIGHT = 0.5    # loss weight of the no-music head
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
@@ -660,15 +661,23 @@ class DetectorNet(nn.Module):
     enough to compare "before" with "after"."""
 
     def __init__(self, ch: int = 96, drop: float = 0.15, nomusic: bool = False, id_dim: int = 0,
-                 id_detach: bool = False):
+                 id_detach: bool = False, enc_extra: bool = False, proj2: int = 0):
         super().__init__()
         def block(a, b, pool):
-            return nn.Sequential(nn.Conv2d(a, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
-                                 nn.Conv2d(b, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
-                                 nn.MaxPool2d(pool))
+            layers = [nn.Conv2d(a, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
+                      nn.Conv2d(b, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(), nn.MaxPool2d(pool)]
+            if enc_extra:
+                # Owner's idea (2026-12-02): one more conv pair per stage at the pooled size, no
+                # pooling, so each stage has more to work with before the next halving.
+                layers += [nn.Conv2d(b, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
+                           nn.Conv2d(b, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU()]
+            return nn.Sequential(*layers)
         self.enc = nn.Sequential(block(1, 16, (2, 2)), block(16, 32, (2, 2)),
                                  block(32, 64, (2, 2)), block(64, 64, (2, 1)))
-        self.proj = nn.Conv1d(64 * (N_MELS // 16), ch, 1)
+        flat = 64 * (N_MELS // 16)
+        # Owner's idea: two projection steps (flat -> proj2 -> ch) instead of one.
+        self.proj = (nn.Sequential(nn.Conv1d(flat, proj2, 1), nn.ReLU(), nn.Conv1d(proj2, ch, 1)) if proj2
+                     else nn.Conv1d(flat, ch, 1))
         self.tcn = nn.Sequential(*[TCNBlock(ch, d, drop) for d in (1, 2, 4, 8, 16)])
         self.boundary = nn.Conv1d(ch, 1, 1)
         self.attn = nn.Conv1d(ch, 1, 1)
@@ -758,7 +767,10 @@ def train_model(pool, real_pos, real_neg, steps: int, seed: int, tag: str, bank=
     seed += OPT.seed_offset
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
-    net = DetectorNet(OPT.width, nomusic=OPT.nm_head, id_dim=OPT.id_dim, id_detach=OPT.id_detach).to(DEVICE)
+    net = DetectorNet(OPT.width, nomusic=OPT.nm_head, id_dim=OPT.id_dim, id_detach=OPT.id_detach,
+                      enc_extra=OPT.enc_extra, proj2=OPT.proj2).to(DEVICE)
+    if tag in ("fold0", "final"):
+        print(f"  parameters: {sum(p.numel() for p in net.parameters()):,}", flush=True)
     opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=1e-3, total_steps=steps, pct_start=0.1)
     scaler = torch.amp.GradScaler(DEVICE, enabled=DEVICE == "cuda")
@@ -980,6 +992,8 @@ def main() -> None:
                     help="identity head doesn't train the shared network (its own 2 layers instead)")
     ap.add_argument("--width", type=int, default=96, help="projection/TCN channels")
     ap.add_argument("--seed-offset", type=int, default=0, help="another run of the same recipe, to measure noise")
+    ap.add_argument("--enc-extra", action="store_true", help="capacity: a non-pooling conv pair after each encoder stage")
+    ap.add_argument("--proj2", type=int, default=0, metavar="N", help="capacity: two-step projection (256 -> N -> width)")
     args = ap.parse_args()
     POS_WEIGHT = args.pos_weight
     if args.db:
@@ -987,6 +1001,7 @@ def main() -> None:
     OPT.pieces, OPT.clean, OPT.real_gaps, OPT.policy = args.pieces, args.clean_sources, args.real_gaps, args.gap_policy
     OPT.nm_head, OPT.id_dim, OPT.crop_labels = args.nomusic_head, args.identity_head, args.crop_labels
     OPT.width, OPT.seed_offset = args.width, args.seed_offset
+    OPT.enc_extra, OPT.proj2 = args.enc_extra, args.proj2
     ID_WEIGHT = args.id_weight
     OPT.id_weight = ID_WEIGHT
     OPT.id_detach = args.id_detach

@@ -117,8 +117,19 @@
 <div id="runs"></div>
 <p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY and NEXT_SESSION, 2026-12-02</span>:</p>
 <div class="timeline" style="--part:var(--c-det)">
-  <div class="ev"><div class="when">next · waiting on you</div><b>Phase 2: let the verdict read the new heads.</b>
-    <p>Recommended from phase 1: train the "divider + no-music head" network for real, and give the verdict the no-music share and the changes inside music from it. That's the likely route to fewer singles-with-talk flagged. Before it can go live the app must read the network's extra outputs by name, and the result is replayed on the real app path first. Plan: <code>docs/DETECTOR_ROADMAP.md</code> §8.</p></div>
+  <div class="ev"><div class="when">running · your bigger-network ideas</div><b>Does a bigger network help?</b>
+    <p>Your ideas: more numbers per moment (96 → 160), an extra non-pooling layer pair after each encoder stage, two projection steps. Tested as the average of 3 seeds against the live recipe's 3 seeds: a 2× wider network, and one with all three (2.6× the weights). Plan and results: <code>docs/DETECTOR_ROADMAP.md</code> §10.</p></div>
+  <div class="ev"><div class="when">2026-12-02 · phase 2 · measured, nothing live changed (D36)</div><b>Let the verdict read the new no-music head.</b>
+    <p>On phase 1's held-out scores (no new training), the verdict was given the share of no-music, the number of music stretches, the D31 inputs fed from the new head, length-aware peak inputs; it was also tuned, and fed the average of 2–3 networks.</p>
+    <div class="tablewrap"><table><thead><tr><th>Verdict</th><th class="num">AP</th></tr></thead><tbody>
+      <tr class="best"><td>Live recipe (3 seeds averaged)</td><td class="num">0.719</td></tr>
+      <tr><td>Divider + no-music network, live inputs (2 seeds)</td><td class="num">0.710</td></tr>
+      <tr><td>… + no-music share and stretches</td><td class="num">0.709</td></tr>
+      <tr><td>… + D31 inputs from the new head</td><td class="num">0.696</td></tr>
+      <tr><td>Average of 3 live-recipe networks</td><td class="num">0.727</td></tr>
+      <tr><td>+ length-aware peak inputs</td><td class="num">±0.01</td></tr>
+    </tbody></table></div>
+    <p><b>What it showed:</b> nothing moves the verdict past ~0.72; with phase 0 that's every reasonable verdict change, so the limit is the 441 labelled videos. The mistakes say why: talk is no longer the main false alarm (singles with talk 7.5% vs ~6% without, after B29), <b>length</b> is: 26% of 2–4 minute singles are flagged, and the few multis over 4 minutes are all missed, with only 41 labelled videos of that length to learn from. So the live model stays; the no-music head ships later together with something that uses it (smart Shazam skipping no-music parts). Most useful next labels: long videos of both kinds.</p></div>
   <div class="ev"><div class="when">2026-12-01 → 12-02 · phase 1 · measured, nothing live changed (D35)</div><b>Retrain the network as separate variants.</b>
     <p>15 training runs on frozen labels (441 videos, 90 multi), each judged by the live verdict recipe over 5 × 5 splits. The big lesson came halfway: a run that can't change anything (the detached identity head) scored 0.04 AP below its twin, so <b>one run per idea is not enough</b>. The main recipes were re-run with other random seeds and only averages count.</p>
     <div class="tablewrap"><table><thead><tr><th>Recipe (runs averaged)</th><th class="num">Verdict AP</th><th class="num">Changes in music found / precision</th><th class="num">False peaks at music edges</th><th class="num">Singles with talk flagged</th></tr></thead><tbody>

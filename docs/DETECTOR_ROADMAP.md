@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-02. Status: phase 0 DONE (§6, D33); phase 1 DONE 2026-12-02 (§7 results, §8 conclusions, D35): no verdict gain; no-music head + divider policy recommended for phase 2, waiting on the owner._
+_Last updated: 2026-12-02. Status: phase 0 DONE (§6, D33); phase 1 DONE (§7–8, D35); phase 2 DONE 2026-12-02 (§9, D36): verdict capped by the data at ~0.72 AP, nothing new live; capacity experiments (owner's ideas, §10) RUNNING._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -212,3 +212,44 @@ base-seed3 alone scored 0.714, so the base recipe moves ~0.01 between seeds too 
 4. **Recipes with real gaps swing more between seeds** than base (v4 ±0.021). Likely cause: the small real-gap bank (57 stretches, 544 s, 34 videos) sampled at random. More hand-marked gaps would help this and the no-music head.
 
 **Recommendation (owner decides; nothing live changed):** make the **v4d recipe** (`--clean-sources --real-gaps --nomusic-head --gap-policy divider`) the phase 2 network, because of the cleaner boundaries and the better no-music head, not because of the verdict. Phase 2 then feeds the verdict what it can't see now: no-music share and changes inside music from the no-music head (`song_change_probs`), which is the plausible route to the talk-singles problem. Before any of it goes live: `app/multisong/detector/model.py` must request ONNX outputs by name (it unpacks exactly 2 today), the gap model use is replaced or compared on the real serving path (`verdict_replay.py`), D#, guide. Cheapest next labelling: hand-mark more videos with fast changes and with gaps between songs.
+
+## 9. Phase 2 results (2026-12-02, decision D36): the verdict is capped by the data, nothing new goes live
+
+The owner said go ahead with phase 2 as recommended (2026-12-02: "just do what you think is best… and document everything"). Labels unchanged since the phase 1 snapshot, so all of this reuses phase 1's held-out network scores (no GPU). Script: `scripts/phase2_lab.py` (writes `data/detector/phase2/lab.json`). Every number: live verdict recipe (LR), 5 × 5 splits, AP; the live recipe's own figure is 0.723.
+
+**What the verdict was given, and what it did** (AP, mean over the runs named; seed spread ~0.01):
+
+| verdict inputs | on | AP | note |
+|---|---|---|---|
+| live 16 inputs | current network (3 seeds) | 0.719 | the reference |
+| live 16 | divider + no-music network (2 seeds) | 0.710 | |
+| + no-music share, music-stretch count, longest stretch (`nm_basic`) | divider (2) | 0.709 | AUC up in all 5 no-music runs (+0.01–0.02), AP not: helps the middle of the ranking, not the top |
+| + D31 inputs read from the no-music head | divider (2) | 0.696 | worse, as D31 was with the gap model (0.708 on the current network) |
+| + both | divider (2) | 0.698 | |
+| average of 3 networks (ensemble), live 16 | current recipe | 0.727 | +0.004, the best of all, too small for 3× the app's compute |
+| average of 2–3 networks | divider / inside | 0.721 / 0.725 | |
+| LR with its strength tuned | current / divider | 0.720 / 0.711 | |
+| + length-aware peak inputs (2nd and 3rd strongest peak, strong peaks per minute, instead of or beside noisy-OR) | current (3) / divider (2) | −0.01 / +0.005 | |
+
+Phase 0 already found the same for an MLP or trees as the verdict, every chunk's clip score, and a caption sentence model (+0.007 at best). So **no change to the verdict's inputs or model moves it past ~0.72 on these 441 videos.**
+
+**Why, from looking at the mistakes** (current recipe, at the live operating point: 23 of 351 singles flagged, 36 of 90 multis missed):
+- **Talk is no longer the main false alarm.** 16 of the 23 flagged singles have under 10% no-music. The old "14% of singles with talk flagged" was half bug B29 (fixed, D34); now it's 7.5%, close to the 6% of singles without talk. That's why no-music inputs have nothing left to fix.
+- **Length is.** Singles flagged by length: under 30 s 2%, 30–60 s 7%, 1–2 min 8%, **2–4 min 26%**; and all 3 multis over 4 min missed. A long single almost always has one strong false peak somewhere, so noisy-OR reads 1.0 for nearly every long video, single or multi. Length-aware inputs didn't fix it: there are only 41 videos of 2–4 min (10 multi) to learn the difference from.
+- **Rare caption patterns don't generalise.** "30 Nostalgic Internet Songs…" (10+ timestamps, list items) scores 0.99 from a verdict trained on everything, but 0.00 held out: no other labelled video looks like it, so the fold without it learned "timestamps = single".
+- **Some false alarms may be label questions,** e.g. dramatic game/vocaloid tracks with big section changes (`2266` Lanota, `2234`, `2174`) and reels whose audio was edited. Worth a look on `/train/multisong` sorted by score.
+- **Shazam probing doesn't gain either:** smart-Shazam windows needed for 90% of songs: ~0.62–0.68 for every recipe (from each run's metrics).
+
+**Decision:** nothing from phase 2 goes live. The divider + no-music network isn't better at the job the app uses it for (the verdict and probe cuts), and swapping it needs app changes (`model.py` reading outputs by name) for a cleaner debug curve and a better no-music head. The no-music head is the one real win; it becomes worth shipping when something uses it (smart-Shazam gap skipping, replacing the separate gap model), which is its own small project. What would move the verdict: **more labels**, especially long (2–4 min) videos of both kinds and long multis; and section marks (they feed every head).
+
+## 10. Capacity experiments (owner's ideas, 2026-12-02, running)
+
+The owner's ideas for a bigger network (their words, paraphrased): more numbers per moment (96 → 128/160/192); a separate TCN or projection per head; extra non-pooling conv blocks between the encoder's pooling stages; two projection steps (256 → 128 → 96); and generally trying other structures, while noting that none of it helps if the data is the limit.
+
+My read before measuring: phase 2 says the verdict is data-limited, and the network trains mostly on spliced synthetic clips (unlimited), so a bigger network may well learn the synthetic task better without transferring to real videos. It's cheap to test, so it's tested rather than argued. Design: base recipe (most stable across seeds, 0.719 ± 0.005), same 3 seeds as base/noise/base-seed3, `--no-final`, compared by `phase1_compare.py` recipe means.
+- `cap-w160-s{0,10,20}`: `--width 160` (830k parameters vs 403k).
+- `cap-big-s{0,10,20}`: `--width 160 --enc-extra --proj2 256` (1.07M): all three ideas at once. If this doesn't beat base, ablating its parts is pointless; if it does, they get ablated.
+- New flags: `--enc-extra` (one more conv pair after each encoder stage, no pooling), `--proj2 N` (256 → N → width). Not built yet: a separate TCN per head (matters for the no-music/identity heads, not for the verdict; next if the identity head comes back).
+- Caveat: same 3000 steps for all; a bigger network might need more. If one shows promise, it gets a longer run.
+
+Queue: `data/detector/phase1/run_capacity.sh`, started 05:21, ~6 × 30 min.

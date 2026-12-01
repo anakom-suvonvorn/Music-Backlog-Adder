@@ -177,6 +177,7 @@ def main() -> None:
         # Older runs recorded fewer options (base: none); fill the defaults they ran with.
         o = {"pieces": "legacy", "clean": False, "real_gaps": False, "policy": "legacy", "nm_head": False,
              "id_dim": 0, "crop_labels": False, "width": 96, "id_weight": 0.3, "id_detach": False,
+             "enc_extra": False, "proj2": 0,
              **(row.get("options") or {})}
         o.pop("seed_offset", None)
         if not o["id_dim"]:
