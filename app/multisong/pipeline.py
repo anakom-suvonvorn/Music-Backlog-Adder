@@ -145,6 +145,19 @@ def _process(run_id: int, link_id: int, keep_live: bool = False, auto: bool = Fa
                 run.summary = f"error: {str(e)[:160]}"
         finally:
             _PROGRESS.pop(run_id, None)
+            _drop_run_video(run_id)
+
+
+def _drop_run_video(run_id: int) -> None:
+    """The video is only read to extract OCR frames; the debug screen shows the frames and
+    Shazam clips, and a re-run downloads afresh. Keeping it cost ~10 MB per run (1.3 GB over
+    149 runs by 2026-12). The mp3 stays: it's small and saves a download if audio is wanted."""
+    run_dir = config.MULTISONG_DIR / str(run_id)
+    for ext in ("mp4", "mkv", "webm", "mp4.part", "webm.part", "part"):
+        try:
+            (run_dir / f"media.{ext}").unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def run(s: Session, link_id: int) -> int:

@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-11-21._
+_Last updated: 2026-12-01._
 
 ---
 
@@ -174,6 +174,8 @@ Started three ways: by the user from the Rejected page on items tagged "multiple
 - **final combine** — `llm_combine.combine(evidence)` — ONE LLM pass over {meta, comments, ocr(per-frame), shazam}. Prefers Claude API, falls back to local Ollama, then raw Shazam hits. Prompt: treat OCR titles as first-class evidence, only report evidence-backed songs, ignore UI/date/view-count noise.
 - **auto guard** (automatic runs only) — `_held_back`: Shazam hit rate under `ms_auto_min_hit_rate`, or fewer than 2 different songs heard, means nothing is applied; `result_json.held = true`, recorded as an `auto_guard` step. Review keeps offering "Find all songs anyway". (B24/D24)
 - **persist** — `keep_live`: found <=1 changes nothing; otherwise `_add_new_songs` adds next to the original (deduped by title + videoId, replaces only an earlier run's songs). Not `keep_live`: `_persist_songs` supersedes prior songs on the link, creates `Song(resolution_method='multisong')` per result, matches synchronously.
+
+When the thread ends (success or failure), `_drop_run_video` deletes the run's `media.mp4` (only OCR read it; a re-run downloads afresh); `media.mp3`, `frames/` and `windows/` stay.
 
 Debug screen `/multisong/<id>` renders the full trace: per-frame OCR + images (served from `/msfiles` StaticFiles), per-window Shazam result + playable clip, the exact LLM prompt/output/model. "Back to rejected" (`/multisong/revert`) discards the run and restores the original rejected entry (keeps songs the user actually added).
 
