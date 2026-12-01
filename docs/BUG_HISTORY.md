@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-11-02._
+_Last updated: 2026-12-01._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -203,3 +203,10 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Verification:** 2.5 minutes covering 3 screened videos (feature files written) with 0 new terminal windows, against one per video before.
 - **Not proven:** 0xc0000142 is a DLL-initialisation failure. It fits a console program failing to start up its window, but it happened once and wasn't reproduced. If it comes back with the fix in place, it's something else.
 - **Lesson:** Anything spawned by a windowless app needs `CREATE_NO_WINDOW`, and `SW_HIDE` isn't enough on Windows Terminal.
+
+## B29. Videos labelled on the page trained on blank text (another B27-kind mismatch)
+- **Symptoms:** none visible. Found while building the caption text bench (2026-12-01): 91 of 441 labelled videos had an empty title and caption in training.
+- **Root cause:** `detector_train.load_clips` takes text from the harvest manifest. Videos labelled on `/train/multisong` that were never harvested got a manifest-less row with no title or caption, while the app scores those same videos on their real stored text (`service.link_text`). So the verdict's 8 caption features read "no text" for them in training only (81 singles, 10 multis).
+- **Fix:** `detector_train.link_texts()` fills those rows from `links.metadata_json` the same way `link_text` does (title + caption or description, through `signals.video_text`). 0 blank texts after. The live verdict still carries the old training; it's corrected at the next retrain.
+- **Also seen:** 55 other videos' training text differs from what the app has stored, mostly YouTube videos whose description the harvest kept but the app hasn't fetched yet; `ensure_description` fetches it before scoring, so serving matches.
+- **Lesson:** every new way a row enters training (here: labels made on a page, not by the harvest) is a new chance for training and serving to disagree. Check the text a model trains on against the text the app would give it, per row.

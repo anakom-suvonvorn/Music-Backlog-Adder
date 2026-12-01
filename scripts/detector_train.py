@@ -62,15 +62,33 @@ def explicit_labels() -> dict[int, dict]:
             for lid, label, data in rows}
 
 
+def link_texts() -> dict[int, tuple[str, str]]:
+    """{link_id: (title, caption)} as the app stores them, for videos labelled on the page
+    without a harvest row. Without this they trained on blank text while the app reads their
+    real caption (91 of 441 labelled videos on 2026-12-01; the B27 kind of mismatch)."""
+    db = sqlite3.connect(f"file:{ROOT / 'data' / 'backlog.db'}?mode=ro", uri=True)
+    try:
+        rows = db.execute("select id, metadata_json from links").fetchall()
+    finally:
+        db.close()
+    out = {}
+    for lid, meta in rows:
+        m = json.loads(meta) if meta else {}
+        out[lid] = (m.get("title") or "", m.get("caption") or m.get("description") or "")
+    return out
+
+
 def load_clips() -> list[dict]:
     clips = []
     explicit = explicit_labels()
+    texts = link_texts()
     # Iterate the file, not str.splitlines(): captions can hold U+2028, which it splits on.
     with (BASE / "manifest.jsonl").open(encoding="utf-8") as f:
         rows = [json.loads(line) for line in f if line.strip()]
     seen = {r["link_id"] for r in rows}
     # Items labelled on the page may have been screened rather than harvested.
-    rows += [{"link_id": lid, "status": "ok", "label": e["label"], "windows": []}
+    rows += [{"link_id": lid, "status": "ok", "label": e["label"], "windows": [],
+              "title": texts.get(lid, ("", ""))[0], "caption": texts.get(lid, ("", ""))[1]}
              for lid, e in explicit.items() if lid not in seen]
     for r in rows:
         path = BASE / "features" / f"{r['link_id']}.npy"
@@ -374,7 +392,8 @@ def predict_clip(net: DetectorNet, mel: np.ndarray) -> dict:
         counts[a:a + p.size] += 1
         clip_logits.append(float(clip))
     probs = probs / np.maximum(counts, 1)
-    return {"probs": probs, "p_clip": float(torch.sigmoid(torch.tensor(max(clip_logits))))}
+    return {"probs": probs, "p_clip": float(torch.sigmoid(torch.tensor(max(clip_logits)))),
+            "chunk_logits": np.array(clip_logits, dtype=np.float32)}
 
 
 def peaks(probs: np.ndarray, thr: float) -> list[float]:
@@ -523,6 +542,9 @@ def main() -> None:
     oof_nor = np.zeros(len(real))
     oof_peaks: list[list[float]] = [[] for _ in real]
     oof_probs: list[np.ndarray] = [np.zeros(0) for _ in real]
+    # Every 60 s chunk's clip logit, not just the max: for verdict inputs that use them all
+    # (DETECTOR_ROADMAP 1f). Older oof.npz files don't have them.
+    oof_chunks: list[np.ndarray] = [np.zeros(0, dtype=np.float32) for _ in real]
     synth_rows = []
     PEAK_THR = 0.5
     skf = StratifiedKFold(n_splits=args.folds, shuffle=True, random_state=0)
@@ -535,6 +557,8 @@ def main() -> None:
                              "Run without --from-oof.")
         oof_clip, oof_nor = cache["clip"], cache["nor"]
         oof_probs = list(cache["probs"])
+        if "chunks" in cache.files:
+            oof_chunks = list(cache["chunks"])
         oof_peaks = [peaks(p, PEAK_THR) for p in oof_probs]
         synth_rows = json.loads(str(cache["synth"]))
         print(f"Reusing held-out network scores from {args.from_oof}", flush=True)
@@ -550,6 +574,7 @@ def main() -> None:
             oof_nor[i] = noisy_or(res["probs"])
             oof_peaks[i] = peaks(res["probs"], PEAK_THR)
             oof_probs[i] = res["probs"]
+            oof_chunks[i] = res["chunk_logits"]
         va_pool = [real[i] for i in va if y[i] == 0]
         if len(va_pool) >= 8:
             for thr in (0.3, 0.5, 0.7):
@@ -564,7 +589,8 @@ def main() -> None:
     if not args.from_oof:
         MODEL_DIR.mkdir(parents=True, exist_ok=True)
         np.savez(MODEL_DIR / "oof.npz", ids=np.array([c["id"] for c in real]), y=y, clip=oof_clip,
-                 nor=oof_nor, probs=np.array(oof_probs, dtype=object), synth=json.dumps(synth_rows))
+                 nor=oof_nor, probs=np.array(oof_probs, dtype=object), synth=json.dumps(synth_rows),
+                 chunks=np.array(oof_chunks + [None], dtype=object)[:-1])
 
     # Baselines + stack, all scored on the same out-of-fold real videos.
     nov = np.array([signals.novelty_features(c["mel"]) for c in real])
@@ -612,6 +638,11 @@ def main() -> None:
 
     weak = weak_boundary_eval([{"fp": real[i]["fp"], "peaks": oof_peaks[i]} for i in range(len(real)) if y[i] == 1])
     print(f"  real cuts (weak timing): {weak}", flush=True)
+    # Hand-marked videos: changes found by spacing, where false peaks sit, the curve at music edges
+    # (DETECTOR_ROADMAP 0a). The yardstick for every phase 1 variant.
+    from scripts import detector_report
+    boundary = detector_report.boundary_report([c["id"] for c in real], oof_probs, STEP_S, PEAK_THR)
+    detector_report.print_report(boundary)
     summary: dict[str, dict] = {}
     for thr in (0.3, 0.5, 0.7):
         rows = [r for r in synth_rows if r["thr"] == thr]
@@ -679,7 +710,7 @@ def main() -> None:
         "table": table, "tagged_only": tagged_only, "weak_cuts": weak, "synthetic_cuts": summary,
         "operating_point": point, "smart_shazam": smart, "seconds": round(time.time() - t0),
         "suspect_negatives_moved": [c["id"] for c in pos if c["origin"] == "fingerprint"],
-        "stack_kind": args.stack, "no_music_groups": by_group,
+        "stack_kind": args.stack, "no_music_groups": by_group, "boundary_report": boundary,
     }
     (MODEL_DIR / "metrics.json").write_text(json.dumps(metrics, indent=1), encoding="utf-8")
     # Every real video's held-out verdict score and its true label, nothing else. The system
