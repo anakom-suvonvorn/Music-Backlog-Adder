@@ -37,6 +37,7 @@
   <p id="sec-say"></p>
   <figcaption>The rule, in <code>sections_to_labels</code>: a <b>gap</b> is time no song covers. A <b>cut</b> is where a song gives way to a <i>different</i> one: one cut if they touch (within 3 s), otherwise one at each edge of the gap. The same song on both sides of a gap is one song interrupted: a gap, no cut.</figcaption>
 </figure>
+<div class="callout"><b>See what the detector sees.</b> Tick <i>show what the detector sees</i> under the timeline to draw the live model's own curves on it: orange = its chance of a song change at each moment, blue fill = the gap model's chance of no music each second (since 2026-12-03). Handy to spot where it gets fooled (a spike inside one song, talk it calls music). Your choice is remembered.</div>
 <div class="callout"><b>The labelling queue.</b> It starts with known multi-song videos, then the ones the model thinks most likely multi-song (a "least sure first" order is also there). Each video gets one label row, so labelled videos don't come back. <b>⏭ Skip for now</b> sets a video aside until you've labelled <code>label_skip_after</code> (10) more; <b>🤷 Can't tell</b> removes it for good. The 🕒 Do-later button files the item for review without leaving the page.</div>
 
 <h2 id="splicing"><span class="names">detector_train.splice · equalize · crossfade</span>The big trick: making up training clips</h2>
