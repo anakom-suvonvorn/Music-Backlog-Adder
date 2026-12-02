@@ -59,6 +59,7 @@ In the background the screener keeps scoring videos (older-model scores first, t
 - **Training and serving must share code**, not matching constants (B26, B27). Held-out metrics can't see a mismatch: after any model or feature change, run the real serving path on real outcomes.
 - **Stop the server before touching `.venv`,** and keep upgrades narrow (B25). The server runs from `.venv`; torch lives only in `.venv-train`. Restart after Python changes. To test the launcher, use `Start-Process` on the .bat, NOT `cmd /c "spaced name"`.
 - **The app runs windowless**: `run_server.py` gives every subprocess `CREATE_NO_WINDOW` (B28). Running the app another way (e.g. `uvicorn` directly) brings the flashing windows back.
+- **Drive C: is full** (75 MB free on 2026-12-02; not caused by this project, its temp use was ~1 GB). Anything writing big temp files (ONNX quantizing, pip's cache) fails with "No space left". Point `TMP`/`TEMP` at a folder on D: and use `pip --no-cache-dir`. The project and its data are on D: (433 GB free).
 - **Shazam rate-limits by IP** (~100 requests in 8 minutes) and fails silently without a timeout (B20). Any bulk Shazam job needs a gap, and it competes with the screener's runs for the same limit.
 - **YouTube downloads need Node + `yt-dlp-ejs`** or they 403 while metadata still works (B21). Merge `config.YTDLP_YOUTUBE_OPTS` into any new YouTube yt-dlp call.
 - The Data API token expires ~weekly — if playlist ops fail with `invalid_grant`, reconnect in Setup (in-app).
