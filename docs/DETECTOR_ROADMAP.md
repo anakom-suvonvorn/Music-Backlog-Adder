@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-02._
+_Last updated: 2026-12-03._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -299,4 +299,16 @@ Running (2026-12-02 18:41 →):
 - **v2 holds up over 3 seeds** and is the best network recipe so far (+0.013 over base; paired, its seeds beat base in 4/5, 3/5 and 5/5 splits). It was only a stepping stone before. So the next combinations build on v2 instead of the divider.
 
 **Queued (2026-12-02 23:20):** GPU `run_v2combo.sh`: `v2w-s{0,10,20}` (v2 + width 160), `v2n-s{0,10,20}` (v2 + no-music head with the old teaching rule: does the head help without the rule change?). CPU: `combo_lab --recipes divider,divider+w160` (running), then `--recipes v2` (does the new D38 verdict stack on the v2 network?).
+
+**Combination grid on the divider networks (2026-12-03 01:00, `combo_divider.json`, 3 seeds × 3 repeats each):**
+
+| Network | Plain (B, LR) | Best LR | Best MLP | Best trees | D38 live kind (MLP B+T+L) |
+|---|---|---|---|---|---|
+| base (for reference, `combo_base`) | 0.719 | BT 0.727 | BCTL 0.742 / BTL 0.741 | 0.715 | 0.741 |
+| divider + no-music | 0.706 | BT 0.722 | **BCTN 0.733**, BTN 0.732 | BCTN 0.724 | 0.725 |
+| divider + no-music + width 160 | 0.699 | BT 0.720 | **BTNL 0.736**, BTN 0.736 | BTN 0.726 | not in top 12 (< 0.727) |
+
+- **Here the no-music share (N) is what helps**, which it never did with the LR alone or on the base network: on networks with the no-music head, the MLP + caption model + music share beats the MLP + caption + length that won on base. Another "only together" effect.
+- The combinations close most of the divider's gap: plain it is 0.013–0.020 behind base; with its best formula it is 0.733–0.736 vs base's 0.741, within the wobble. So a divider network with an MLP + T + N verdict would score about like the live D38 model **and** keep the much cleaner cuts and the better no-music head. Not a reason to swap now (no gain on the flag decision), but it means the next real retrain can take the divider network without losing anything, as long as its verdict gets N.
+- Trees are again last or tied.
 
