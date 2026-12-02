@@ -324,3 +324,5 @@ Running (2026-12-02 18:41 →):
 
 Queue: GPU `run_ideas.sh` after `run_v2combo.sh`; CPU `combo_kind` after the v2 grid. Then rescore everything with `phase1_compare.py`, run the combination grid on the winners, and try winners together (e.g. v2 + sections + ctx6).
 
+**Result, idea 1 (link source, `combo_kind.json`, base network, 3 seeds × 5 repeats):** no gain. With vs without K: MLP B+T+L 0.738 → 0.737, B+T 0.733 → 0.730, B+T+N 0.731 → 0.731, B+C+T+L 0.736 → 0.742 (inside the seed spread 0.731–0.760); LR B+T 0.727 → 0.720. Not used. As expected from the data: YT videos are multi as often as reels in the labelled set, and length already carries what source would.
+
