@@ -283,4 +283,20 @@ Running (2026-12-02 18:41 →):
 
 **Combination grid, base recipe (= the live network), 2026-12-02 20:00** (`combo_base.json`, 288 fits, 3 seeds × 3 repeats): best is the **MLP with caption model + length inputs** (BTL 0.741, BCTL 0.742) vs the live formula 0.719; trees last (best 0.715). Neither input helps the MLP alone, but together they do: exactly the owner's point. **Re-checked on the exact shipping inputs** (int8 caption model from `caption_train.py`, 3 seeds × 5 repeats, `data/detector/phase2/ship_check.log`): live B/LR 0.720 (AUC 0.832); MLP B+L 0.718; MLP B+T 0.734; **MLP B+T+L 0.745 (AUC 0.854)**; LR B+T 0.727.
 
-**5-repeat confirmation with the phase-0 caption scores** (`combo_base_confirm.json`, 3 seeds × 5): MLP B+T+L 0.738, B+C+T+L 0.736, B+T 0.733; LR B+T 0.727; live 0.720; "everything" (B+C+T+N+G+L) only 0.721 MLP / 0.706 LR: more inputs past T+L add noise. **Staged, not live:** `data/detector/staging-mlp/` (`detector_train --reuse-net --from-oof phase1/base --db phase1/labels.db --caption --length --verdict mlp`; same network, threshold 0.357). **Real serving path** (`verdict_replay.py`, 2,535 stored videos): flagged 13.1% → 10.8%; resolved 1-song videos flagged 7.9% → 5.5% (68 fewer, 14 new: ~54 fewer wasted runs); 2+ songs caught 77.6% → 75.7% (lost 607 [10 songs], 3248, 3599; gained 2173); AUC for 2+ songs 0.865 → 0.880. At matched catch rates the gain is at the high end (80% caught: 1-song flagged 16.8% → 9.3%), about even at 76–78%. **Waiting on the owner:** go live as staged, or at a threshold that keeps today's catch rate.
+**5-repeat confirmation with the phase-0 caption scores** (`combo_base_confirm.json`, 3 seeds × 5): MLP B+T+L 0.738, B+C+T+L 0.736, B+T 0.733; LR B+T 0.727; live 0.720; "everything" (B+C+T+N+G+L) only 0.721 MLP / 0.706 LR: more inputs past T+L add noise. **Staged, not live:** `data/detector/staging-mlp/` (`detector_train --reuse-net --from-oof phase1/base --db phase1/labels.db --caption --length --verdict mlp`; same network, threshold 0.357). **Real serving path** (`verdict_replay.py`, 2,535 stored videos): flagged 13.1% → 10.8%; resolved 1-song videos flagged 7.9% → 5.5% (68 fewer, 14 new: ~54 fewer wasted runs); 2+ songs caught 77.6% → 75.7% (lost 607 [10 songs], 3248, 3599; gained 2173); AUC for 2+ songs 0.865 → 0.880. At matched catch rates the gain is at the high end (80% caught: 1-song flagged 16.8% → 9.3%), about even at 76–78%. **Owner chose to go live as staged (option A): live 2026-12-02 21:00, D38.**
+
+**Missing seeds, filled (2026-12-02 23:10, `phase1_compare.py`, LR verdict as before, 5 × 5):**
+
+| Recipe | Seeds | AP each | AP mean ± spread | Changes / precision | Edge FP | Talky singles |
+|---|---|---|---|---|---|---|
+| base (live network) | 3 | 0.723, 0.721, 0.714 | 0.719 ± 0.005 | 153 / 0.53 | 34 | 7.8% |
+| **v2** clean pieces + real talk | 3 | 0.730, 0.723, 0.743 | **0.732 ± 0.010** | 144 / 0.58 | 26 | 9.9% |
+| divider + no-music head | 3 | 0.712, 0.709, 0.701 | 0.707 ± 0.006 | 137 / 0.65 | 5 | 7.8% |
+| divider + no-music + width 160 | 3 | 0.695, 0.708, 0.693 | 0.699 ± 0.008 | 134 / 0.64 | 5 | 7.5% |
+
+- The divider's 3rd seed (0.701) is its lowest: the recipe costs ~0.012 AP vs base on the verdict score, while still giving by far the cleanest cuts (edge FP 34 → 5, precision 0.53 → 0.65) and the best no-music head (65–70% caught vs the gap model's 41%).
+- **Combining the shelf items made it worse:** divider + no-music + width 160 is 0.699, below both divider alone (0.707) and width 160 alone (0.724). Width 160 helped the plain recipe a little but not this one.
+- **v2 holds up over 3 seeds** and is the best network recipe so far (+0.013 over base; paired, its seeds beat base in 4/5, 3/5 and 5/5 splits). It was only a stepping stone before. So the next combinations build on v2 instead of the divider.
+
+**Queued (2026-12-02 23:20):** GPU `run_v2combo.sh`: `v2w-s{0,10,20}` (v2 + width 160), `v2n-s{0,10,20}` (v2 + no-music head with the old teaching rule: does the head help without the rule change?). CPU: `combo_lab --recipes divider,divider+w160` (running), then `--recipes v2` (does the new D38 verdict stack on the v2 network?).
+

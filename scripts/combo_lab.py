@@ -42,7 +42,8 @@ from app.multisong.detector import gaps, signals  # noqa: E402
 P1 = ROOT / "data" / "detector" / "phase1"
 OUT = ROOT / "data" / "detector" / "phase2"
 RECIPES = {"base": ["base", "noise", "base-seed3"], "divider": ["v4d-divider", "v4d-seed2", "v4d-seed3"],
-           "divider+w160": ["v4dw-s0", "v4dw-s10", "v4dw-s20"]}
+           "divider+w160": ["v4dw-s0", "v4dw-s10", "v4dw-s20"], "v2": ["v2-gaps", "v2-seed2", "v2-seed3"],
+           "v2+w160": ["v2w-s0", "v2w-s10", "v2w-s20"], "v2+nomusic": ["v2n-s0", "v2n-s10", "v2n-s20"]}
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
 BLOCKS = "CTNGL"
 
