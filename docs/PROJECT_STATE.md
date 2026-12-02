@@ -83,9 +83,10 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 **Multi-song detector** (`app/multisong/detector/`, full write-up in `docs/MULTISONG_DETECTOR.md`)
 - A small audio model (ONNX, CPU) predicts "is this multi-song" and where the cuts are. Trained on real clips spliced together and judged on real held-out videos. (D25)
+- **Verdict** (the final multi/single call): since 2026-12-02 a small MLP over the network's outputs, cheap audio and caption signals, the **caption sentence model**'s score and 4 length inputs (D38); before that a logistic regression (D34). The **caption sentence model** (`detector/caption.py`): multilingual-e5-small as int8 ONNX (118 MB, `data/detector/caption/`) + an LR, read with onnxruntime + `tokenizers`; trained by `scripts/caption_train.py`, exported by `scripts/caption_export.py`.
 - **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
 - **Smart Shazam** probes predicted segments instead of sweeping; `ms_shazam_mode` can go back to `exhaustive`, which also runs automatically if smart finds nothing. (D26)
-- **No-music gaps:** smart Shazam skips parts with no music (`ms_gap_skip`). Silence works now; talk and sound effects need a small model trained from the songs marked on `/train/multisong`, **which has no marks yet, so it isn't trained.** (D28, D29)
+- **No-music gaps:** smart Shazam skips parts with no music (`ms_gap_skip`). Silence works now; talk and sound effects use a small gap model trained from the songs marked on `/train/multisong` (live since 2026-11-05, `gaps-20261105-1753`). (D28, D29)
 - **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). A 🕒 Do later button files the item into the Do-later bin without leaving the page (a JSON call, so unsaved marks survive; no snooze). Built to hold other models later (`training_labels.task`). **Filters and order (D37, 2026-12-02):** ⚙ panel on the page, saved in the `label_filters` setting: order (known multi first / most likely / least sure / least likely / longest / shortest / most talk / shuffled), which videos (not labelled yet / labelled without song marks / only auto-labelled / already marked / all), length range in minutes with presets, talk share, the model's guess, known multi-song only; all combine. A quick label given twice without marks sets `checked` so it leaves the "no song marks" list.
 
 **Dashboard visualizations** (`app/analytics.py` → `dashboard.html`)
@@ -146,8 +147,8 @@ The generic skeleton (`source → mention → link → resolved item → action`
 | YT Music | `app/ytmusic/client.py` (orchestration, health), `app/ytmusic/backends/*`, `app/ytmusic/match.py`, `app/ytmusic/{ytmusic_search,ytdlp_search}.py`, `app/ytmusic/oauth_setup.py` |
 | LLM | `app/llm/{resolver,prompts,local_ollama,api_anthropic}.py` |
 | Multi-song | `app/multisong/{pipeline,tools,media,llm_combine}.py` |
-| Multi-song detector | `app/multisong/detector/{features,signals,model,gaps,service,screener}.py`, `scripts/gap_train.py`, `data/detector/model/`, `data/detector/gap_model/` (gitignored) |
-| Detector training | `scripts/detector_harvest.py`, `scripts/detector_train.py`, `requirements-train.txt` (runs in `.venv-train`, never the app's venv) |
+| Multi-song detector | `app/multisong/detector/{features,signals,model,caption,gaps,service,screener}.py`, `scripts/gap_train.py`, `data/detector/model/`, `data/detector/caption/`, `data/detector/gap_model/` (gitignored) |
+| Detector training | `scripts/detector_harvest.py`, `scripts/detector_train.py`, `scripts/caption_export.py`, `scripts/caption_train.py`, `requirements-train.txt` (runs in `.venv-train`, never the app's venv) |
 | Launchers | `Start Music Backlog Adder.bat`, `Open DB Studio.bat`, `run_server.py` |
 | DB browser | `drizzle.config.ts`, `drizzle/` (introspected schema), `package.json` |
 | CLI | `manage.py` |

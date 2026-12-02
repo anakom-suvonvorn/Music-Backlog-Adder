@@ -872,17 +872,49 @@ def export_verdict(fitted) -> dict:
     return out
 
 
-def caption_oof_column(real: list[dict]) -> tuple[str, np.ndarray]:
-    """Each labelled video's held-out caption logit from scripts/caption_train.py, in `real` order."""
-    path = config.DATA_DIR / "detector" / "caption" / "oof.json"
-    if not path.exists():
-        raise SystemExit("--caption needs data/detector/caption/oof.json: run scripts/caption_train.py")
-    d = json.loads(path.read_text(encoding="utf-8"))
-    at = {i: k for k, i in enumerate(d["ids"])}
-    missing = [c["id"] for c in real if c["id"] not in at]
-    if missing:
-        raise SystemExit(f"{len(missing)} labelled videos have no caption score (labels changed): rerun caption_train.py")
-    return d["version"], np.array([[d["logit"][at[c["id"]]]] for c in real])
+CAPTION_STAGED = "caption_staged"  # in MODEL_DIR: a caption model retrained for this verdict, swapped in with it
+
+
+def caption_oof_column(real: list[dict], db: str | None = None) -> tuple[str, np.ndarray]:
+    """Each labelled video's held-out caption logit (scripts/caption_train.py), in `real` order.
+    If the live caption model's scores don't cover today's labels (new videos, changed labels), the
+    caption model is retrained first, into MODEL_DIR/caption_staged, so the live one isn't touched
+    until the verdict that reads the new one goes live with it (`install_caption`)."""
+    import subprocess
+
+    def load(path: Path):
+        if not path.exists():
+            return None
+        d = json.loads(path.read_text(encoding="utf-8"))
+        at = {i: k for k, i in enumerate(d["ids"])}
+        ok = all(c["id"] in at and d["y"][at[c["id"]]] == int(c["label"] == "multi") for c in real)
+        return (d["version"], np.array([[d["logit"][at[c["id"]]]] for c in real])) if ok else None
+
+    got = load(config.DATA_DIR / "detector" / "caption" / "oof.json") or load(MODEL_DIR / CAPTION_STAGED / "oof.json")
+    if got:
+        return got
+    print("caption scores are stale for these labels: retraining the caption model first", flush=True)
+    cmd = [sys.executable, str(Path(__file__).parent / "caption_train.py"), "--out", str(MODEL_DIR / CAPTION_STAGED)]
+    subprocess.run(cmd + (["--db", db] if db else []), check=True)
+    got = load(MODEL_DIR / CAPTION_STAGED / "oof.json")
+    if not got:
+        raise SystemExit("caption scores still don't match the labels after retraining the caption model")
+    return got
+
+
+def install_caption(version: str | None) -> None:
+    """Going live in the app's folder: put the caption model this verdict was trained with in place
+    first (encoder + tokenizer are unchanged; only the LR weights and held-out scores move)."""
+    import shutil
+    staged = MODEL_DIR / CAPTION_STAGED
+    if not version or not (staged / "caption_lr.json").exists():
+        return
+    if json.loads((staged / "caption_lr.json").read_text(encoding="utf-8"))["version"] != version:
+        return
+    live = config.DATA_DIR / "detector" / "caption"
+    for f in ("oof.json", "caption_lr.json"):
+        shutil.copyfile(staged / f, live / f)
+    print(f"caption model {version} installed", flush=True)
 
 
 def peaks(probs: np.ndarray, thr: float) -> list[float]:
@@ -1014,10 +1046,12 @@ def main() -> None:
     ap.add_argument("--db", default=None, help="read labels from this copy of backlog.db (a frozen snapshot)")
     # Verdict extras (DETECTOR_ROADMAP §11): the combination grid found MLP + caption model + length
     # inputs beats the plain LR (AP 0.742 vs 0.719, base recipe, 3 seeds); none alone did.
+    # With none of these three given, the verdict copies the live one's kind (meta.json), so the
+    # /train Retrain button keeps what's live instead of falling back to the old LR (D38).
     ap.add_argument("--caption", action="store_true",
-                    help="verdict input: the e5 caption model's held-out logit (data/detector/caption/oof.json)")
+                    help="verdict input: the e5 caption model's held-out logit (retrains the caption model if stale)")
     ap.add_argument("--length", action="store_true", help="verdict inputs: signals.length_features")
-    ap.add_argument("--verdict", choices=("lr", "mlp"), default="lr", help="the verdict formula")
+    ap.add_argument("--verdict", choices=("lr", "mlp"), default=None, help="the verdict formula")
     # Phase 1 variants (DETECTOR_ROADMAP §5). None of them is live; defaults = the live recipe.
     ap.add_argument("--pieces", choices=("legacy", "short", "rapid"), default="legacy",
                     help="1a: synthetic piece lengths (short: 1-30 s + rapid-fire + 1 s jump-cuts; rapid: rapid-fire only)")
@@ -1053,6 +1087,13 @@ def main() -> None:
                          "only where there's music on both sides")
     print(f"options: {vars(OPT)}", flush=True)
     live_dir = MODEL_DIR
+    if args.verdict is None and not args.caption and not args.length:
+        st = (json.loads((live_dir / "meta.json").read_text(encoding="utf-8")).get("stack", {})
+              if (live_dir / "meta.json").exists() else {})
+        args.verdict, args.caption, args.length = (st.get("kind", "lr"), bool(st.get("caption_model")),
+                                                   bool(st.get("length_features")))
+        print(f"verdict like the live one: {args.verdict}, caption={args.caption}, length={args.length}", flush=True)
+    args.verdict = args.verdict or "lr"
     if args.out:
         MODEL_DIR = Path(args.out)
 
@@ -1161,7 +1202,7 @@ def main() -> None:
     stack_x, stack_oof = (gap_stack_x, gap_oof) if use_gap else (plain_x, plain_oof)
     caption_version, extra_cols = None, []
     if args.caption:
-        caption_version, col = caption_oof_column(real)
+        caption_version, col = caption_oof_column(real, args.db)
         extra_cols.append(col)
     if args.length:
         extra_cols.append(np.array([signals.length_features(oof_probs[i], STEP_S, real[i]["mel"].shape[0] * FRAME_S)
@@ -1304,6 +1345,8 @@ def main() -> None:
             shutil.copyfile(live_dir / "detector.onnx", MODEL_DIR / "detector.onnx")
         meta = {**live, "version": f"{live['version'].split('+')[0]}+{time.strftime('%Y%m%d-%H%M')}",
                 "threshold": threshold, "stack": stack_meta, "stack_peak_threshold": PEAK_THR}
+        if MODEL_DIR.resolve() == live_dir.resolve():
+            install_caption(caption_version)
         (MODEL_DIR / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
         print(f"kept the live network; wrote meta.json with the new verdict ({meta['version']})", flush=True)
         return
@@ -1361,6 +1404,8 @@ def main() -> None:
         "step_s": STEP_S, "step_frames": STEP_FRAMES,
         "chunk_frames": CHUNK_FRAMES, "chunk_hop": CHUNK_HOP,
     }
+    if MODEL_DIR.resolve() == live_dir.resolve():
+        install_caption(caption_version)
     (MODEL_DIR / "meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print(f"exported detector.onnx + meta.json ({time.time() - t0:.0f}s total)", flush=True)
 

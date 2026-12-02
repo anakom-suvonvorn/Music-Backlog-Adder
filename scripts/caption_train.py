@@ -107,7 +107,13 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repeats", type=int, default=5, help="CV repeats for the reported score (oof.json uses the first)")
     ap.add_argument("--weak-weight", type=float, default=0.3)
+    ap.add_argument("--out", default=None, help="write oof.json + caption_lr.json here instead of the live "
+                                                 "data/detector/caption/ (detector_train stages them this way)")
+    ap.add_argument("--db", default=None, help="labels from this copy of backlog.db (as detector_train --db)")
     args = ap.parse_args()
+    if args.db:
+        from scripts import detector_train as dt
+        dt.DB = Path(args.db)
     t0 = time.time()
     if not caption.encoder_available():
         sys.exit("no encoder: run scripts/caption_export.py first")
@@ -144,11 +150,13 @@ def main() -> None:
     C = choose_C(emb, rules, y, w, groups, every, real_mask)
     final = Fit(emb, rules, y, w, every, C)
     version = "caption-" + time.strftime("%Y%m%d-%H%M")
-    out = caption.CAPTION_DIR
+    out = Path(args.out) if args.out else caption.CAPTION_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    weights = out / caption.WEIGHTS.name
     (out / "oof.json").write_text(json.dumps({
         "version": version, "ids": [r["id"] for r in real], "y": [int(v) for v in y[:n_real]],
         "logit": [round(float(v), 4) for v in first]}), encoding="utf-8")
-    caption.WEIGHTS.write_text(json.dumps({
+    weights.write_text(json.dumps({
         "version": version, "trained_at": time.strftime("%Y-%m-%d %H:%M"), "encoder": "multilingual-e5-small int8",
         "counts": {"labelled": n_real, "labelled_multi": int(y[:n_real].sum()), "weak": len(weak)},
         "weak_weight": args.weak_weight, "C": C,
@@ -158,7 +166,7 @@ def main() -> None:
         "coef": final.clf.coef_[0].tolist(), "intercept": float(final.clf.intercept_[0])}), encoding="utf-8")
     # The app's own scoring path must agree with what was just fit.
     k = min(40, n_real)  # fresh embeddings from the app's runtime + the saved JSON weights, as the app computes it
-    lr = json.loads(caption.WEIGHTS.read_text(encoding="utf-8"))
+    lr = json.loads(weights.read_text(encoding="utf-8"))
     check = caption.features_for(texts[:k], embed_in_app_venv(texts[:k]), lr) @ np.array(lr["coef"]) + lr["intercept"]
     diff = float(np.abs(check - final.logit(emb, rules, np.arange(k))).max())
     print(f"caption model {version}: held-out AP {np.mean(aps):.3f} ± {np.std(aps):.3f}, AUC {np.mean(aucs):.3f}; "
