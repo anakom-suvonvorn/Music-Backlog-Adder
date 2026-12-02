@@ -53,7 +53,7 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 # change's effect shows on the same held-out videos. The defaults are the recipe that's live.
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
                          id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
-                         enc_extra=False, proj2=0)
+                         enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head")
 NM_WEIGHT = 0.5    # loss weight of the no-music head
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
@@ -305,6 +305,30 @@ def gap_bank(clips: list[dict]) -> list[dict]:
     return out
 
 
+SECTIONS: list[dict] = []  # --section-pieces: the current training run's marked song sections
+
+
+def section_pieces(clips: list[dict]) -> list[dict]:
+    """Owner's idea (2026-12-03): every hand-marked song section is a clean piece of one real song,
+    cut the way real compilations cut, so splice2 can use it like a single-song clip. Parts of
+    one song share an id (so a "multi" never pairs a song with itself); `src` is the video, so a
+    fold leaves out the sections of the videos it is scored on, like everything else."""
+    out = []
+    trim = int(0.5 / FRAME_S)  # hand marks land a little off: keep the neighbour's edge out
+    for c in clips:
+        if not c["sections"]:
+            continue
+        lab = signals.sections_to_labels(c["sections"], c["sec_duration"])
+        for x in lab["sections"]:
+            fa, fb = int(x["start"] / FRAME_S) + trim, min(c["mel"].shape[0], int(x["end"] / FRAME_S) - trim)
+            if (fb - fa) * FRAME_S >= 3.0:
+                out.append({"id": REAL_SONG + c["id"] * 1000 + int(x["song"]), "src": c["id"], "section": True,
+                            "mel": c["mel"][fa:fb], "duration": (fb - fa) * FRAME_S, "keys": set()})
+    print(f"marked song sections as splice pieces: {len(out)} from {len({s['src'] for s in out})} videos, "
+          f"{sum(s['duration'] for s in out):.0f} s (share of picks {OPT.sec_share})", flush=True)
+    return out
+
+
 def policy_cuts(segs: list[tuple[float, float, int | None]], duration: float) -> list[float]:
     """Boundary targets (seconds) for a timeline of (start, end, song) pieces, song None = no music.
     legacy: sections_to_labels (a change across a gap is a cut at BOTH gap edges, so the head is
@@ -421,10 +445,15 @@ def splice2(rng: np.random.Generator, pool: list[dict], want_multi: bool, bank: 
     def gap_len():
         return math.exp(rng.uniform(math.log(1.5), math.log(20)))
 
+    def pick():
+        if SECTIONS and rng.random() < OPT.sec_share:
+            return SECTIONS[int(rng.integers(len(SECTIONS)))]
+        return pool[int(rng.integers(len(pool)))]
+
     plan: list[tuple[str, dict | None, float]] = []  # (kind, source clip, seconds)
     use_gaps = OPT.real_gaps and bank
     if not want_multi:
-        clip = pool[int(rng.integers(len(pool)))]
+        clip = pick()
         r = rng.random()
         if use_gaps and r < 0.35:
             pattern = ["gS", "Sg", "gSg", "SgS", "SgSgS", "gSgS"][int(rng.integers(6))]
@@ -442,7 +471,7 @@ def splice2(rng: np.random.Generator, pool: list[dict], want_multi: bool, bank: 
         tries = 0
         while len(picks) < n_seg and tries < 80:
             tries += 1
-            c = pool[int(rng.integers(len(pool)))]
+            c = pick()
             if all(c["id"] != p["id"] and not (c["keys"] & p["keys"]) for p in picks):
                 picks.append(c)
         lens = ([float(rng.uniform(0.8, 3.0)) for _ in picks] if rapid else
@@ -522,7 +551,7 @@ def splice2(rng: np.random.Generator, pool: list[dict], want_multi: bool, bank: 
 
 def make_batch(rng, pool, real_pos, real_neg, size: int, bank=None):
     if OPT.pieces != "legacy" or OPT.clean or OPT.real_gaps or OPT.policy != "legacy" or OPT.nm_head \
-            or OPT.id_dim or OPT.crop_labels:
+            or OPT.id_dim or OPT.crop_labels or OPT.sec_share:
         return make_batch2(rng, pool, real_pos, real_neg, size, bank or [])
     items = []
     for _ in range(size):
@@ -657,11 +686,12 @@ class DetectorNet(nn.Module):
     """Two heads over one encoder, because they learn the same thing: a boundary head
     (per 0.256 s step: is there a cut here?) and a clip head (is this multi-song at all?).
     It stays fully convolutional in time: squeezing clips to a fixed size would average away
-    exactly when a transition happens. The dilated stack sees about +/-16 s around each step,
-    enough to compare "before" with "after"."""
+    exactly when a transition happens. The dilated stack sees about +/-16 s around each step
+    (5 layers; --tcn-layers 6 doubles it), enough to compare "before" with "after"."""
 
     def __init__(self, ch: int = 96, drop: float = 0.15, nomusic: bool = False, id_dim: int = 0,
-                 id_detach: bool = False, enc_extra: bool = False, proj2: int = 0):
+                 id_detach: bool = False, enc_extra: bool = False, proj2: int = 0, tcn_layers: int = 5,
+                 id_branch: str = "head"):
         super().__init__()
         def block(a, b, pool):
             layers = [nn.Conv2d(a, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
@@ -678,7 +708,8 @@ class DetectorNet(nn.Module):
         # Owner's idea: two projection steps (flat -> proj2 -> ch) instead of one.
         self.proj = (nn.Sequential(nn.Conv1d(flat, proj2, 1), nn.ReLU(), nn.Conv1d(proj2, ch, 1)) if proj2
                      else nn.Conv1d(flat, ch, 1))
-        self.tcn = nn.Sequential(*[TCNBlock(ch, d, drop) for d in (1, 2, 4, 8, 16)])
+        dil = [2 ** i for i in range(tcn_layers)]  # 1..16 sees +/-16 s; each extra layer doubles it
+        self.tcn = nn.Sequential(*[TCNBlock(ch, d, drop) for d in dil])
         self.boundary = nn.Conv1d(ch, 1, 1)
         self.attn = nn.Conv1d(ch, 1, 1)
         self.clip = nn.Linear(ch, 1)
@@ -690,21 +721,39 @@ class DetectorNet(nn.Module):
         # gradients into the trunk it cost the other heads, even at weight 0.05: 2026-12-02), so
         # it gets two layers of its own to learn with.
         self.id_detach = bool(id_dim and id_detach)
-        if self.id_detach:
+        self.id_branch = id_branch if id_dim else "head"
+        if self.id_detach and self.id_branch == "head":
             self.ident = nn.Sequential(nn.Conv1d(ch, 64, 1), nn.ReLU(), nn.Conv1d(64, id_dim, 1))
+        # Owner's idea (2026-12-03): the fingerprint splits off earlier, with its own time layers
+        # ("tcn": after the shared projection) or its own projection too ("proj": right after the
+        # encoder), so the other heads keep the shared TCN to themselves. With --id-detach the
+        # shared part it reads is frozen for it (its loss doesn't train anything shared).
+        if self.id_branch in ("tcn", "proj"):
+            self.id_tcn = nn.Sequential(*[TCNBlock(ch, d, drop) for d in dil])
+        if self.id_branch == "proj":
+            self.id_proj = nn.Conv1d(flat, ch, 1)
 
     def forward(self, x):
         h = self.enc(x)
         b, c, f, t = h.shape
-        h = self.tcn(F.relu(self.proj(h.reshape(b, c * f, t))))
+        z = h.reshape(b, c * f, t)
+        p = F.relu(self.proj(z))
+        h = self.tcn(p)
         boundary = self.boundary(h).squeeze(1)
         w = torch.softmax(self.attn(h), dim=2)
         clip = self.clip((h * w).sum(dim=2)).squeeze(1)
         if self.nomusic is None and self.ident is None:
             return boundary, clip  # the live model's two outputs, unchanged
         nm = self.nomusic(h).squeeze(1) if self.nomusic is not None else None
-        emb = (F.normalize(self.ident(h.detach() if self.id_detach else h).float(), dim=1)
-               if self.ident is not None else None)
+        emb = None
+        if self.ident is not None:
+            if self.id_branch == "tcn":
+                e = self.ident(self.id_tcn(p.detach() if self.id_detach else p))
+            elif self.id_branch == "proj":
+                e = self.ident(self.id_tcn(F.relu(self.id_proj(z.detach() if self.id_detach else z))))
+            else:
+                e = self.ident(h.detach() if self.id_detach else h)
+            emb = F.normalize(e.float(), dim=1)
         return boundary, clip, nm, emb
 
 
@@ -763,12 +812,16 @@ def loss_all(out, batch) -> torch.Tensor:
     return loss
 
 
-def train_model(pool, real_pos, real_neg, steps: int, seed: int, tag: str, bank=None) -> DetectorNet:
+def train_model(pool, real_pos, real_neg, steps: int, seed: int, tag: str, bank=None,
+                sections=None) -> DetectorNet:
+    global SECTIONS
+    SECTIONS = list(sections or [])
     seed += OPT.seed_offset
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
     net = DetectorNet(OPT.width, nomusic=OPT.nm_head, id_dim=OPT.id_dim, id_detach=OPT.id_detach,
-                      enc_extra=OPT.enc_extra, proj2=OPT.proj2).to(DEVICE)
+                      enc_extra=OPT.enc_extra, proj2=OPT.proj2, tcn_layers=OPT.tcn_layers,
+                      id_branch=OPT.id_branch).to(DEVICE)
     if tag in ("fold0", "final"):
         print(f"  parameters: {sum(p.numel() for p in net.parameters()):,}", flush=True)
     opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -1071,6 +1124,11 @@ def main() -> None:
     ap.add_argument("--seed-offset", type=int, default=0, help="another run of the same recipe, to measure noise")
     ap.add_argument("--enc-extra", action="store_true", help="capacity: a non-pooling conv pair after each encoder stage")
     ap.add_argument("--proj2", type=int, default=0, metavar="N", help="capacity: two-step projection (256 -> N -> width)")
+    ap.add_argument("--tcn-layers", type=int, default=5, help="context: 5 sees +/-16 s, 6 sees +/-32 s")
+    ap.add_argument("--section-pieces", type=float, default=0.0, metavar="SHARE",
+                    help="splice hand-marked song sections in as pieces, this share of picks (e.g. 0.3)")
+    ap.add_argument("--id-branch", choices=("head", "tcn", "proj"), default="head",
+                    help="fingerprint: on the shared TCN (head), its own TCN, or its own projection + TCN")
     args = ap.parse_args()
     POS_WEIGHT = args.pos_weight
     if args.db:
@@ -1082,6 +1140,7 @@ def main() -> None:
     ID_WEIGHT = args.id_weight
     OPT.id_weight = ID_WEIGHT
     OPT.id_detach = args.id_detach
+    OPT.tcn_layers, OPT.sec_share, OPT.id_branch = args.tcn_layers, args.section_pieces, args.id_branch
     if OPT.policy == "divider" and not OPT.nm_head:
         raise SystemExit("--gap-policy divider needs --nomusic-head: dividers are read as song changes "
                          "only where there's music on both sides")
@@ -1109,6 +1168,7 @@ def main() -> None:
     if needs_nomusic():
         prepare_nomusic(clips)
     bank_all = gap_bank(clips) if OPT.real_gaps else []
+    sec_all = section_pieces(clips) if OPT.sec_share else []
 
     oof_clip = np.zeros(len(real))
     oof_nor = np.zeros(len(real))
@@ -1143,7 +1203,9 @@ def main() -> None:
         tr_neg = [real[i] for i in tr if y[i] == 0]
         tr_pool = [c for c in pool if c["id"] not in held]
         tr_bank = [g for g in bank_all if g["id"] not in held]
-        net = train_model(tr_pool, tr_pos, tr_neg, args.steps, seed=fold, tag=f"fold{fold}", bank=tr_bank)
+        tr_sec = [g for g in sec_all if g["src"] not in held]
+        net = train_model(tr_pool, tr_pos, tr_neg, args.steps, seed=fold, tag=f"fold{fold}", bank=tr_bank,
+                          sections=tr_sec)
         for i in va:
             res = predict_clip(net, real[i]["mel"])
             oof_nm[i], oof_emb[i] = res.get("nm"), res.get("emb")
@@ -1352,7 +1414,8 @@ def main() -> None:
         return
 
     print("\nTraining the final model on everything…", flush=True)
-    final = train_model(pool, pos, neg, args.final_steps, seed=99, tag="final", bank=bank_all).cpu()
+    final = train_model(pool, pos, neg, args.final_steps, seed=99, tag="final", bank=bank_all,
+                        sections=sec_all).cpu()
     dummy = torch.zeros(1, 1, N_MELS, 1600)
 
     class Wrap(nn.Module):

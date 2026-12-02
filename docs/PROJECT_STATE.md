@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-02._
+_Last updated: 2026-12-03._
 
 ---
 
@@ -87,7 +87,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
 - **Smart Shazam** probes predicted segments instead of sweeping; `ms_shazam_mode` can go back to `exhaustive`, which also runs automatically if smart finds nothing. (D26)
 - **No-music gaps:** smart Shazam skips parts with no music (`ms_gap_skip`). Silence works now; talk and sound effects use a small gap model trained from the songs marked on `/train/multisong` (live since 2026-11-05, `gaps-20261105-1753`). (D28, D29)
-- **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). A 🕒 Do later button files the item into the Do-later bin without leaving the page (a JSON call, so unsaved marks survive; no snooze). Built to hold other models later (`training_labels.task`). **Filters and order (D37, 2026-12-02):** ⚙ panel on the page, saved in the `label_filters` setting: order (known multi first / most likely / least sure / least likely / longest / shortest / most talk / shuffled), which videos (not labelled yet / labelled without song marks / only auto-labelled / already marked / all), length range in minutes with presets, talk share, the model's guess, known multi-song only; all combine. A quick label given twice without marks sets `checked` so it leaves the "no song marks" list.
+- **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). A 🕒 Do later button files the item into the Do-later bin without leaving the page (a JSON call, so unsaved marks survive; no snooze). Built to hold other models later (`training_labels.task`). **Filters and order (D37, 2026-12-02):** ⚙ panel on the page, saved in the `label_filters` setting: order (known multi first / most likely / least sure / least likely / longest / shortest / most talk / shuffled), which videos (not labelled yet / labelled without song marks / only auto-labelled / already marked / all), length range in minutes with presets, talk share, the model's guess, known multi-song only; all combine. A quick label given twice without marks sets `checked` so it leaves the "no song marks" list. **"Show what the detector sees" (2026-12-03):** a checkbox under the timeline draws the live model's song-change curve (orange) and the gap model's no-music chance (blue fill) from the data the page already loads; remembered per browser.
 
 **Dashboard visualizations** (`app/analytics.py` → `dashboard.html`)
 - One read-only `dashboard_data(s)` aggregate feeding dependency-free vanilla-JS charts (canvas / SVG / CSS bars, shared hover tooltip — no chart library, consistent with D1).
