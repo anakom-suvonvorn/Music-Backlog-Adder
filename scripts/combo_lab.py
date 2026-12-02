@@ -173,7 +173,7 @@ def main() -> None:
         for m in use_models:
             best = max((r for r in rr if r["model"] == m), key=lambda r: r["ap"])
             print(f"  best {m}: {best['inputs']} {best['ap']:.3f}")
-    print(f"\nwrote {OUT / 'combo.json'} ({time.time() - t0:.0f}s)")
+    print(f"\nwrote {OUT / args.out} ({time.time() - t0:.0f}s)")
 
 
 if __name__ == "__main__":
