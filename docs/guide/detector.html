@@ -35,10 +35,10 @@
       <g data-k="b" class="p-det"><rect class="pbox" x="160" y="110" width="130" height="70" rx="9"/><text x="225" y="138" text-anchor="middle" font-weight="700">spectrogram</text><text x="225" y="157" text-anchor="middle" font-size="11.5">64 pitch × time</text></g>
       <g data-k="c" class="p-det"><rect class="pbox" x="330" y="20" width="150" height="80" rx="9"/><text x="405" y="46" text-anchor="middle" font-weight="700">neural network</text><text x="405" y="65" text-anchor="middle" font-size="11.5">change chance every</text><text x="405" y="80" text-anchor="middle" font-size="11.5">0.256 s + clip score</text></g>
       <g data-k="d"><rect class="box" x="330" y="115" width="150" height="60" rx="9"/><text x="405" y="140" text-anchor="middle" font-weight="700">novelty curve</text><text x="405" y="158" text-anchor="middle" font-size="11.5">5 numbers, no learning</text></g>
-      <g data-k="e"><rect class="box" x="330" y="190" width="150" height="60" rx="9"/><text x="405" y="215" text-anchor="middle" font-weight="700">caption clues</text><text x="405" y="233" text-anchor="middle" font-size="11.5">8 numbers, no learning</text></g>
+      <g data-k="e"><rect class="box" x="330" y="190" width="150" height="60" rx="9"/><text x="405" y="215" text-anchor="middle" font-weight="700">caption clues</text><text x="405" y="233" text-anchor="middle" font-size="11.5">8 rules + sentence model</text></g>
       <g data-k="g" class="p-bg"><rect class="pbox" x="160" y="230" width="130" height="60" rx="9"/><text x="225" y="255" text-anchor="middle" font-weight="700">gap model</text><text x="225" y="273" text-anchor="middle" font-size="11.5">no-music seconds</text></g>
       <g data-k="f" class="p-det"><rect class="pbox" x="520" y="20" width="130" height="80" rx="9"/><text x="585" y="46" text-anchor="middle" font-weight="700">peaks</text><text x="585" y="65" text-anchor="middle" font-size="11.5">→ cuts, probe cuts,</text><text x="585" y="80" text-anchor="middle" font-size="11.5">noisy-OR, count</text></g>
-      <g data-k="h" class="p-det"><rect class="pbox" x="690" y="100" width="200" height="90" rx="9"/><text x="790" y="128" text-anchor="middle" font-weight="700">the verdict</text><text x="790" y="147" text-anchor="middle" font-size="11.5">logistic regression over 16</text><text x="790" y="163" text-anchor="middle" font-size="11.5">numbers → p_multi</text><text x="790" y="179" text-anchor="middle" font-size="11.5">flag if ≥ threshold</text></g>
+      <g data-k="h" class="p-det"><rect class="pbox" x="690" y="100" width="200" height="90" rx="9"/><text x="790" y="128" text-anchor="middle" font-weight="700">the verdict</text><text x="790" y="147" text-anchor="middle" font-size="11.5">small MLP over 21</text><text x="790" y="163" text-anchor="middle" font-size="11.5">numbers → p_multi</text><text x="790" y="179" text-anchor="middle" font-size="11.5">flag if ≥ threshold</text></g>
     </g>
     <path class="wire" d="M130 145H158"/><path class="wire" d="M290 135Q310 60 328 60"/><path class="wire" d="M290 145H328"/><path class="wire" d="M290 260H158 M225 180V228"/>
     <path class="wire" d="M480 60H518"/><path class="wire" d="M650 60Q690 60 700 98"/><path class="wire" d="M480 145H688"/><path class="wire" d="M480 220Q690 220 720 192"/>
@@ -49,9 +49,9 @@
     <li data-hl="a"><b class="st">Audio</b><p><code>ffmpeg</code> decodes the video's sound to mono at 16,000 samples a second (the first 10 minutes at most). For a video the screener scores, the audio is downloaded once and the result is kept in <code>data/detector/features/</code>.</p></li>
     <li data-hl="b"><b class="st">Spectrogram</b><p>The sound becomes a picture: 64 rows of pitch, one column every 32 ms. That's the network's input. (See it for real below.)</p></li>
     <li data-hl="c"><b class="st">The network</b><p>About 403,000 learned numbers read the picture in 60-second chunks and output two things: a song-change chance for every 0.256 s step (the <b>boundary curve</b>), and one "multi-song?" score for the whole clip (the <b>clip head</b>).</p></li>
-    <li data-hl="d e"><b class="st">The simple clues</b><p>Two sets of numbers computed without any learning: the <b>novelty curve</b> (does the sound before each moment differ from after?) and <b>caption clues</b> (numbered lines, timestamps, "top 10", playlist words). They were the baseline the network had to beat, and they still add information.</p></li>
+    <li data-hl="d e"><b class="st">The simple clues</b><p>Two sets of numbers computed without any learning: the <b>novelty curve</b> (does the sound before each moment differ from after?) and <b>caption clues</b> (numbered lines, timestamps, "top 10", playlist words). They were the baseline the network had to beat, and they still add information. Since 2026-12-02 the caption is also read by a <span class="t" data-t="sentmodel">sentence model</span> (multilingual e5, 118 MB) that turns the whole text into one "sounds like a compilation" score.</p></li>
     <li data-hl="f"><b class="st">Peaks</b><p>The high points of the boundary curve become predicted cuts. The curve is also summarised as "the chance at least one peak is real" (noisy-OR) and a peak count.</p></li>
-    <li data-hl="h"><b class="st">The verdict</b><p>A tiny formula weighs all 16 numbers and squeezes the result into a probability, <code>p_multi</code>. At or above the threshold, the video is flagged.</p></li>
+    <li data-hl="h"><b class="st">The verdict</b><p>A small learned formula (an <span class="t" data-t="mlp">MLP</span>) combines 21 numbers: the 16 above, the caption sentence model's score, and 4 length clues (how long the video is, how strong its 2nd and 3rd peaks are, strong peaks per minute). It gives a probability, <code>p_multi</code>. At or above the threshold, the video is flagged.</p></li>
     <li data-hl="g"><b class="st">Separately: the gap model</b><p>From the same spectrogram, 10 simple sound measurements per second give a "no music here" chance, used only to skip talk and silence in smart Shazam.</p></li>
   </ol></div>
 </figure>
@@ -121,9 +121,9 @@
 </figure>
 
 <h2 id="verdict"><span class="names">signals.stack_features · meta.json → stack · model.predict_mel</span>Step 4: the verdict</h2>
-<p>The verdict is a <span class="t" data-t="logreg">logistic regression</span>: multiply each of 16 inputs by a learned weight, add them up, squeeze through a sigmoid. Here are the live model's actual weights <span class="badge-gen">generated</span>. Inputs are standardised first (scaled to a common spread), so the weights can be compared: a bigger bar means that input matters more, and the colour says which way it pushes.</p>
+<p>Until 2026-12-02 the verdict was a <span class="t" data-t="logreg">logistic regression</span>: one weight per input, added up. Now it's a small <span class="t" data-t="mlp">MLP</span> (one hidden layer) over 21 inputs, because the experiments found that the caption sentence model and the length clues only help <i>together</i> and only with an MLP (<a href="experiments.html">the experiments page</a>, <a href="history.html#D38">D38</a>). An MLP has no single weight per input, so the bars below show the closest thing <span class="badge-gen">generated</span>: for an average video, how much the verdict's score moves when that one input goes up by a typical amount (one standard deviation). A bigger bar means it matters more there; the colour says which way it pushes. (For an old LR model, they are its real weights.)</p>
 <div id="weights"></div>
-<div class="callout"><b>Reading it.</b> The network's two scores carry the most weight, but the caption clues matter too: a "top 10" or a list of timestamps in the caption is strong evidence that audio can't see. Inputs are correlated, so read the weights as "what the formula leans on", not as independent causes.</div>
+<div class="callout"><b>Reading it.</b> The network's scores and the caption sentence model carry the most weight: a "top 10" or a list of timestamps in the caption is strong evidence that audio can't see. Inputs are correlated, and for an MLP the effect changes from video to video (that's what lets it combine length with the rest), so read the bars as "what the formula leans on for a typical video", not as fixed causes.</div>
 <p>Why a separate formula instead of letting the network decide? Its training data is mostly synthetic, while the verdict is fitted only on <b>real</b> videos, using the network's scores on videos it never trained on. That combination is honest about how the network behaves on real data, and it can add clues (like the caption) that the network never sees (<a href="history.html#D25">D25</a>).</p>
 
 <h2 id="gaps"><span class="names">app/multisong/detector/gaps.py · second_features · find_gaps · scripts/gap_train.py</span>The gap model: where there's no music</h2>
@@ -246,14 +246,24 @@
   const st = D.stack;
   const names = ["clip head score (logit)", "boundary noisy-OR (logit)", "number of peaks", ...(D.names?.novelty || []).map((n) => "novelty: " + n),
     "caption: numbered list lines", "caption: timestamps like 1:23", "caption: \"top 10\" / \"5 songs\"", "caption: playlist/medley/compilation words", "caption: line count", "caption: text length", "caption: lines with a dash (Song - Artist)", "caption: @handles"];
+  if (st && st.caption_model) names.push("caption sentence model (e5) score");
+  if (st && st.length_features) names.push("length: log of duration", "length: 2nd strongest peak", "length: 3rd strongest peak", "length: strong peaks per minute");
   const wbox = document.getElementById("weights");
-  if (st && st.coef) {
-    const mx = Math.max(...st.coef.map(Math.abs));
-    st.coef.forEach((c, i) => wbox.append(h("div", { style: "display:grid;grid-template-columns:minmax(150px,280px) 1fr 70px;gap:8px;align-items:center;font-size:13.5px;margin:3px 0" },
+  // MLP: the slope of its output at an average video (all scaled inputs 0), per input.
+  function mlpSlope(s) {
+    const W = s.weights, B = s.biases, n = W[0].length;
+    const on = B[0].map((b) => (b > 0 ? 1 : 0));
+    if (W.length !== 2) return null;
+    return W[0].map((row) => row.reduce((a, w, j) => a + w * on[j] * W[1][j][0], 0));
+  }
+  const coef = st && (st.kind === "mlp" ? mlpSlope(st) : st.coef);
+  if (coef) {
+    const mx = Math.max(...coef.map(Math.abs));
+    coef.forEach((c, i) => wbox.append(h("div", { style: "display:grid;grid-template-columns:minmax(150px,280px) 1fr 70px;gap:8px;align-items:center;font-size:13.5px;margin:3px 0" },
       h("span", {}, names[i] || "input " + i),
       h("div", { style: "position:relative;height:12px;background:var(--panel-2);border-radius:3px" }, h("div", { style: `position:absolute;top:0;bottom:0;${c >= 0 ? "left:50%" : "right:50%"};width:${(Math.abs(c) / mx) * 50}%;background:${c >= 0 ? "var(--c-det)" : "var(--c-resolve)"};border-radius:3px` })),
       h("code", { style: "background:none" }, (c >= 0 ? "+" : "") + c.toFixed(2)))));
-    wbox.append(h("p", { class: "small muted" }, h("span", { style: "color:var(--c-det)" }, "■ pushes toward multi-song"), "  ·  ", h("span", { style: "color:var(--c-resolve)" }, "■ pushes toward one song"), `  ·  starting point (intercept) ${st.intercept.toFixed(2)}`));
+    wbox.append(h("p", { class: "small muted" }, h("span", { style: "color:var(--c-det)" }, "■ pushes toward multi-song"), "  ·  ", h("span", { style: "color:var(--c-resolve)" }, "■ pushes toward one song"), st.kind === "mlp" ? `  ·  MLP, ${st.weights[0][0].length} hidden units` : `  ·  starting point (intercept) ${st.intercept.toFixed(2)}`));
   } else wbox.append(h("p", { class: "muted" }, "No model found."));
 
   // ---- gap features
