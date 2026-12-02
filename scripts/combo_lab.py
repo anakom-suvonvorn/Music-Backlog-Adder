@@ -45,7 +45,17 @@ RECIPES = {"base": ["base", "noise", "base-seed3"], "divider": ["v4d-divider", "
            "divider+w160": ["v4dw-s0", "v4dw-s10", "v4dw-s20"], "v2": ["v2-gaps", "v2-seed2", "v2-seed3"],
            "v2+w160": ["v2w-s0", "v2w-s10", "v2w-s20"], "v2+nomusic": ["v2n-s0", "v2n-s10", "v2n-s20"]}
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
-BLOCKS = "CTNGL"
+BLOCKS = "CTNGLK"
+KINDS = ("yt_video", "yt_shorts", "ig_post")  # K: where the link came from (an IG reel = all zeros)
+
+
+def link_kinds(ids: list[int]) -> np.ndarray:
+    """Owner's idea (2026-12-03): tell the verdict the link's source, one column per non-reel kind."""
+    import sqlite3
+    db = sqlite3.connect(f"file:{dt.DB}?mode=ro", uri=True)
+    kind = dict(db.execute("select id, kind from links"))
+    db.close()
+    return np.array([[float(kind.get(i) == k) for k in KINDS] for i in ids])
 
 
 def gap_model_tracks(real: list[dict]) -> list[np.ndarray]:
@@ -63,7 +73,7 @@ def gap_model_tracks(real: list[dict]) -> list[np.ndarray]:
     return out
 
 
-def blocks_for(run: str, real, y, nov, cap, text, gm_tracks) -> dict:
+def blocks_for(run: str, real, y, nov, cap, text, gm_tracks, kinds) -> dict:
     cache = np.load(P1 / run / "oof.npz", allow_pickle=True)
     assert [int(i) for i in cache["ids"]] == [c["id"] for c in real] and list(cache["y"]) == list(y)
     probs = list(cache["probs"])
@@ -75,7 +85,8 @@ def blocks_for(run: str, real, y, nov, cap, text, gm_tracks) -> dict:
          "T": text,
          "N": np.array([nm_basic(s) for s in nm_sec]),
          "G": np.array([signals.gap_features(probs[i], dt.STEP_S, nm_sec[i], c["mel"], 0.5) for i, c in enumerate(real)]),
-         "L": np.array([signals.length_features(probs[i], dt.STEP_S, c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)])}
+         "L": np.array([signals.length_features(probs[i], dt.STEP_S, c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)]),
+         "K": kinds}
     if "chunks" in cache.files and cache["chunks"][0] is not None:
         b["C"] = np.array([vl.chunk_features(ch) for ch in cache["chunks"]])
     return b
@@ -123,6 +134,7 @@ def main() -> None:
     text = np.array([[signals.logit(tx["scores"][tname][pos_of[i]])] for i in ids])
     print(f"{len(real)} videos ({int(y.sum())} multi); caption model '{tname}' (alone AP {res[tname]['ap']})", flush=True)
     gm = gap_model_tracks(real)
+    kinds = link_kinds(ids)
     dur = np.array([c["mel"].shape[0] * dt.FRAME_S for c in real])
     talk = np.array([float((t >= signals.GAP_P).mean()) > 0.05 for t in gm])
     groups = {"singles with talk": (y == 0) & talk, "singles 2-4 min": (y == 0) & (dur >= 120) & (dur < 240),
@@ -133,7 +145,7 @@ def main() -> None:
         runs = [r for r in RECIPES[rname] if (P1 / r / "oof.npz").exists()]
         runs_of[rname] = runs
         for run in runs:
-            b = blocks_for(run, real, y, nov, cap, text, gm)
+            b = blocks_for(run, real, y, nov, cap, text, gm, kinds)
             for k in range(0, args.max_blocks + 1):
                 for sub in itertools.combinations([x for x in BLOCKS if x in b], k):
                     if only and "B" + "".join(sub) not in only:

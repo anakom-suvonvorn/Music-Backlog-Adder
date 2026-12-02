@@ -87,6 +87,10 @@
       <span style="white-space:nowrap"><i style="background:var(--ink);height:3px"></i>song change</span> ·
       <span style="white-space:nowrap"><i style="background:var(--warn);height:3px"></i>model's guess</span> ·
       <span style="white-space:nowrap"><i style="background:var(--accent)"></i>Shazam heard a song</span>
+      <label style="white-space:nowrap;margin-left:10px"><input type="checkbox" id="showCurves"> show what the detector sees</label>
+      <span id="curveKey" hidden> ·
+        <span style="white-space:nowrap"><i style="background:var(--warn);height:2px"></i>chance of a song change</span> ·
+        <span style="white-space:nowrap"><i style="background:#4cc3d9;opacity:.5"></i>chance of no music</span></span>
     </p>
     <div id="secList"></div>
     <p id="summary" style="margin:8px 0"></p>
@@ -170,10 +174,36 @@
     const e=D.energy||[], bw=W/Math.max(1,e.length);
     e.forEach((v,i)=>{ const h=v*(H-44); c.fillRect(i*bw,(H+14-h)/2,Math.max(1,bw-.5),h); });
     c.globalAlpha=1;
+    if(curves) drawCurves(c,W,H);
     if(!secs.length) (D.cuts||[]).forEach(t=>{ c.strokeStyle=css('--warn'); c.setLineDash([4,3]); c.beginPath(); c.moveTo(x(t),14); c.lineTo(x(t),H); c.stroke(); c.setLineDash([]); });
     d.cuts.forEach(t=>{ c.strokeStyle=css('--ink'); c.lineWidth=2; c.beginPath(); c.moveTo(x(t),14); c.lineTo(x(t),H); c.stroke(); c.lineWidth=1; });
     c.strokeStyle=css('--ink'); c.beginPath(); c.moveTo(x(audio.currentTime||0),0); c.lineTo(x(audio.currentTime||0),H); c.stroke();
   }
+  // Owner's idea (2026-12-03): the detector's own curves under the marks, to see what it thinks.
+  // Bottom = 0%, top of the song area = 100%. No-music is per second (gap model), song change per step.
+  let curves=false;
+  try{ curves=localStorage.getItem('label_curves')==='1'; }catch(e){}
+  function drawCurves(c,W,H){
+    const y=v=>H-v*(H-16);
+    const nm=D.gap_probs||[];
+    if(nm.length){
+      c.fillStyle='#4cc3d9'; c.globalAlpha=.28; c.beginPath(); c.moveTo(0,H);
+      nm.forEach((v,i)=>{ const a=i/D.duration*W, b=Math.min(W,(i+1)/D.duration*W); c.lineTo(a,y(v)); c.lineTo(b,y(v)); });
+      c.lineTo(Math.min(W,nm.length/D.duration*W),H); c.closePath(); c.fill(); c.globalAlpha=1;
+    }
+    const pr=D.probs||[], st=D.probs_step||0.25;
+    if(pr.length){
+      c.strokeStyle=css('--warn'); c.lineWidth=1.5; c.beginPath();
+      pr.forEach((v,i)=>{ const px=Math.min(W,i*st/D.duration*W); i?c.lineTo(px,y(v)):c.moveTo(px,y(v)); });
+      c.stroke(); c.lineWidth=1;
+    }
+  }
+  function setCurves(on){
+    curves=on; $('showCurves').checked=on; $('curveKey').hidden=!on;
+    try{ localStorage.setItem('label_curves',on?'1':'0'); }catch(e){}
+    draw();
+  }
+  $('showCurves').onchange=()=>setCurves($('showCurves').checked);
   const nextSong=()=>secs.reduce((m,s)=>Math.max(m,s.song),0)+1;
   // Hand marks land a little off. Within a second of the video's ends, or of another song's edge,
   // they mean exactly there; otherwise a stray half-second would count as no music.
@@ -351,6 +381,7 @@
     if(!(d.cuts||[]).length && !(d.gap_guess||[]).length) $('useModel').hidden=true;
     if(!(d.segments||[]).length) $('useShazam').hidden=true;
     setSecs(((d.saved||{}).sections||[]).map(s=>({...s})));
+    setCurves(curves);
   }
   load();
 })();
