@@ -34,7 +34,7 @@ Doc index:
 | `docs/DETECTOR_EXPLAINED.md` | Plain-language guide to the multi-song detector + gap model: features, network, training, thresholds, where to change things. |
 | `docs/DETECTOR_ROADMAP.md` | The planned detector changes (owner's 2026-12-01 ideas + measured facts + phased plan). Read before any detector work. |
 | `docs/DETECTOR_WORK_EXPLAINED.md` | Plain-language story of detector phases 0-2 (2026-12) for the owner: what was tried, what shipped, why. Explain from this. |
-| `docs/guide/` | The owner's **visual, interactive system guide** (20 HTML pages, served at `/guide/`). Explains everything for a person, with generated data. How it's built and kept current: `docs/guide/DESIGN.md`. |
+| `docs/guide/` | The owner's **visual, interactive system guide** (21 HTML pages, served at `/guide/`; `experiments.html` explains the 2026-12 detector experiments). Explains everything for a person, with generated data. How it's built and kept current: `docs/guide/DESIGN.md`. |
 
 (There is also a separate personal auto-memory under `~/.claude/.../memory/` with high-level pointers; the repo `docs/` is the detailed source of truth.)
 

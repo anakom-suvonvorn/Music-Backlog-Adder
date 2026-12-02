@@ -22,6 +22,7 @@ GUIDE.groups = [
     { file: "multisong.html", title: "The multi-song pipeline", part: "multi", blurb: "Download, comments, OCR, Shazam, one LLM pass, the guard for automatic runs, and the debug screen." },
     { file: "detector.html", title: "The detector: sound to verdict", part: "det", blurb: "Spectrograms, the neural network layer by layer, peaks, the verdict and the gap model, on real videos." },
     { file: "training.html", title: "The detector: how it learns", part: "det", blurb: "Labels, synthetic splicing, the loss, honest scoring, thresholds you can drag, and the lab notebook of every run." },
+    { file: "experiments.html", title: "The detector experiments, explained", part: "det", blurb: "Phases 0–2 and the bigger networks (Dec 2026): every try on a map of the model, its idea, what changed, what happened, and what it taught us." },
   ]},
   { name: "Living with it", pages: [
     { file: "running.html", title: "Running and operating it", part: "bg", blurb: "Starting and stopping, the two Python environments, files on disk, logs, the DB browser, secrets." },

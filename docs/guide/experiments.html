@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The detector experiments, explained · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="assets/guide.css">
+<style>
+  /* Page-only bits: the experiment map's highlight states and the ranking demo. */
+  #map [data-p] { transition: opacity .25s; }
+  #map.focus [data-p]:not(.x-chg):not(.x-add) { opacity: .28; }
+  #map .x-chg rect { stroke: var(--warn); stroke-width: 3.2; }
+  #map .x-add rect { stroke: var(--ok); stroke-width: 3; stroke-dasharray: 7 4; }
+  svg [data-opt]:not(.on) { display: none; }
+  #map .tag { font: 700 10.5px var(--sans); letter-spacing: .06em; }
+  #map .tag.chg { fill: var(--warn); }
+  #map .tag.add { fill: var(--ok); }
+  .xlist { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 12px; }
+  .xlist .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .xlist .grp b { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-width: 92px; }
+  .xlist button { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 999px; padding: 3px 11px; font-size: 13px; cursor: pointer; line-height: 1.4; }
+  .xlist button:hover { border-color: var(--part); }
+  .xlist button.on { background: var(--part); border-color: var(--part); color: #fff; }
+  .xlist button i { font-style: normal; opacity: .7; margin-left: 4px; }
+  .xcard { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+  .xcard h3 { margin: 0 0 2px; }
+  .xcard .run { font: 500 12.5px var(--mono); color: var(--muted); }
+  .xcard dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 14px; margin: 10px 0 0; }
+  @media (min-width: 700px) { .xcard dl { grid-template-columns: 150px minmax(0, 1fr); } }
+  .xcard dt { font-weight: 700; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--part); padding-top: 3px; }
+  .xcard dd { margin: 0 0 8px; }
+  .xnav { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .rank-sq { cursor: pointer; }
+  .rank-sq:hover rect { stroke: var(--fg); stroke-width: 2; }
+  .walk { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; font: 13px var(--mono); }
+  .walk span { background: var(--c-det-soft); border-radius: 6px; padding: 1px 7px; }
+  .dict td:first-child { font-weight: 700; white-space: nowrap; }
+  .dict td:last-child { color: var(--muted); font-size: 13.5px; }
+  .big-num { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .phase-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 16px 0 22px; }
+  .phase-cards .card { border-top: 4px solid var(--part); }
+  .phase-cards .card h4 { font-size: 15px; }
+  .phase-cards .card .chip { margin-top: 4px; }
+</style>
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">14 · Multi-song videos and the model</span>
+<h1>The detector experiments, explained</h1>
+<p class="lead">On 1–2 December 2026 the detector was put through about 30 experiments: new final formulas, a caption reader, 18 retrained networks with new teaching rules and new outputs, and 6 bigger ones. This page goes through each one: the idea behind it, what was actually changed (shown on a map of the model), what happened, and what it taught us. No maths background needed; every term is explained where it first appears, and there's a dictionary at the end.</p>
+<span class="badge-hand">Hand-drawn, checked against the code 2026-12-02 · numbers from the phase 1 comparison and the roadmap §6–§10</span>
+
+<div class="inshort">
+  <b>In short</b>
+  <ul>
+    <li>The detector's job: look at a video and say "probably more than one song" or not. Its score on your 441 labelled videos was about <b>0.72</b> out of 1 (what that number means is explained just below).</li>
+    <li>We tried to improve it in four rounds: <b>phase 0</b> (change only the final formula and the caption reading), <b>phase 1</b> (retrain the network with new teaching rules and new outputs), <b>phase 2</b> (feed the new outputs to the final formula) and <b>bigger networks</b> (your ideas).</li>
+    <li><b>Almost everything landed at the same ~0.72.</b> One thing went live: a <b>bug fix</b> (91 videos had been learned with blank captions). Two things worked and are kept on the shelf: a <b>"is there music here?" output</b> that beats the separate gap model, and <b>your "divider" teaching rule</b>, which makes the cuts cleaner.</li>
+    <li>The big lesson: when every kind of change gives the same score, the limit isn't the design, it's the <b>data</b>. The detector needs more labelled videos, especially 2–4 minute ones.</li>
+  </ul>
+</div>
+
+<div class="phase-cards">
+  <a class="card" href="#phase0"><h4>Phase 0 · measure</h4><p>Only the final formula and caption reading. No new network.</p><span class="chip ok">1 bug fix → live</span></a>
+  <a class="card" href="#phase1"><h4>Phase 1 · retrain</h4><p>18 networks trained with new clips, teaching rules and outputs.</p><span class="chip info">2 wins → shelf</span></a>
+  <a class="card" href="#phase2"><h4>Phase 2 · combine</h4><p>Give the final formula what the new outputs know.</p><span class="chip warn">no gain</span></a>
+  <a class="card" href="#bigger"><h4>Bigger networks</h4><p>Your ideas: wider, deeper, two projections.</p><span class="chip warn">no gain</span></a>
+</div>
+
+<!-- ======================================================================= -->
+<h2 id="score"><span class="names">AP · average precision · what "0.72" means</span>First: how a try is scored</h2>
+<p>Everything on this page is judged by one number, so it's worth getting this one right. The detector gives each video a score from 0 to 1 ("how likely is this multi-song?"). Sort your labelled videos by that score, highest first. A good detector puts the <b style="color:var(--c-det)">real multi-song videos</b> at the top and the <b class="muted">single-song ones</b> below them.</p>
+<p><b>The score (called AP, "average precision") measures how well the real multis are packed at the top of that list.</b> 1.0 means every multi is above every single. A random order gets about 0.2 here (because about 1 in 5 of your labelled videos is multi). Try it on a small list of 20 videos, 4 of them multi:</p>
+
+<figure class="diagram" id="toy">
+  <div class="controls">
+    <span class="seg" id="toy-presets"><button type="button" data-k="perfect">Perfect</button><button type="button" data-k="ours" class="on">About like ours</button><button type="button" data-k="random">Random order</button></span>
+    <span class="small muted">Click any video to move it one place up the list.</span>
+  </div>
+  <div class="scroll"><svg id="toy-svg" viewBox="0 0 860 92" style="min-width:560px" role="img" aria-label="A ranked list of 20 videos"></svg></div>
+  <div class="walk" id="toy-walk"></div>
+  <p id="toy-say" style="margin:0"></p>
+</figure>
+<p>How the number is worked out: walk down the list. Each time you reach a real multi, write down "what share of the videos so far are multi". The score is the average of what you wrote down. Push a multi further down and its share gets smaller, so the score drops.</p>
+
+<h3 id="real-ranking">Your real list</h3>
+<p>Here are all 441 of your labelled videos, sorted by the live detector's score, each scored by a model that <b>never saw that video</b> while learning (that's what "held out" means: like grading a student only on exam questions they haven't seen). <span class="badge-gen">generated <span data-gen-date></span></span></p>
+<figure class="diagram">
+  <div class="scroll"><svg id="real-svg" viewBox="0 0 900 120" style="min-width:600px" role="img" aria-label="441 labelled videos ranked by score"></svg></div>
+  <p id="real-say" class="small" style="margin:6px 0 0"></p>
+</figure>
+
+<h3 id="wobble">The wobble: why one result isn't enough</h3>
+<p>Training a network involves dice rolls: which made-up clips it sees, in which order, what numbers it starts from. The roll is fixed by a number called the <b>seed</b>. Train the <i>exact same recipe</i> with three different seeds and you get three slightly different networks, and three different scores:</p>
+<figure class="diagram"><div id="dice"></div>
+  <figcaption>Each dot is one complete training run (5 networks, about 20–25 minutes). The shaded band is how far today's recipe wobbles on its own. A new idea only counts as better if it beats that band <b>on average over several seeds</b>. One lucky run (like the 0.737) proves nothing; we learned that the hard way, halfway through phase 1.</figcaption>
+</figure>
+<details class="deeper"><summary>Other numbers you may have seen in the notes <small>AUC, precision, recall, ± spread</small></summary><div>
+  <ul>
+    <li><span class="t" data-t="auc">AUC</span>: pick one real multi and one real single at random. How often does the multi get the higher score? 0.5 = coin flip, 1.0 = always. Ours: about 0.83. AP is stricter about the top of the list, which is where flags come from, so AP was the main number.</li>
+    <li><span class="t" data-t="precision">Precision</span>: of the videos flagged, how many really are multi. The app flags at the point where 7 in 10 flags are right.</li>
+    <li><span class="t" data-t="recall">Recall</span>: of the real multis, how many got flagged. Today 6 in 10.</li>
+    <li><b>"0.719 ± 0.005"</b>: the average over the seeds, ± how much they spread.</li>
+    <li><b>"5 × 5 splits"</b>: the final formula is also re-learned 25 times on different splits of your videos, and averaged, so its own luck evens out.</li>
+    <li><b>"better in 4/5"</b>: in how many of 5 repeats the new version beat the old on the same split. 5/5 is convincing, 3/5 is a coin flip.</li>
+  </ul>
+</div></details>
+
+<!-- ======================================================================= -->
+<h2 id="model"><span class="names">DetectorNet · the verdict · the gap model</span>The detector, as it was before any of this</h2>
+<p>This map is used for every experiment below: the parts that an experiment <b style="color:var(--warn)">changed</b> are outlined in orange, parts it <b style="color:var(--ok)">added</b> appear with a green dashed outline, and everything else fades. The top row is <i>how the detector is taught</i>; the rest is <i>what the app runs</i>. Step through it:</p>
+<figure class="diagram stepfig" id="base-fig">
+  <div class="scroll"><svg id="base-svg" viewBox="0 0 960 420" style="min-width:600px" role="img" aria-label="Map of the detector"></svg></div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="A"><b class="st">The sound picture</b><p>The audio becomes a <span class="t" data-t="spectrogram">spectrogram</span>: 64 rows of pitch, about 31 columns a second. Bright = loud. This is what the network "looks at".</p></li>
+    <li data-hl="B"><b class="st">The encoder: spotting sound patterns</b><p>Four blocks of small pattern detectors. The first finds simple things (a drum hit, a held note), later ones combine them ("a beat with a bass line"). Each block shrinks the picture, until one column = a quarter second.</p></li>
+    <li data-hl="C"><b class="st">The projection: one description per moment</b><p>For every quarter second, everything the encoder found is squeezed into a list of <b>96 numbers</b> describing that moment's sound. "Width 96" means this list's length.</p></li>
+    <li data-hl="D"><b class="st">The TCN: comparing before with after</b><p>A song change only makes sense in context. This part lets each moment look about 16 seconds back and 16 seconds ahead, and ask "does the music change here?". Anything further away is out of its sight, which matters later.</p></li>
+    <li data-hl="H1 H2"><b class="st">The two outputs ("heads")</b><p>A <b>head</b> is a small last layer that turns the shared description into one kind of answer. The <b>boundary head</b> gives "chance a song changes here" every quarter second (the pink curve on the labelling page). The <b>clip head</b> gives one "is this minute multi-song?" score. Both share everything before them.</p></li>
+    <li data-hl="P"><b class="st">Peaks</b><p>The high points of the boundary curve become predicted cuts. They're also summarised as a count and as "the chance at least one is real" (<span class="t" data-t="noisyor">noisy-OR</span>).</p></li>
+    <li data-hl="N Cap"><b class="st">Two simple clue sets, no learning</b><p><b>Novelty</b>: how much the sound before each moment differs from after (5 numbers). <b>Caption clues</b>: numbered lines, timestamps, "top 10", playlist words (8 numbers). Audio can't see a caption, so these add real information.</p></li>
+    <li data-hl="V"><b class="st">The verdict: the final formula</b><p>16 clues go in (2 head scores, peak count, 5 novelty, 8 caption). Each is multiplied by a learned weight, added up and squeezed into 0–1: that's the score everything on this page is judged by. This kind of formula is a <span class="t" data-t="logreg">logistic regression</span> (LR): the simplest learned formula there is.</p></li>
+    <li data-hl="T1 T2"><b class="st">How the network is taught</b><p>There are fewer than 100 real multi-song videos, far too few to train a network on. So most training clips are <b>made up</b>: pieces of your single-song videos cut together, so every song change is known exactly. The <b>teaching rule</b> decides where the "a song changes here" marks go in each clip.</p></li>
+    <li data-hl="T3"><b class="st">Your labelled videos</b><p>Your 441 labelled real videos (90 multi) are used for two things: teaching the final formula (on held-out network scores), and scoring everything. The network itself mostly learns from the made-up clips.</p></li>
+    <li data-hl="G"><b class="st">The gap model (separate)</b><p>A separate, tiny model that marks seconds with <b>no music</b> (talk, silence), from 10 hand-picked sound measurements. Used only to let smart Shazam skip talk. It catches 41% of no-music seconds while wrongly flagging 2% of music.</p></li>
+  </ol></div>
+</figure>
+
+<!-- ======================================================================= -->
+<h2 id="explorer"><span class="names">every experiment · idea → change → result</span>Every experiment, one by one</h2>
+<p>Pick an experiment. The map shows what it changed; below it, the idea, why it seemed worth trying, what was done, and what happened. The bar shows its score against today's wobble band. Use the ◀ ▶ buttons (or the arrow keys) to go through them in order, like a story.</p>
+<figure class="diagram" id="xfig" tabindex="0">
+  <div class="xlist" id="xlist"></div>
+  <div class="scroll"><svg id="map" viewBox="0 0 960 420" style="min-width:600px" role="img" aria-label="Map of the detector, showing what the chosen experiment changed"></svg></div>
+  <div class="xcard" id="xcard"></div>
+  <div class="xnav"><button class="btn" type="button" id="xprev">◀ Previous</button><button class="btn primary" type="button" id="xnext">Next ▶</button></div>
+</figure>
+
+<!-- ======================================================================= -->
+<h2 id="scoreboard"><span class="names">all runs · verdict AP · held out</span>The scoreboard: every try on one chart</h2>
+<p>Every experiment's score, against the band today's recipe wobbles within on its own. Click a row to open it above. Look at where the dots land: nearly all of them in or just below the band, whatever was changed. That pattern is the main finding.</p>
+<figure class="diagram"><div id="board"></div>
+  <figcaption>Each dot is one run. A row with several dots is several runs of that idea: different seeds, or the same idea tried on two networks (the tick is their average). Hollow dot: the number with the caption bug still in, which looked better than reality. Phase 0 and 2 rows re-use phase 1's networks, so they're on the same footing.</figcaption>
+</figure>
+
+<!-- ======================================================================= -->
+<h2 id="phase0"><span class="names">phase 0 · D33 · D34 · B29 · verdict_lab.py · caption_lab.py</span>Phase 0: is the final formula the problem?</h2>
+<p><b>The thinking.</b> Changing the final formula takes minutes (it learns from 441 rows of 16 numbers); retraining the network takes an hour. So start cheap: if a smarter formula or a better caption reader fixes things, no network work is needed.</p>
+<h3 id="formulas">Three kinds of final formula</h3>
+<div class="cards">
+  <div class="card"><h4>Weighted sum (LR) · today</h4>
+    <svg viewBox="0 0 220 90" role="img" aria-label="Weighted sum"><g font-size="11">
+      <rect class="box2" x="4" y="8" width="44" height="14" rx="3"/><rect class="box2" x="4" y="28" width="30" height="14" rx="3"/><rect class="box2" x="4" y="48" width="52" height="14" rx="3"/><rect class="box2" x="4" y="68" width="20" height="14" rx="3"/>
+      <path class="wire" d="M60 15L120 45M60 35L120 45M60 55L120 45M60 75L120 45"/><circle cx="132" cy="45" r="14" class="box"/><text x="132" y="50" text-anchor="middle" font-size="15">Σ</text>
+      <path class="wire" d="M146 45H170"/><text x="176" y="49">yes/no</text></g></svg>
+    <p>Multiply each clue by a weight, add up. Can't learn "this clue matters only when that one is low".</p><p class="what">Score 0.723</p></div>
+  <div class="card"><h4>Small neural net (MLP)</h4>
+    <svg viewBox="0 0 220 90" role="img" aria-label="Small neural net"><g>
+      <path class="wire" d="M20 15L95 25M20 15L95 65M20 45L95 25M20 45L95 65M20 75L95 25M20 75L95 65M20 15L95 45M20 75L95 45M20 45L95 45M105 25L165 45M105 45L165 45M105 65L165 45"/>
+      <circle cx="16" cy="15" r="6" class="box"/><circle cx="16" cy="45" r="6" class="box"/><circle cx="16" cy="75" r="6" class="box"/>
+      <circle cx="100" cy="25" r="7" class="box"/><circle cx="100" cy="45" r="7" class="box"/><circle cx="100" cy="65" r="7" class="box"/>
+      <circle cx="170" cy="45" r="8" class="box"/><text x="182" y="49" font-size="11">yes/no</text></g></svg>
+    <p>A tiny network: a hidden middle layer can learn combinations of clues. Needs more examples to learn them reliably.</p><p class="what">Score 0.710</p></div>
+  <div class="card"><h4>Boosted trees</h4>
+    <svg viewBox="0 0 220 90" role="img" aria-label="Decision trees"><g font-size="10">
+      <rect class="box" x="70" y="4" width="80" height="18" rx="4"/><text x="110" y="16" text-anchor="middle">peaks &gt; 2?</text>
+      <path class="wire" d="M90 22L50 42M130 22L170 42"/>
+      <rect class="box" x="10" y="42" width="80" height="18" rx="4"/><text x="50" y="54" text-anchor="middle">caption list?</text>
+      <rect class="box" x="130" y="42" width="80" height="18" rx="4"/><text x="170" y="54" text-anchor="middle">clip &gt; 0.5?</text>
+      <text x="30" y="80" class="muted">single</text><text x="70" y="80" class="muted">multi</text><text x="150" y="80" class="muted">…</text><text x="186" y="80" class="muted">multi</text>
+      <text x="214" y="14" text-anchor="end" class="muted">× 100</text></g></svg>
+    <p>Hundreds of little "20 questions" trees, each fixing the last one's mistakes. Great with lots of data; with 441 rows it learns quirks.</p><p class="what">Score 0.665</p></div>
+</div>
+<p><b>Result:</b> the plain weighted sum stayed best. Looking at the mistakes showed why: the single-song videos it wrongly flags have clues that look <i>exactly</i> like real multis (high clip score, several peaks). No formula, however clever, can separate two things that look the same from its inputs. The fix had to be in what goes <i>into</i> the formula.</p>
+
+<h3 id="captions">Reading the caption properly</h3>
+<p>Your idea: the 8 caption clues are hand-written patterns. A real language model could understand captions like "songs I can't stop playing this month" that contain no keyword. Several were tried (made-up examples below, not your captions):</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>Caption reader</th><th>How it reads</th><th class="num">Score from the caption alone</th></tr></thead>
+  <tbody>
+    <tr><td>The 8 hand-written clues (today)</td><td>looks for patterns: "1.", "2:31", "top 10", "playlist"</td><td class="num">0.517</td></tr>
+    <tr><td>Character patterns (TF-IDF)</td><td>counts every 2–5 letter chunk; works for Thai and Japanese without splitting words</td><td class="num">0.393</td></tr>
+    <tr><td>Sentence model (e5) + clues + weak labels</td><td>a pre-trained model turns the whole caption into 384 numbers capturing its <i>meaning</i>; similar meaning → similar numbers</td><td class="num">0.625</td></tr>
+  </tbody>
+</table></div>
+<p>"Weak labels": 2,397 links where you kept 2+ songs vs 1. Not checked by hand (you may have kept one song from a compilation), so they count for less, but they helped every reader. <b>Result:</b> the sentence model reads captions much better on its own (0.517 → 0.625), yet added to the final formula it moved the score only 0.723 → 0.730. The audio already says most of what the caption says. Not shipped: it would add a ~100 MB model and new libraries to the app for a gain the size of the wobble.</p>
+
+<div class="callout story" id="b29"><b>The blank captions (B29) → the one change that went live</b>
+  <p>While testing captions, a mismatch showed up: <b>91 videos</b> you labelled on the labelling page had been given to the final formula with <b>blank captions</b> (that page's data path didn't carry the caption). Most of them were single-song. So the formula learned a fake rule: <i>"no caption → probably single"</i>.</p>
+  <p>That fake rule made the old score look <b>better</b> than reality (0.750 with the bug vs an honest 0.723), because it was "cheating" on those 91 videos. On new videos, which do have captions, it didn't help, and it made talky single-song videos look more multi (13.1% flagged with the bug vs 6.5% fixed). The fix: give it the real captions and re-learn only the final formula (minutes, same network). Checked on the app's real scoring path before going live: videos flagged dropped 15.2% → 13.1%, with the same real multis caught. <b>This is live</b> (decision D34).</p>
+</div>
+
+<!-- ======================================================================= -->
+<h2 id="phase1"><span class="names">phase 1 · D35 · detector_train.py flags · phase1_compare.py</span>Phase 1: teaching the network differently</h2>
+<p><b>The thinking.</b> Phase 0 said the network's outputs are the limit. The measurements pointed at three weak spots: it misses fast song changes, it fires where talk stops and music starts, and it can't tell "same song after a pause" from "a new song after a pause". Each idea below targets one of them. Every idea became a switch on the training script, and each version was trained and scored on the same held-out videos (18 runs of ~20–25 minutes, overnight on the GPU).</p>
+
+<h3 id="clips">Idea 1 and 2: change the made-up training clips</h3>
+<p>Each made-up clip is 60 seconds of pieces cut from your single-song videos. Pick a version to see what the network was shown:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="clip-seg"><button type="button" data-k="base" class="on">Before</button><button type="button" data-k="short">v1: short + rapid-fire pieces</button><button type="button" data-k="gaps">v2: clean pieces + real talk</button></span></div>
+  <div class="scroll"><svg id="clip-svg" viewBox="0 0 900 120" style="min-width:600px" role="img" aria-label="A made-up training clip"></svg></div>
+  <p id="clip-say" class="small" style="margin:4px 0 0"></p>
+</figure>
+
+<h3 id="rules">Idea 3: the teaching rule (where the "change here" marks go)</h3>
+<p>This one is subtle but important. Below is one example clip with song A, then talk, then song B, a short silence, song B again, then song C straight after. Where should the network be told "a song changes here"? Pick a rule:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="rule-seg"><button type="button" data-k="legacy" class="on">Old rule</button><button type="button" data-k="inside">"Inside" rule (mine)</button><button type="button" data-k="divider">"Divider" rule (yours)</button></span></div>
+  <div class="scroll"><svg id="rule-svg" viewBox="0 0 900 190" style="min-width:600px" role="img" aria-label="Where the teaching marks go under each rule"></svg></div>
+  <p id="rule-say" style="margin:6px 0 0"></p>
+</figure>
+
+<h3 id="heads">Ideas 4 and 5: new outputs (heads)</h3>
+<div class="split">
+  <div class="card"><h4>No-music head (your idea)</h4><p>A third output from the same network: "is there music here?", every quarter second. It sees ±16 seconds of context, where the separate gap model sees only about 3. It could replace the gap model, and learning it might help the network tell talk from songs.</p></div>
+  <div class="card"><h4>Identity head ("song fingerprint", my idea)</h4><p>A fourth output: a short list of numbers per moment that should be <b>the same for the same song</b> and different for different songs. Then "same song after the pause?" is answered by comparing fingerprints on both sides, however long the pause. Taught for free from made-up clips (pieces from the same source video = same song).</p></div>
+</div>
+<figure class="diagram"><div class="scroll"><svg id="heads-svg" viewBox="0 0 900 150" style="min-width:600px" role="img" aria-label="What the two new heads output"></svg></div>
+  <figcaption>Illustration of what each head is meant to output on the example clip (drawn by hand, not real output).</figcaption></figure>
+
+<h3 id="p1-results">What phase 1 found</h3>
+<div class="split">
+  <figure class="diagram" style="margin:0"><div id="nm-bars"></div><figcaption>Share of no-music seconds caught, while wrongly flagging only 2% of music. Your marked videos, held out. The new head wins in every run that had it.</figcaption></figure>
+  <figure class="diagram" style="margin:0"><div id="edge-bars"></div><figcaption>False cuts where music starts or stops, in your 78 hand-marked videos (average over seeds). The new rules nearly remove them.</figcaption></figure>
+</div>
+<ul>
+  <li><b>Worked, every time:</b> the no-music head (65–72% caught vs 41%), and the inside/divider rules (false cuts at music edges 34 → 6; cuts that are right 53% → 63–66%).</li>
+  <li><b>Didn't work:</b> short and rapid-fire pieces (made-up fast edits don't look like your real ones), the fingerprint head (it pulled the shared network toward itself and hurt the other outputs, at any strength), crop labels.</li>
+  <li><b>The final score didn't move.</b> Averaged over seeds: today's recipe 0.719, inside + no-music 0.713, divider + no-music 0.710. Cleaner cuts and a better no-music head, but no better "multi or not" ranking.</li>
+  <li><b>Your divider rule vs my inside rule:</b> a tie on the score, yours slightly ahead on everything else (precision of cuts 0.66 vs 0.63, steadier between seeds, fewer talky singles flagged). So yours is the one kept.</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="phase2"><span class="names">phase 2 · D36 · phase2_lab.py</span>Phase 2: give the final formula the new information</h2>
+<p><b>The thinking.</b> In phase 1 the final formula still read only the old 16 clues; it never saw the no-music head. So phase 2 fed it new clues from that head: how much of the video is music, how many music stretches, how long the longest one is; where the song changes sit relative to the talk; and versions that know about video length. No new training needed, so all of it was tried (the list is in the explorer, "Phase 2"). <b>All of it landed between 0.70 and 0.727.</b> So the next question was: <i>why</i>? Looking at the actual mistakes answered it.</p>
+
+<h3 id="length">The real problem: long videos</h3>
+<figure class="diagram"><div id="len-bars"></div>
+  <figcaption>Share of single-song videos wrongly flagged, by video length (today's recipe, held out, at the app's flag threshold). Also: all 3 multis longer than 4 minutes are missed.</figcaption></figure>
+<p>Why length matters so much: the network gives every quarter second a chance of "song change". A short single has few moments, so a false spike is unlikely. A 3-minute single has 700 moments, and almost always has <i>one</i> spot where the music changes enough (a bridge, a drop) to spike. And the "at least one change is real" summary (noisy-OR) reads close to 100% for any video with one strong spike:</p>
+<figure class="diagram">
+  <div class="controls"><label>Video length <input type="range" id="len-r" min="20" max="240" step="10" value="60"><output id="len-o"></output></label></div>
+  <div class="scroll"><svg id="len-svg" viewBox="0 0 900 120" style="min-width:600px" role="img" aria-label="Boundary curve of a long single"></svg></div>
+  <p id="len-say" style="margin:4px 0 0"></p>
+  <figcaption>Illustration with a made-up single-song curve (not a real video): the same kind of music, just longer.</figcaption>
+</figure>
+<p>To learn "a long single has one big spike but that's normal", the formula needs many long examples of both kinds. There are only <b>41 videos of 2–4 minutes</b> (10 multi) among your labels. That's not enough to learn anything reliable from.</p>
+<ul>
+  <li><b>Talk is no longer the main false alarm.</b> Singles with talk are flagged 7.5% vs 6% without, after the B29 fix. That's why the no-music clues had little left to fix.</li>
+  <li><b>Rare patterns don't carry over.</b> One compilation with 10+ timestamps in its caption scores 0.99 from a formula trained on all videos, but 0.00 when held out: no <i>other</i> labelled video looks like it, so a formula that never saw it can't learn its pattern.</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="bigger"><span class="names">--width 160 · --enc-extra · --proj2 256 · roadmap §10</span>Your bigger-network ideas</h2>
+<p>You suggested more room: more numbers per moment, extra layers between the shrinking steps, two projection steps. The worry, before testing: the network learns mostly from <b>made-up</b> clips (unlimited), so a bigger one might get better at <i>those</i> without getting better at <i>your real videos</i>. Cheap to test, so it was tested, 3 seeds each:</p>
+<figure class="diagram"><div class="scroll"><svg id="size-svg" viewBox="0 0 800 200" style="min-width:520px" role="img" aria-label="Three network sizes"></svg></div>
+  <figcaption>Box widths are to scale with the number of learned weights in each part.</figcaption></figure>
+<div class="tablewrap"><table>
+  <thead><tr><th>Network</th><th class="num">Weights</th><th class="num">Score (3 seeds)</th><th class="num">Song changes found</th><th class="num">Talky singles flagged</th></tr></thead>
+  <tbody>
+    <tr class="best"><td>Today's size</td><td class="num">403k</td><td class="num">0.719</td><td class="num">153</td><td class="num">7.8%</td></tr>
+    <tr><td>Wider (160 per moment)</td><td class="num">830k</td><td class="num">0.724 <span class="small muted">(0.732, 0.733, 0.708)</span></td><td class="num">160</td><td class="num">7.8%</td></tr>
+    <tr><td>Wider + extra layers + two projections</td><td class="num">1.07M</td><td class="num">0.713</td><td class="num">135</td><td class="num">11.5%</td></tr>
+  </tbody>
+</table></div>
+<p><b>Result:</b> the wider network is level (within the wobble), the biggest is slightly worse and flags more talky singles: the classic sign of learning the practice material too well (<span class="t" data-t="overfit">overfitting</span>), here the made-up clips. So size isn't the limit either. The wider network costs nothing measurable, so it's a fair default for the next real retrain.</p>
+<div class="callout analogy"><b>A student and practice tests</b><p>The network is a student who mostly studies practice tests we wrote ourselves (the made-up clips), and is graded on the real exam (your videos). A bigger brain gets better at our practice tests. But if our tests don't look enough like the real exam, the grade doesn't move. What helps is more real past papers: more labelled videos.</p></div>
+
+<!-- ======================================================================= -->
+<h2 id="ends"><span class="names">live model · roadmap status · next lever</span>Where it all ends up</h2>
+<div class="cards">
+  <div class="card" style="border-top:4px solid var(--ok)"><h4>Live in the app</h4><p>The <b>same network as before</b>, with the final formula re-learned on the correct captions (B29 fix, D34). It loads the next time you start the app.</p></div>
+  <div class="card" style="border-top:4px solid var(--accent)"><h4>On the shelf, ready</h4><p><b>No-music head</b>: ship it together with smarter Shazam skipping (its own small project). <b>Your divider rule</b>: cleaner cuts. <b>Width 160</b>: free default for the next retrain.</p></div>
+  <div class="card" style="border-top:4px solid var(--warn)"><h4>What would actually help</h4><p><b>More labelled videos</b>, especially:</p><ul class="small" style="margin:0;padding-left:18px"><li>2–4 minute videos, both multi and single</li><li>long multi-song videos (4 min+)</li><li>song sections marked (not just multi/single): they feed every part of training</li><li>fast song changes and songs with talk between them</li></ul></div>
+</div>
+<p>When there are clearly more labels (say 150+ multis), the plan is to retrain with the shelf items (divider + no-music head + width 160) and re-run this whole comparison. The scripts are all there, so that's a matter of hours.</p>
+
+<!-- ======================================================================= -->
+<h2 id="dictionary">Dictionary: every term from the notes, in plain words</h2>
+<p>Words from <code>DETECTOR_ROADMAP.md</code>, the decisions and the chat, in the order you're likely to meet them.</p>
+<div class="tablewrap"><table class="dict">
+  <thead><tr><th>Term</th><th>In plain words</th><th>Picture it as</th></tr></thead>
+  <tbody id="dict"></tbody>
+</table></div>
+
+<div class="incode"><b>In the code</b><ul>
+  <li><code>scripts/detector_train.py</code>: training, with every phase 1 switch (<code>--clean-sources</code>, <code>--real-gaps</code>, <code>--gap-policy</code>, <code>--nomusic-head</code>, <code>--id-dim</code>, <code>--width</code>, <code>--enc-extra</code>, <code>--proj2</code>, <code>--seed-offset</code>).</li>
+  <li><code>scripts/verdict_lab.py</code>, <code>scripts/caption_lab.py</code>: phase 0 (final formulas, caption readers).</li>
+  <li><code>scripts/phase1_compare.py</code>: scores every run the same way and averages recipes over seeds. <code>scripts/phase2_lab.py</code>: phase 2's new clues.</li>
+  <li><code>scripts/detector_report.py</code>: the cuts report (changes found, false cuts at edges).</li>
+  <li>Records: <code>docs/DETECTOR_ROADMAP.md</code> §6–§10, decisions D33–D36, bug B29, and the same story as text in <code>docs/DETECTOR_WORK_EXPLAINED.md</code>.</li>
+</ul></div>
+<div class="check"><b>See it yourself</b><ul>
+  <li><b>Train → label videos</b>, sorted by score: the long single-song videos near the top are the length problem in person.</li>
+  <li><a href="training.html#notebook">The lab notebook</a> on the training page has the before/after of each step in short.</li>
+</ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="data/detector.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, D = G.detector || {};
+  const ns = "http://www.w3.org/2000/svg";
+  const S = (tag, attrs, text) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  const BASE = [0.723, 0.721, 0.714], BMEAN = 0.719, BLO = 0.714, BHI = 0.723;
+
+  // AP the way sklearn computes it (no ties here): mean over positives of precision at their rank.
+  function apOf(order) { let hit = 0, sum = 0; order.forEach((y, i) => { if (y) { hit++; sum += hit / (i + 1); } }); return hit ? sum / hit : 0; }
+
+  // ------------------------------------------------------------------ toy ranking
+  const PRE = { perfect: [0, 1, 2, 3], ours: [0, 1, 5, 9], random: [2, 8, 13, 18] };
+  let toy = [];
+  const tsvg = document.getElementById("toy-svg");
+  function setToy(k) { toy = Array(20).fill(0); PRE[k].forEach((i) => (toy[i] = 1)); drawToy(); }
+  function drawToy() {
+    tsvg.innerHTML = "";
+    tsvg.append(S("text", { x: 10, y: 14, "font-size": 11.5, class: "muted" }, "highest score  →"), S("text", { x: 850, y: 14, "font-size": 11.5, class: "muted", "text-anchor": "end" }, "←  lowest score"));
+    toy.forEach((y, i) => {
+      const g = S("g", { class: "rank-sq", tabindex: 0, role: "button", "aria-label": `Video at place ${i + 1}, ${y ? "multi" : "single"}: move up` });
+      g.append(S("rect", { x: 10 + i * 42, y: 22, width: 36, height: 36, rx: 6, fill: y ? "var(--c-det)" : "var(--panel-2)", stroke: y ? "var(--c-det)" : "var(--line-strong)" }));
+      g.append(S("text", { x: 28 + i * 42, y: 45, "text-anchor": "middle", "font-size": 12, fill: y ? "#fff" : "var(--muted)", "font-weight": 700 }, y ? "M" : "S"));
+      g.append(S("text", { x: 28 + i * 42, y: 76, "text-anchor": "middle", "font-size": 10.5, class: "muted" }, String(i + 1)));
+      const up = () => { if (i > 0) { [toy[i - 1], toy[i]] = [toy[i], toy[i - 1]]; drawToy(); } };
+      g.addEventListener("click", up); g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); up(); } });
+      tsvg.append(g);
+    });
+    const walk = document.getElementById("toy-walk"); walk.innerHTML = "";
+    let hit = 0;
+    toy.forEach((y, i) => { if (y) { hit++; walk.append(h("span", {}, `M at place ${i + 1}: ${hit}/${i + 1} = ${(hit / (i + 1)).toFixed(2)}`)); } });
+    const ap = apOf(toy);
+    document.getElementById("toy-say").innerHTML = `Average of those: <b class="big-num" style="font-size:22px">${ap.toFixed(3)}</b> &nbsp;` +
+      (ap > 0.99 ? "Perfect: every multi above every single." : ap > 0.6 ? "Most multis near the top, a couple further down. Roughly where the detector is." : ap > 0.35 ? "Multis spread through the list." : "Multis scattered randomly: about what guessing gets with 1 in 5 multi.");
+  }
+  document.querySelectorAll("#toy-presets button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("#toy-presets button").forEach((x) => x.classList.toggle("on", x === b)); setToy(b.dataset.k);
+  }));
+  setToy("ours");
+
+  // ------------------------------------------------------------------ real ranking
+  (function () {
+    const o = D.oof, rs = document.getElementById("real-svg"), say = document.getElementById("real-say");
+    if (!o || !o.y || !o.plain) { say.textContent = "No held-out scores found (run scripts/build_guide_data.py)."; return; }
+    const rows = o.y.map((y, i) => ({ y, s: o.plain[i] })).sort((a, b) => b.s - a.s);
+    const n = rows.length, W = 880 / n, thr = o.threshold;
+    let cut = rows.findIndex((r) => r.s < thr); if (cut < 0) cut = n;
+    rows.forEach((r, i) => rs.append(S("rect", { x: 10 + i * W, y: r.y ? 24 : 48, width: Math.max(W - 0.3, 0.8), height: r.y ? 40 : 40, fill: r.y ? "var(--c-det)" : "var(--line-strong)", "fill-opacity": r.y ? 1 : 0.7 })));
+    rs.append(S("line", { x1: 10 + cut * W, x2: 10 + cut * W, y1: 14, y2: 96, stroke: "var(--fg)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }));
+    rs.append(S("text", { x: 14 + cut * W, y: 108, "font-size": 11.5 }, `← flagged (${cut})   ·   not flagged →`));
+    rs.append(S("text", { x: 10, y: 14, "font-size": 11.5, class: "muted" }, "highest score →"));
+    rs.append(S("text", { x: 890, y: 14, "font-size": 11.5, class: "muted", "text-anchor": "end" }, "pink = really multi · grey = really single"));
+    const ys = rows.map((r) => r.y), pos = ys.reduce((a, b) => a + b, 0), tp = ys.slice(0, cut).reduce((a, b) => a + b, 0);
+    const top45 = ys.slice(0, 45).reduce((a, b) => a + b, 0);
+    say.innerHTML = `Score (AP) of this list: <b>${apOf(ys).toFixed(3)}</b> (this is one way of splitting the videos into 5 groups; averaged over 25 different splits it's 0.723, the number used everywhere below). Of the top 45 videos, <b>${top45}</b> are really multi. The app flags the ${cut} left of the dashed line: ${tp} of them really multi (${G.pct(tp / cut)} right), catching ${tp} of the ${pos} multis (${G.pct(tp / pos)}). The pink bars far to the right are the multis it misses; the grey ones on the left are the false flags.`;
+  })();
+
+  // ------------------------------------------------------------------ AP dot plots (dice, scoreboard)
+  function apPlot(box, rows, opt = {}) {
+    const LO = opt.lo ?? 0.655, HI = opt.hi ?? 0.755;
+    const LW = opt.labelW || 300, PW = opt.plotW || 520, W = LW + PW + 76, RH = opt.rowH || 28, top = 42;
+    let H = top + 10; rows.forEach((r) => (H += r.head ? 30 : RH));
+    const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, style: `min-width:${opt.minW || 640}px`, role: "img", "aria-label": opt.label || "Scores" });
+    const X = (v) => LW + ((v - LO) / (HI - LO)) * PW;
+    svg.append(S("rect", { x: X(BLO), y: top - 6, width: X(BHI) - X(BLO), height: H - top, fill: "var(--c-det-soft)" }));
+    svg.append(S("line", { x1: X(BMEAN), x2: X(BMEAN), y1: top - 6, y2: H - 4, stroke: "var(--c-det)", "stroke-dasharray": "3 3" }));
+    for (let v = Math.ceil(LO * 100) / 100; v <= HI + 1e-9; v += 0.01) {
+      svg.append(S("line", { x1: X(v), x2: X(v), y1: top - 6, y2: H - 4, stroke: "var(--line)", "stroke-width": 0.6 }));
+      svg.append(S("text", { x: X(v), y: 15, "text-anchor": "middle", "font-size": 12, class: "muted" }, v.toFixed(2)));
+    }
+    svg.append(S("text", { x: X(BMEAN), y: 32, "text-anchor": "middle", "font-size": 12, fill: "var(--c-det)", "font-weight": 700 }, "today's wobble band"));
+    let y = top;
+    rows.forEach((r) => {
+      if (r.head) { svg.append(S("text", { x: 4, y: y + 20, "font-size": 12.5, "font-weight": 700, fill: "var(--c-det)" }, r.head.toUpperCase())); y += 30; return; }
+      const g = S("g", { style: r.id ? "cursor:pointer" : null });
+      g.append(S("rect", { x: 0, y: y, width: W, height: RH, fill: "transparent" }));
+      g.append(S("text", { x: 4, y: y + 18, "font-size": 14 }, r.label));
+      const aps = r.aps || [];
+      if (aps.length > 1) {
+        const m = aps.reduce((a, b) => a + b, 0) / aps.length;
+        g.append(S("line", { x1: X(Math.min(...aps)), x2: X(Math.max(...aps)), y1: y + 13, y2: y + 13, stroke: "var(--line-strong)", "stroke-width": 2 }));
+        g.append(S("line", { x1: X(m), x2: X(m), y1: y + 4, y2: y + 22, stroke: "var(--fg)", "stroke-width": 2 }));
+      }
+      aps.forEach((v) => g.append(S("circle", { cx: X(Math.max(LO, Math.min(HI, v))), cy: y + 13, r: 6.5, fill: r.color || "var(--c-det)", stroke: "var(--panel)", "stroke-width": 1 })));
+      (r.ghost || []).forEach((v) => g.append(S("circle", { cx: X(v), cy: y + 13, r: 5, fill: "none", stroke: "var(--c-det)", "stroke-width": 1.6 })));
+      const txt = aps.length > 1 ? `avg ${(aps.reduce((a, b) => a + b, 0) / aps.length).toFixed(3)}` : aps.length ? aps[0].toFixed(3) : "";
+      g.append(S("text", { x: X(HI) + 8, y: y + 18, "font-size": 13, class: "muted" }, txt));
+      if (r.id && opt.onClick) { g.addEventListener("click", () => opt.onClick(r.id)); g.append(S("title", {}, "Open in the explorer")); }
+      svg.append(g); y += RH;
+    });
+    box.innerHTML = ""; box.append(h("div", { class: "scroll" }, svg));
+  }
+  apPlot(document.getElementById("dice"), [
+    { label: "Today's recipe, 3 seeds", aps: BASE },
+    { label: "Inside rule + no-music head, 3 seeds", aps: [0.737, 0.698, 0.704] },
+    { label: "Divider rule + no-music head, 2 seeds", aps: [0.712, 0.709] },
+    { label: "Wider network, 3 seeds", aps: [0.732, 0.733, 0.708] },
+  ], { labelW: 290, lo: 0.69, hi: 0.745, plotW: 440, minW: 560, label: "Same recipe, different seeds" });
+
+  // ------------------------------------------------------------------ the model map
+  // Parts: id, box, title, two lines, part colour. data-opt parts only show when an experiment adds them.
+  const PARTS = [
+    { p: "T1", x: 10, y: 34, w: 230, h: 54, t: "Made-up training clips", l: ["pieces of your single-song videos"], c: "p-det" },
+    { p: "T2", x: 255, y: 34, w: 230, h: 54, t: "Teaching rule", l: ["where the \"change here\" marks go"], c: "p-det" },
+    { p: "T3", x: 500, y: 34, w: 250, h: 54, t: "Your 441 labelled videos", l: ["teach the verdict, score everything"], c: "p-review" },
+    { p: "A", x: 10, y: 150, w: 105, h: 74, t: "Sound picture", l: ["spectrogram", "64 × time"], c: "p-det" },
+    { p: "B", x: 135, y: 150, w: 130, h: 74, t: "Encoder", l: ["4 blocks spot", "sound patterns"], c: "p-det" },
+    { p: "C", x: 285, y: 150, w: 115, h: 74, t: "Projection", l: ["96 numbers", "per ¼ second"], c: "p-det" },
+    { p: "D", x: 420, y: 150, w: 125, h: 74, t: "TCN", l: ["compares ±16 s", "before and after"], c: "p-det" },
+    { p: "H1", x: 575, y: 118, w: 170, h: 42, t: "Boundary head", l: ["change chance every ¼ s"], c: "p-det" },
+    { p: "H2", x: 575, y: 168, w: 170, h: 42, t: "Clip head", l: ["multi-song score per minute"], c: "p-det" },
+    { p: "H3", x: 575, y: 218, w: 170, h: 42, t: "No-music head", l: ["music here? every ¼ s"], c: "p-bg", opt: true },
+    { p: "H4", x: 575, y: 268, w: 170, h: 42, t: "Identity head", l: ["song fingerprint per ¼ s"], c: "p-multi", opt: true },
+    { p: "P", x: 775, y: 118, w: 175, h: 48, t: "Peaks → cuts", l: ["+ count, noisy-OR"], c: "p-det" },
+    { p: "V", x: 775, y: 196, w: 175, h: 90, t: "The verdict", l: ["weighted sum of", "16 clues → score", "flag if high enough"], c: "p-det" },
+    { p: "N", x: 285, y: 336, w: 150, h: 48, t: "Novelty", l: ["5 numbers, no learning"], c: "p-resolve" },
+    { p: "Cap", x: 450, y: 336, w: 175, h: 48, t: "Caption clues", l: ["8 numbers from the text"], c: "p-resolve" },
+    { p: "G", x: 10, y: 336, w: 240, h: 48, t: "Gap model (separate)", l: ["no-music seconds → Shazam skips"], c: "p-bg" },
+  ];
+  const WIRES = [
+    ["M115 187H133"], ["M265 187H283"], ["M400 187H418"],
+    ["M545 180Q560 139 573 139"], ["M545 189H573"], ["M545 196Q560 239 573 239", "H3"], ["M545 204Q556 289 573 289", "H4"],
+    ["M745 139H773"], ["M862 166V194"], ["M745 189Q760 189 773 215"],
+    ["M360 336V318H862V288"], ["M537 336V318"],
+    ["M62 224V334"],
+    ["M745 239Q760 239 773 262", "H3V"], ["M250 372H265V402H950V288", "GV"],
+    ["M125 88V100H370M370 88V100M340 100V148", null, "dash"], ["M750 61H956V241H952", null, "dash"],
+  ];
+  function drawMap(svg, small) {
+    svg.innerHTML = "";
+    svg.setAttribute("data-arrows", "");
+    const defs = S("defs"); const mk = S("marker", { id: svg.id + "-ah", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" });
+    mk.append(S("path", { d: "M0 0L10 5L0 10z", class: "arrowhead" })); defs.append(mk); svg.append(defs);
+    svg.append(S("text", { x: 10, y: 16, "font-size": 11.5, "font-weight": 700, class: "muted", "letter-spacing": ".08em" }, "HOW IT'S TAUGHT"));
+    svg.append(S("text", { x: 10, y: 132, "font-size": 11.5, "font-weight": 700, class: "muted", "letter-spacing": ".08em" }, "WHAT THE APP RUNS"));
+    svg.append(S("text", { x: 346, y: 124, "font-size": 10.5, class: "muted" }, "teaches the network"));
+    svg.append(S("text", { x: 885, y: 100, "font-size": 10.5, class: "muted", "text-anchor": "end" }, "teaches the verdict"));
+    WIRES.forEach(([d, opt, kind]) => {
+      const w = S("path", { d, class: "wire" + (kind ? " dash" : ""), "marker-end": `url(#${svg.id}-ah)` });
+      if (opt) { w.setAttribute("data-opt", opt); w.setAttribute("data-p", opt); }
+      svg.append(w);
+    });
+    PARTS.forEach((q) => {
+      const g = S("g", { class: q.c, "data-p": q.p, "data-k": q.p });
+      if (q.opt) g.setAttribute("data-opt", q.p);
+      g.append(S("rect", { class: "pbox", x: q.x, y: q.y, width: q.w, height: q.h, rx: 9 }));
+      const lines = [q.t, ...q.l], lh = q.h > 60 ? 16 : 14, y0 = q.y + q.h / 2 - ((lines.length - 1) * lh) / 2 + 4;
+      lines.forEach((s, i) => g.append(S("text", { x: q.x + q.w / 2, y: y0 + i * lh, "text-anchor": "middle", "font-size": i ? 11.5 : 12.5, "font-weight": i ? 400 : 700, "data-tx": `${q.p}${i}` }, s)));
+      svg.append(g);
+    });
+  }
+  drawMap(document.getElementById("base-svg"));
+  const map = document.getElementById("map");
+  drawMap(map);
+  const defaults = {}; map.querySelectorAll("[data-tx]").forEach((t) => (defaults[t.dataset.tx] = t.textContent));
+
+  // ------------------------------------------------------------------ the experiments
+  const V = { live: ["ok", "live in the app"], kept: ["info", "kept for later"], drop: ["bad", "dropped"], tie: ["warn", "tie"], lesson: ["warn", "lesson"], base: ["", "the reference"], notship: ["warn", "works, too small to ship"] };
+  const X = [
+    // ---------------- phase 0
+    { id: "p0-base", ph: "Phase 0", short: "Starting point", name: "The starting point, scored honestly", run: "staging-p0 · phase1/base", aps: [0.723], v: "base", chg: [], add: [],
+      idea: "Before changing anything, re-score today's detector on all 441 labelled videos the honest way, and build a better report card for the cuts.",
+      why: "Without a trustworthy starting number, you can't tell whether a change helps. The old reports also didn't say <i>where</i> the cuts go wrong.",
+      what: "Nothing in the detector. New: a cuts report (which song changes it finds, where it fires wrongly), and every comparison done 25 times on different splits (5 × 5), so small differences aren't mistaken for real ones.",
+      res: "Score <b>0.723</b>. It finds 171 of the 396 song changes you marked; only <b>23%</b> when the next change is less than 3 s away (vs 51% when it's 6 s+). Wrong cuts: 17 where music starts or stops, 19 inside talk, 92 inside music. At music edges the curve is about the same whether a new song follows or the same one: it can't tell them apart." },
+    { id: "p0-mlp", ph: "Phase 0", short: "MLP verdict", name: "A smarter final formula: small neural net (MLP)", run: "verdict_lab.py", aps: [0.710], v: "drop", chg: ["V"], tx: { V1: "small neural net", V2: "over the 16 clues" },
+      idea: "Your idea: replace the weighted sum with a small neural network (an MLP: one hidden layer of 8–16 units).",
+      why: "A weighted sum can't learn combinations like \"many peaks only matter when there's little talk\". An MLP can.",
+      what: "Same 16 clues, same held-out network scores; only the final formula swapped. Strongly held back (weight decay) so it can't memorise 441 rows.",
+      res: "<b>0.710</b>, slightly worse. The videos it gets wrong have clues that look exactly like real multis; a smarter formula can't separate rows that look the same." },
+    { id: "p0-trees", ph: "Phase 0", short: "Boosted trees", name: "Boosted trees as the final formula", run: "verdict_lab.py", aps: [0.665], v: "drop", chg: ["V"], tx: { V1: "boosted trees", V2: "(many small question trees)" },
+      idea: "Another kind of formula: hundreds of small \"20 questions\" trees, each correcting the previous ones' mistakes.",
+      why: "The usual winner for table-shaped data like these 16 clues.",
+      what: "Same 16 clues; trees instead of the weighted sum.",
+      res: "<b>0.665</b>, clearly worse. Trees need far more than 441 examples; with few, they learn quirks of particular videos." },
+    { id: "p0-chunks", ph: "Phase 0", short: "Every minute", name: "Every minute's score, not just the best minute", run: "verdict_lab.py · --from-oof", aps: [0.718], v: "drop", chg: ["H2", "V"],
+      idea: "Your idea (from your Scam_Detect project's \"decay-weighted\" score): long videos are read one minute at a time, but the final formula only got the highest minute's score. Give it all of them.",
+      why: "A multi-song video should have several high minutes; a single with one odd minute only one.",
+      what: "Extra clues: highest minute, a decay-weighted average (best counts 1, next 0.6, then 0.36…), number of minutes.",
+      res: "<b>0.718</b>, no change. One fewer talky single flagged (5.6% vs 6.5%), within noise." },
+    { id: "p0-d31", ph: "Phase 0", short: "Gap clues", name: "The gap model's view, given to the verdict (D31 again)", run: "verdict_lab.py", aps: [0.708], v: "drop", chg: ["V"], add: ["GV"],
+      idea: "Tell the final formula where the no-music parts are, how strongly the curve fires inside music vs at talk, and whether the sound before and after each gap differs.",
+      why: "The talk-heavy singles were the biggest complaint. D31 (2026-11-20) tried this once and it hurt; re-checked with the better 5 × 5 comparison.",
+      what: "The D31 clues (from the separate gap model) added to the 16.",
+      res: "<b>0.708</b>, slightly worse again. The gap model misses 6 in 10 no-music seconds, so its clues are too unreliable to lean on." },
+    { id: "p0-caption", ph: "Phase 0", short: "Caption model", name: "Reading the caption properly (a sentence model)", run: "caption_lab.py · e5 + rules + weak labels", aps: [0.730], v: "notship", chg: ["Cap", "V"], tx: { Cap0: "Caption clues + e5", Cap1: "sentence model reads meaning" },
+      idea: "Your idea: a real language model reading captions, instead of 8 hand-written patterns.",
+      why: "Captions like \"songs I can't stop playing this month\" say multi with no keyword. A sentence model turns text into numbers that capture meaning, across Thai, Japanese and English.",
+      what: "Tried: character patterns (TF-IDF), two sentence models (MiniLM, e5), with and without 2,397 \"weak labels\" (links where you kept 2+ songs vs 1). The best (e5 + the 8 rules + weak labels) became one extra clue.",
+      res: "On its own, the caption is read much better: <b>0.517 → 0.625</b>. In the final formula: <b>0.723 → 0.730</b> (+0.007, better in 4 of 5 repeats). The audio already says most of it. Not shipped: a ~100 MB model and new libraries in the app for a wobble-sized gain. Worth another look with more labels." },
+    { id: "p0-b29", ph: "Phase 0", short: "B29 fix (live)", name: "Bug found: 91 videos learned with blank captions → fixed, live", run: "B29 · D34 · --from-oof --reuse-net", aps: [0.723], ghost: [0.750], v: "live", chg: ["T3", "V"],
+      idea: "While testing captions: 91 videos you labelled on the labelling page reached the final formula with <b>blank</b> captions. Most were singles, so it learned \"no caption → single\".",
+      why: "A fake clue makes the score look better than it really is, and misleads every comparison built on it. It was also half of the \"talky singles get flagged\" problem.",
+      what: "Gave the final formula the real captions and re-learned it (minutes; the network unchanged). Checked on the app's real scoring path before switching.",
+      res: "Honest score <b>0.723</b> (the hollow dot, 0.750, was the bug flattering itself). Talky singles flagged: 13.1% → <b>6.5%</b>. In the app: videos flagged 15.2% → 13.1%, same real multis caught. <b>Live</b> (version 20261105-1749+20261201-2105)." },
+    // ---------------- phase 1
+    { id: "p1-base", ph: "Phase 1", short: "Same recipe ×3", name: "Today's recipe, retrained with 3 different seeds", run: "base · noise · base-seed3", aps: BASE, v: "lesson", chg: [],
+      idea: "Retrain today's network exactly as it is, three times, changing only the dice rolls (the seed).",
+      why: "To know how much a score moves by pure chance, so a new idea can be judged against that.",
+      what: "Nothing changed but the seed.",
+      res: "<b>0.723, 0.721, 0.714</b> (average 0.719). That spread is the wobble band on every chart. Changes found 146–159 of 354, false cuts at music edges ~34." },
+    { id: "v1-short", ph: "Phase 1", short: "Short pieces", name: "Shorter song pieces in the made-up clips", run: "v1-short · --pieces short", aps: [0.684], v: "drop", chg: ["T1"],
+      idea: "Fast song changes (under 3 s apart) are found only 23% of the time. The made-up clips never had a piece shorter than 4 s, so the network had never seen a fast change.",
+      why: "Show it fast changes and it might learn them.",
+      what: "Pieces 1–30 s long (was 4–30), 15% \"rapid-fire\" clips of 6–20 tiny pieces (0.8–3 s), and short jump-cuts within one song (which must still count as one song).",
+      res: "<b>0.684</b>, clearly worse (−0.04, worse in 5 of 5). Fast changes found: 25% vs 23%, barely moved. Talky singles flagged rose to 10.3%." },
+    { id: "v1b-rapid", ph: "Phase 1", short: "Rapid-fire only", name: "Only the rapid-fire clips", run: "v1b-rapid · --pieces rapid", aps: [0.695], v: "drop", chg: ["T1"],
+      idea: "Which half of v1 did the damage: the rapid-fire clips or the short jump-cuts?",
+      why: "If the jump-cuts were the problem, the rapid-fire clips might still be useful.",
+      what: "Normal piece lengths plus only the rapid-fire clips.",
+      res: "<b>0.695</b>, still worse; fast changes 21%. So the rapid-fire clips were the problem: made-up fast edits of random songs don't look like your real fast-change videos, and they teach a kind of \"multi\" real videos don't have. Fast changes need real marked examples." },
+    { id: "v2-gaps", ph: "Phase 1", short: "Real talk", name: "Cleaner pieces + real talk and silence spliced in", run: "v2-gaps · --clean-sources --real-gaps", aps: [0.730], v: "kept", chg: ["T1"],
+      idea: "27% of the single-song videos used as pieces contain 10%+ talk or silence. So a made-up \"song change\" often landed exactly where talk turns into music, teaching \"music starting = song change\".",
+      why: "That's the talk false alarm, taught by accident.",
+      what: "Skip pieces that are mostly talk; splice in real no-music stretches cut from your marked videos (57 stretches, 544 s), never from the videos being scored.",
+      res: "<b>0.730</b> (one run). Cuts right more often (precision 0.51 → 0.58), false cuts at music edges 35 → 26. A small step the right way; the next tries build on it." },
+    { id: "v3-inside", ph: "Phase 1", short: "Inside rule", name: "New teaching rule: \"inside\"", run: "v3-inside · --gap-policy inside", aps: [0.707], v: "kept", chg: ["T1", "T2"],
+      idea: "The old rule asks the network to fire at the end of song A even when song B starts 30 s later, out of its ±16 s sight (see the teaching-rule demo). It can't, so it learned \"music stopping = change\".",
+      why: "Only teach what it can actually see: song changes inside continuous music. Music starting or stopping is explicitly \"not a change\".",
+      what: "v2 + the inside rule. \"Song A, pause, song B\" is left to a later output (the identity head) to judge.",
+      res: "False cuts at music edges <b>35 → 10</b>. Score 0.707: expected to dip, because it no longer fires at song A–pause–song B (a real change) and nothing replaced that yet." },
+    { id: "v4-nomusic", ph: "Phase 1", short: "No-music head", name: "+ a no-music head (your idea)", run: "v4-nomusic · v4-seed2 · v4-seed3 · --nomusic-head", aps: [0.737, 0.698, 0.704], v: "kept", chg: ["T1", "T2"], add: ["H3"],
+      idea: "Your idea: a third output from the same network, \"is there music here?\" every quarter second.",
+      why: "It sees ±16 s of context (the gap model sees ~3 s), so it should find talk better and could replace the gap model; and learning it might teach the network that talk isn't a song.",
+      what: "v3 + the no-music head, taught from your marked sections and the spliced-in real talk.",
+      res: "First run <b>0.737</b>, the best yet… then two re-runs with other seeds: 0.698 and 0.704. Average 0.713: the 0.737 was a lucky roll. What held in every run: the no-music head catches <b>65–72%</b> of no-music seconds vs the gap model's 41%, at the same 2% of music wrongly flagged. False cuts at music edges ~6." },
+    { id: "v5-identity", ph: "Phase 1", short: "Fingerprint", name: "+ a song-fingerprint head (my idea)", run: "v5-identity · --id-dim 32", aps: [0.701], v: "drop", chg: ["T1", "T2"], add: ["H3", "H4"],
+      idea: "After a pause, is it the same song or a new one? A fourth output gives each moment a fingerprint (32 numbers) meant to be the same for the same song.",
+      why: "Comparing fingerprints before and after a pause works for pauses of any length, and would also count distinct songs.",
+      what: "v4 + the identity head, taught from made-up clips (pieces from the same video = same song), weight 0.3. Plus \"crop labels\" (see v5b).",
+      res: "<b>0.701</b>. The fingerprint did tell different songs apart across a pause well (0.94 on 18 cases), but the other outputs got worse: clip head 0.796 → 0.741, changes found 144 → 103. It took ¾ of the training effort and pulled the shared network toward itself." },
+    { id: "v5a-id05", ph: "Phase 1", short: "Fingerprint ×0.05", name: "Fingerprint head, turned way down", run: "v5a-id05", aps: [0.699], v: "drop", chg: ["T1", "T2"], add: ["H3", "H4"],
+      idea: "Maybe it was just too loud.",
+      why: "At weight 0.3 it dominated training.",
+      what: "Weight 0.3 → 0.05, no crop labels.",
+      res: "<b>0.699</b>, still hurts the others (clip head 0.762), and the fingerprint got weaker (0.86). It isn't only the volume: training the shared network for fingerprints costs the other outputs." },
+    { id: "v5c-detach", ph: "Phase 1", short: "Fingerprint, detached", name: "Fingerprint head that can't change the rest", run: "v5c-detach · --id-detach", aps: [0.694], v: "lesson", chg: ["T1", "T2"], add: ["H3", "H4"],
+      idea: "Let the fingerprint head read the network's description without being allowed to change it.",
+      why: "Then it can't hurt the other outputs.",
+      what: "Fingerprint head with two layers of its own, cut off from training the shared part.",
+      res: "Weak fingerprint (0.76 across pauses); score <b>0.694</b>. And here's the big lesson: since it <i>can't</i> change the network, this run is just v4 with different dice, yet it scored 0.043 below v4's first run. So single runs wobble far more than the first test suggested, and everything important was re-run with more seeds." },
+    { id: "v5b-crop", ph: "Phase 1", short: "Crop labels", name: "Crop labels on their own", run: "v5b-crop · --crop-labels", aps: [0.708], v: "drop", chg: ["T3"],
+      idea: "When training cuts a 60 s piece from a real multi video and that piece holds no song change, it's still labelled \"multi\". Label those pieces \"single\" instead.",
+      why: "4% of such pieces are mislabelled this way.",
+      what: "v4 + the corrected crop labels.",
+      res: "<b>0.708</b>, clip head 0.764. No help." },
+    { id: "v6-divider", ph: "Phase 1", short: "Divider + fingerprint", name: "Your divider rule (with the fingerprint head)", run: "v6-divider · v6a-divider-id05 · --gap-policy divider", aps: [0.701, 0.698], v: "tie", chg: ["T1", "T2"], add: ["H3", "H4"],
+      idea: "Your alternative to the inside rule: the boundary head marks <b>every</b> edge, including music ↔ talk, and the no-music head says which sections are music. A song change = a divider with music on both sides.",
+      why: "Each output then has one simple job, and nothing depends on what's out of sight.",
+      what: "Divider rule vs inside rule, both with the fingerprint head (weights 0.3 and 0.05).",
+      res: "<b>0.701 and 0.698</b>, a tie with the inside versions (0.701, 0.699). Your rule's cuts were cleaner (right 0.66 vs 0.62 of the time). Both carried the fingerprint's damage, so the clean test is the next one." },
+    { id: "v4d-divider", ph: "Phase 1", short: "Divider + no-music", name: "Your divider rule + no-music head (the keeper)", run: "v4d-divider · v4d-seed2", aps: [0.712, 0.709], v: "kept", chg: ["T1", "T2"], add: ["H3"],
+      idea: "The fair test of divider vs inside: same as v4, only the rule differs, no fingerprint head.",
+      why: "To settle which rule to keep.",
+      what: "v4 with the divider rule, 2 seeds.",
+      res: "Average <b>0.710</b> (inside: 0.713), a tie. Everything else favours yours: cuts right 0.66 of the time (best of all), false cuts at music edges ~6 (from 34), steadier between seeds (±0.002 vs ±0.021), talky singles 7.5% (inside 9.4%). This is the network recommended for the next retrain." },
+    // ---------------- phase 2
+    { id: "p2-nm", ph: "Phase 2", short: "Music share", name: "Verdict + how much of the video is music", run: "phase2_lab.py · +nm", aps: [0.709], v: "drop", chg: ["V"], add: ["H3", "H3V"],
+      idea: "Let the final formula read the no-music head: share of no-music time, number of music stretches, the longest stretch's share.",
+      why: "In phase 1 the formula never saw the new head. Talky singles have more no-music time and few music stretches.",
+      what: "3 new clues on the divider network.",
+      res: "<b>0.709</b> (plain 0.710). AUC went up slightly in every run (the middle of the list improves), but the top of the list didn't, and that's what flags come from." },
+    { id: "p2-gap", ph: "Phase 2", short: "D31 from new head", name: "Verdict + the D31 clues, read from the new head", run: "phase2_lab.py · +gap(head)", aps: [0.696, 0.698], v: "drop", chg: ["V"], add: ["H3", "H3V"],
+      idea: "The D31 clues failed with the weak gap model. Would they work fed by the much better no-music head?",
+      why: "Better no-music detection should make \"does the music differ across a pause?\" more reliable.",
+      what: "D31 clues computed from the no-music head; alone and with the 3 music-share clues.",
+      res: "<b>0.696</b>, and 0.698 with both. Worse, like D31." },
+    { id: "p2-ens", ph: "Phase 2", short: "Average 3 nets", name: "Average three networks (an ensemble)", run: "phase2_lab.py · ensemble", aps: [0.727], v: "notship", chg: ["B", "C", "D", "H1", "H2"], tx: { B1: "× 3 networks", C1: "× 3 networks", D1: "× 3, averaged" },
+      idea: "Three networks trained with different seeds each wobble; their average wobbles less.",
+      why: "A standard trick for squeezing out a bit more.",
+      what: "Average the three seeds' outputs, then the same final formula.",
+      res: "<b>0.727</b> (+0.004), the best number of all, but 3× the work in the app for a wobble-sized gain. Not worth it (divider ×2: 0.721; inside ×3: 0.725)." },
+    { id: "p2-len", ph: "Phase 2", short: "Length-aware", name: "Length-aware peak clues", run: "phase2_lab.py · length variants", aps: [0.709, 0.715], v: "drop", chg: ["P", "V"], tx: { P1: "+ 2nd/3rd peak, per minute" },
+      idea: "Long singles get flagged because one strong false spike makes \"at least one change\" read ~100% (see the length section). Give the formula the 2nd and 3rd strongest peaks and strong peaks per minute instead.",
+      why: "A real multi has several strong peaks; a long single usually just one.",
+      what: "Added beside or instead of noisy-OR, on both networks.",
+      res: "<b>−0.01 / +0.005</b>. With only 41 videos of 2–4 minutes to learn from, there isn't enough to learn the difference." },
+    { id: "p2-tuned", ph: "Phase 2", short: "Tuned LR", name: "The same formula, tuned", run: "phase2_lab.py · LR tuned", aps: [0.720, 0.711], v: "drop", chg: ["V"],
+      idea: "Tune how strongly the weighted sum is held back from extreme weights.",
+      why: "Cheap; sometimes helps on small data.",
+      what: "Chose the strength inside each training split.",
+      res: "<b>0.720 / 0.711</b>, no change." },
+    // ---------------- bigger
+    { id: "cap-w160", ph: "Bigger", short: "Wider (160)", name: "Wider network: 160 numbers per moment (your idea)", run: "cap-w160-s0/10/20 · --width 160", aps: [0.732, 0.733, 0.708], v: "kept", chg: ["C", "D", "H1", "H2"], tx: { C1: "160 numbers", D0: "TCN (wider)" },
+      idea: "Your idea: more room to describe each moment (96 → 160 numbers), so more detail survives to the heads.",
+      why: "If the network was too small to hold what it needs, this would show it.",
+      what: "Width 160 in the projection, TCN and heads: 830k weights instead of 403k. Today's recipe otherwise, 3 seeds.",
+      res: "Average <b>0.724</b> (0.732, 0.733, 0.708), level with today within the wobble. Finds a few more changes (160 vs 153) at the same precision. Costs nothing measurable: a fair default for the next retrain." },
+    { id: "cap-big", ph: "Bigger", short: "Everything bigger", name: "Wider + extra layers + two projection steps (your ideas together)", run: "cap-big-s0/10/20 · --width 160 --enc-extra --proj2 256", aps: [0.715, 0.704, 0.720], v: "drop", chg: ["B", "C", "D", "H1", "H2"], tx: { B1: "4 blocks + 4 extra", B2: "layers (no shrinking)", C1: "256 → 256 → 160", D0: "TCN (wider)" },
+      idea: "Your other ideas, all at once: an extra pair of layers after each encoder block (without shrinking), and two projection steps instead of one.",
+      why: "If all of it together doesn't help, testing the parts one by one is pointless; if it does, they'd be split apart.",
+      what: "1.07M weights (2.6× today). 3 seeds.",
+      res: "Average <b>0.713</b>, slightly worse. Finds fewer changes (135 vs 153), less precisely (0.48 vs 0.53), and flags more talky singles (11.5% vs 7.8%): it got better at the made-up clips, not at your videos." },
+  ];
+  const byId = Object.fromEntries(X.map((x) => [x.id, x]));
+
+  // list of chips
+  const xl = document.getElementById("xlist");
+  ["Phase 0", "Phase 1", "Phase 2", "Bigger"].forEach((ph) => {
+    const grp = h("div", { class: "grp" }, h("b", {}, ph === "Bigger" ? "Bigger nets" : ph));
+    X.filter((x) => x.ph === ph).forEach((x) => grp.append(h("button", { type: "button", "data-id": x.id, title: x.name, onclick: () => show(x.id) }, x.short)));
+    xl.append(grp);
+  });
+  let cur = 0;
+  function show(id, scroll) {
+    cur = X.findIndex((x) => x.id === id); const x = X[cur];
+    xl.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+    // map state
+    const chg = new Set(x.chg || []), add = new Set(x.add || []);
+    map.classList.toggle("focus", chg.size + add.size > 0);
+    map.querySelectorAll(".tag").forEach((t) => t.remove());
+    map.querySelectorAll("[data-p]").forEach((el) => { el.classList.remove("x-chg", "x-add"); });
+    map.querySelectorAll("[data-opt]").forEach((el) => el.classList.toggle("on", add.has(el.dataset.opt)));
+    map.querySelectorAll("[data-tx]").forEach((t) => (t.textContent = (x.tx && x.tx[t.dataset.tx]) || defaults[t.dataset.tx]));
+    const mark = (p, kind) => map.querySelectorAll(`g[data-p="${p}"], path[data-p="${p}"]`).forEach((el) => {
+      el.classList.add(kind === "chg" ? "x-chg" : "x-add");
+      const r = el.querySelector("rect"); if (!r) { el.style.stroke = kind === "chg" ? "var(--warn)" : "var(--ok)"; return; }
+      el.append(S("text", { class: "tag " + kind, x: +r.getAttribute("x") + 6, y: +r.getAttribute("y") - 4 }, kind === "chg" ? "CHANGED" : "NEW"));
+    });
+    map.querySelectorAll("path[data-p]").forEach((el) => (el.style.stroke = ""));
+    chg.forEach((p) => mark(p, "chg")); add.forEach((p) => mark(p, "add"));
+    // card
+    const [cls, label] = V[x.v];
+    const card = document.getElementById("xcard"); card.innerHTML = "";
+    card.append(h("span", { class: "small muted" }, `${x.ph} · ${cur + 1} of ${X.length}`), h("h3", {}, x.name), h("div", { class: "run" }, x.run), h("div", { style: "margin-top:6px" }, h("span", { class: "chip " + cls }, label)));
+    const dl = h("dl");
+    [["The idea", x.idea], ["Why try it", x.why], ["What changed", x.what], ["What happened", x.res]].forEach(([k, v]) => dl.append(h("dt", {}, k), h("dd", { html: v })));
+    card.append(dl);
+    const bar = h("div"); card.append(bar);
+    apPlot(bar, [{ label: "its score", aps: x.aps, ghost: x.ghost }], { labelW: 90, plotW: 600, minW: 520, label: "Score against the wobble band" });
+    document.getElementById("xprev").disabled = cur === 0; document.getElementById("xnext").disabled = cur === X.length - 1;
+    if (scroll) document.getElementById("xfig").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  document.getElementById("xprev").onclick = () => show(X[Math.max(0, cur - 1)].id);
+  document.getElementById("xnext").onclick = () => show(X[Math.min(X.length - 1, cur + 1)].id);
+  document.getElementById("xfig").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { e.preventDefault(); document.getElementById("xnext").click(); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); document.getElementById("xprev").click(); }
+  });
+  show("p0-base");
+
+  // ------------------------------------------------------------------ scoreboard
+  const rows = []; let last = "";
+  X.forEach((x) => { if (x.ph !== last) { rows.push({ head: x.ph === "Bigger" ? "Bigger networks" : x.ph }); last = x.ph; } rows.push({ id: x.id, label: x.short + (x.v === "live" ? "  ✓ live" : ""), aps: x.aps, ghost: x.ghost }); });
+  apPlot(document.getElementById("board"), rows, { labelW: 210, plotW: 520, rowH: 27, minW: 600, label: "Every experiment's score", onClick: (id) => show(id, true) });
+
+  // ------------------------------------------------------------------ clip demo (phase 1)
+  const SONGC = ["var(--c-det)", "var(--c-resolve)", "var(--c-review)", "var(--c-sources)", "var(--c-multi)", "var(--c-web)", "var(--c-yt)", "var(--c-db)"];
+  const CLIPS = {
+    base: { segs: [[0, 14, 0], [14, 35, 1], [35, 60, 2]], cuts: [14, 35], say: "Before: 1–4 pieces of 4–30 s each, cut from different single-song videos, with a quick crossfade. Every boundary between two pieces is a known song change (▼). About 30% of clips are a single piece (a \"one song\" example)." },
+    short: { segs: [[0, 9, 0], [9, 11, 1], [11, 12.4, 2], [12.4, 15, 3], [15, 16.3, 4], [16.3, 18.5, 5], [18.5, 20, 6], [20, 33, 7], [33, 34.5, 1], [34.5, 37, 3], [37, 60, 2]], cuts: [9, 11, 12.4, 15, 16.3, 18.5, 20, 33, 34.5, 37], say: "v1: pieces as short as 1 s, and 15% of clips are \"rapid-fire\" runs of 6–20 tiny pieces (0.8–3 s). The hope: learn fast changes. In practice these random rapid edits don't sound like your real fast-change videos." },
+    gaps: { segs: [[0, 16, 0], [16, 24, null], [24, 44, 1], [44, 48, "s"], [48, 60, 1]], cuts: [16, 24], say: "v2: pieces that are mostly talk are skipped, and real talk or silence cut from your marked videos (grey) is spliced in. Now the network sees talk next to music, and learns from labels where that edge is usually not a song change (here: B, pause, B again is one song)." },
+  };
+  const csvg = document.getElementById("clip-svg");
+  function strip(svg, segs, x0, y, w, hgt, total) {
+    const X0 = (t) => x0 + (t / total) * w;
+    segs.forEach(([a, b, s]) => {
+      const isGap = s === null || s === "s";
+      svg.append(S("rect", { x: X0(a), y, width: Math.max(1, X0(b) - X0(a) - 1), height: hgt, rx: 3, fill: isGap ? "var(--panel-2)" : SONGC[s % SONGC.length], "fill-opacity": isGap ? 1 : 0.75, stroke: isGap ? "var(--line-strong)" : "none", "stroke-dasharray": isGap ? "3 3" : null }));
+      if (X0(b) - X0(a) > 26) svg.append(S("text", { x: (X0(a) + X0(b)) / 2, y: y + hgt / 2 + 4, "text-anchor": "middle", "font-size": 11.5, fill: isGap ? "var(--muted)" : "#fff", "font-weight": 700 }, isGap ? (s === "s" ? "silence" : "talk") : "song " + "ABCDEFGH"[s]));
+    });
+    return X0;
+  }
+  function drawClip(k) {
+    const c = CLIPS[k]; csvg.innerHTML = "";
+    const X0 = strip(csvg, c.segs, 20, 30, 860, 40, 60);
+    c.cuts.forEach((t) => csvg.append(S("path", { d: `M${X0(t) - 6} 80L${X0(t) + 6} 80L${X0(t)} 90Z`, fill: "var(--c-det)" })));
+    [0, 15, 30, 45, 60].forEach((t) => csvg.append(S("text", { x: X0(t), y: 108, "text-anchor": "middle", "font-size": 10.5, class: "muted" }, t + " s")));
+    csvg.append(S("text", { x: 20, y: 20, "font-size": 11.5, class: "muted" }, "one made-up 60-second training clip · ▼ = \"a song changes here\""));
+    document.getElementById("clip-say").textContent = c.say;
+  }
+  document.querySelectorAll("#clip-seg button").forEach((b) => b.addEventListener("click", () => { document.querySelectorAll("#clip-seg button").forEach((x) => x.classList.toggle("on", x === b)); drawClip(b.dataset.k); }));
+  drawClip("base");
+
+  // ------------------------------------------------------------------ teaching-rule demo
+  const RSEGS = [[0, 20, 0], [20, 44, null], [44, 62, 1], [62, 67, "s"], [67, 75, 1], [75, 90, 2]];
+  const RULES = {
+    legacy: { yes: [20, 44, 75], no: [], view: 20,
+      say: "<b>Old rule:</b> mark a change at the end of A <i>and</i> at the start of B (because the song is different on each side of the talk), and where B turns into C. Nothing at B–silence–B (same song). The problem is the mark at 20 s: the network can only see the shaded ±16 s around it, and B doesn't start until 44 s. It's told \"a song changes here\" with no way to see why, so the only thing it can learn is <b>\"music stopping = song change\"</b>. That's exactly the false alarm on talky videos." },
+    inside: { yes: [75], no: [20, 44, 62, 67], view: null,
+      say: "<b>Inside rule:</b> only mark changes inside continuous music (B → C). Every place music starts or stops is explicitly taught as <b>not a change</b> (○). Everything taught is visible, so it's learnable. \"A, talk, B: is that a new song?\" is left to another output (the fingerprint head) to judge." },
+    divider: { yes: [20, 44, 62, 67, 75], no: [], view: null, nm: true,
+      say: "<b>Divider rule (yours):</b> mark <b>every</b> edge, music ↔ talk included, so the boundary head becomes a \"something changes here\" detector. The no-music head (grey band) says which sections are music. A <i>song</i> change is then a divider with music on both sides (only 75 s here). Like the inside rule, everything taught is visible; each output has one simple job." },
+  };
+  const rsvg = document.getElementById("rule-svg");
+  function drawRule(k) {
+    const r = RULES[k]; rsvg.innerHTML = "";
+    const X0 = strip(rsvg, RSEGS, 20, 40, 860, 40, 90);
+    if (r.view != null) {
+      rsvg.append(S("rect", { x: X0(r.view - 16), y: 30, width: X0(32) - X0(0), height: 60, fill: "var(--accent)", "fill-opacity": 0.12, stroke: "var(--accent)", "stroke-dasharray": "4 3" }));
+      rsvg.append(S("text", { x: X0(r.view), y: 24, "text-anchor": "middle", "font-size": 11, fill: "var(--accent)" }, "what the network can see from 20 s (±16 s)"));
+    }
+    if (r.nm) RSEGS.forEach(([a, b, s]) => { if (s === null || s === "s") rsvg.append(S("rect", { x: X0(a), y: 92, width: X0(b) - X0(a), height: 10, fill: "var(--c-bg)", "fill-opacity": 0.55, rx: 2 })); });
+    if (r.nm) rsvg.append(S("text", { x: 884, y: 101, "text-anchor": "end", "font-size": 10.5, class: "muted" }, "no-music head"));
+    r.yes.forEach((t) => rsvg.append(S("path", { d: `M${X0(t) - 7} 108L${X0(t) + 7} 108L${X0(t)} 120Z`, fill: "var(--c-det)" })));
+    r.no.forEach((t) => rsvg.append(S("circle", { cx: X0(t), cy: 114, r: 6, fill: "none", stroke: "var(--muted)", "stroke-width": 2 })));
+    [0, 20, 44, 62, 67, 75, 90].forEach((t) => rsvg.append(S("text", { x: X0(t), y: 138, "text-anchor": "middle", "font-size": 10.5, class: "muted" }, t + "s")));
+    rsvg.append(S("path", { d: "M20 160l7 0l-3.5 7z", fill: "var(--c-det)" }), S("text", { x: 32, y: 168, "font-size": 11.5 }, "taught: \"a song changes here\""));
+    rsvg.append(S("circle", { cx: 250, cy: 164, r: 5, fill: "none", stroke: "var(--muted)", "stroke-width": 2 }), S("text", { x: 260, y: 168, "font-size": 11.5 }, "taught: \"NOT a change\" (on purpose)"));
+    rsvg.append(S("text", { x: 520, y: 168, "font-size": 11.5, class: "muted" }, "unmarked = not a change"));
+    document.getElementById("rule-say").innerHTML = r.say;
+  }
+  document.querySelectorAll("#rule-seg button").forEach((b) => b.addEventListener("click", () => { document.querySelectorAll("#rule-seg button").forEach((x) => x.classList.toggle("on", x === b)); drawRule(b.dataset.k); }));
+  drawRule("legacy");
+
+  // ------------------------------------------------------------------ the two heads illustration
+  (function () {
+    const svg = document.getElementById("heads-svg");
+    const X0 = strip(svg, RSEGS, 150, 10, 730, 30, 90);
+    svg.append(S("text", { x: 4, y: 30, "font-size": 12, "font-weight": 700 }, "the clip"));
+    svg.append(S("text", { x: 4, y: 74, "font-size": 12, "font-weight": 700 }, "no-music head"));
+    svg.append(S("text", { x: 4, y: 88, "font-size": 10.5, class: "muted" }, "\"no music here?\""));
+    let d = ""; for (let t = 0; t <= 90; t += 0.5) {
+      const gap = (t > 20.5 && t < 43.5) || (t > 62.5 && t < 66.5); const v = gap ? 0.92 - 0.05 * Math.sin(t) : 0.06 + 0.04 * Math.abs(Math.sin(t * 1.7));
+      d += (d ? "L" : "M") + X0(t).toFixed(1) + " " + (96 - v * 40).toFixed(1);
+    }
+    svg.append(S("path", { d, fill: "none", stroke: "var(--c-bg)", "stroke-width": 2 }));
+    svg.append(S("text", { x: 4, y: 124, "font-size": 12, "font-weight": 700 }, "identity head"));
+    svg.append(S("text", { x: 4, y: 138, "font-size": 10.5, class: "muted" }, "fingerprint colour"));
+    RSEGS.forEach(([a, b, s]) => { if (s !== null && s !== "s") for (let t = a; t < b; t += 1) svg.append(S("rect", { x: X0(t), y: 112, width: X0(1) - X0(0) - 1, height: 24, fill: SONGC[s], "fill-opacity": 0.45 + 0.25 * Math.abs(Math.sin(t * 2.3)) })); });
+    svg.append(S("text", { x: X0(55), y: 108, "text-anchor": "middle", "font-size": 10.5, class: "muted" }, "same colour both sides of the silence → same song"));
+  })();
+
+  // ------------------------------------------------------------------ bar charts
+  function bars(box, items, max, fmt, unit) {
+    box.innerHTML = "";
+    items.forEach((it) => box.append(h("div", { style: "display:grid;grid-template-columns:1fr 54px;gap:2px 8px;align-items:center;font-size:13.5px;margin:8px 0" },
+      h("span", { style: "grid-column:1 / -1" }, it.label),
+      h("div", { style: "height:16px;background:var(--panel-2);border-radius:4px;position:relative" }, h("div", { style: `position:absolute;left:0;top:0;bottom:0;width:${(it.v / max) * 100}%;background:${it.c || "var(--c-det)"};border-radius:4px` })),
+      h("b", { style: "font-variant-numeric:tabular-nums;text-align:right" }, fmt(it.v)))));
+    if (unit) box.append(h("p", { class: "small muted", style: "margin:4px 0 0" }, unit));
+  }
+  const pc = (v) => Math.round(v * 100) + "%";
+  bars(document.getElementById("nm-bars"), [
+    { label: "Gap model (live)", v: 0.41, c: "var(--line-strong)" },
+    { label: "No-music head, worst run", v: 0.64, c: "var(--c-bg)" },
+    { label: "No-music head, best run", v: 0.72, c: "var(--c-bg)" },
+  ], 1, pc);
+  bars(document.getElementById("edge-bars"), [
+    { label: "Today's recipe", v: 34, c: "var(--line-strong)" },
+    { label: "+ real talk (v2)", v: 26 },
+    { label: "Inside rule (v3)", v: 10 },
+    { label: "Inside + no-music (v4)", v: 6 },
+    { label: "Divider + no-music (v4d)", v: 6 },
+  ], 36, (v) => String(v));
+  bars(document.getElementById("len-bars"), [
+    { label: "under 30 s", v: 0.02 }, { label: "30–60 s", v: 0.07 }, { label: "1–2 min", v: 0.08 }, { label: "2–4 min (41 videos)", v: 0.26, c: "var(--warn)" },
+  ], 0.3, pc);
+
+  // ------------------------------------------------------------------ length / noisy-OR illustration
+  (function () {
+    const svg = document.getElementById("len-svg"), r = document.getElementById("len-r");
+    let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    // A fixed made-up curve for 240 s of one song: low background, a few section-change spikes.
+    const STEP = 0.256, N = Math.round(240 / STEP), curve = [];
+    for (let i = 0; i < N; i++) curve.push(0.03 + 0.07 * rnd());
+    [[37, 0.32], [88, 0.58], [131, 0.41], [176, 0.83], [212, 0.47]].forEach(([t, p]) => { const c = Math.round(t / STEP); for (let k = -4; k <= 4; k++) if (curve[c + k] != null) curve[c + k] = Math.max(curve[c + k], p * Math.exp(-(k * k) / 5)); });
+    function draw() {
+      const L = +r.value, n = Math.round(L / STEP); svg.innerHTML = "";
+      document.getElementById("len-o").textContent = L >= 60 ? `${Math.floor(L / 60)} min ${L % 60 ? (L % 60) + " s" : ""}` : L + " s";
+      const X0 = (i) => 20 + (i / N) * 860, Y = (p) => 100 - p * 80;
+      svg.append(S("rect", { x: 20, y: 18, width: X0(n) - 20, height: 84, fill: "var(--panel-2)" }));
+      svg.append(S("line", { x1: 20, x2: 880, y1: Y(0.5), y2: Y(0.5), stroke: "var(--line-strong)", "stroke-dasharray": "3 3" }));
+      svg.append(S("text", { x: 878, y: Y(0.5) - 4, "text-anchor": "end", "font-size": 10.5, class: "muted" }, "peak threshold 0.5"));
+      let d = ""; for (let i = 0; i < n; i++) d += (i ? "L" : "M") + X0(i).toFixed(1) + " " + Y(curve[i]).toFixed(1);
+      svg.append(S("path", { d, fill: "none", stroke: "var(--c-det)", "stroke-width": 1.6 }));
+      svg.append(S("text", { x: 22, y: 14, "font-size": 11, class: "muted" }, "one single song, change chance over time"));
+      // peaks as the app picks them: local maxima >= 0.5? noisy-OR uses all local peaks; here the top peaks per 3 s.
+      const pk = []; for (let i = 1; i < n - 1; i++) if (curve[i] >= curve[i - 1] && curve[i] >= curve[i + 1] && curve[i] > 0.2) pk.push(curve[i]);
+      const nor = 1 - pk.reduce((a, p) => a * (1 - p), 1);
+      const strong = pk.filter((p) => p >= 0.5).length;
+      document.getElementById("len-say").innerHTML = `"At least one change is real" (noisy-OR): <b>${G.pct(nor)}</b>. Strong peaks: <b>${strong}</b>. ` +
+        (nor > 0.85 ? "For a long single this looks just like a real multi, so it gets flagged." : nor > 0.5 ? "Getting suspicious." : "Short: no strong spike yet, so it looks single.");
+    }
+    r.addEventListener("input", draw); draw();
+  })();
+
+  // ------------------------------------------------------------------ network size picture
+  (function () {
+    const svg = document.getElementById("size-svg");
+    // learned weights per part (from the parameter counts printed by training): encoder, projection, TCN, heads
+    const NETS = [
+      { name: "Today's size · 403k", parts: [["encoder", 146352], ["projection", 24672], ["TCN", 231840], ["heads", 291]] },
+      { name: "Wider (160) · 830k", parts: [["encoder", 146352], ["projection", 41120], ["TCN", 642400], ["heads", 483]] },
+      { name: "Everything bigger · 1.07M", parts: [["encoder + extra layers", 317904], ["2 projections", 106912], ["TCN", 642400], ["heads", 483]] },
+    ];
+    const scale = 760 / 1070000 * 0.99, cols = ["var(--c-det)", "var(--c-review)", "var(--c-resolve)", "var(--c-web)"];
+    NETS.forEach((n, j) => {
+      const y = 20 + j * 70; let x = 20;
+      svg.append(S("text", { x: 20, y: y + 2, "font-size": 14, "font-weight": 700 }, n.name));
+      n.parts.forEach(([lab, w], k) => {
+        const ww = Math.max(4, w * scale);
+        svg.append(S("rect", { x, y: y + 8, width: ww - 2, height: 30, rx: 4, fill: cols[k], "fill-opacity": 0.55 }));
+        if (ww > 70) svg.append(S("text", { x: x + ww / 2, y: y + 28, "text-anchor": "middle", "font-size": 13 }, lab));
+        x += ww;
+      });
+    });
+  })();
+
+  // ------------------------------------------------------------------ dictionary
+  const DICT = [
+    ["Score / AP", "Average precision: how well the real multis are packed at the top of the list sorted by the detector's score. 1 = perfect, ~0.2 = random here, ours ~0.72.", "The toy list at the top of this page."],
+    ["AUC", "Pick one real multi and one real single at random: the chance the multi gets the higher score. 0.5 = coin flip.", "A tournament of every multi vs every single."],
+    ["Precision / recall", "Of the flagged videos, how many are really multi / of the real multis, how many got flagged.", "Fishing: how much of the catch is fish / how many of the fish you caught."],
+    ["Held out / out-of-fold", "Scored by a model that never saw that video while learning.", "Grading a student on exam questions they haven't seen."],
+    ["Fold, 5-fold, cross-validation", "Split the videos into 5 groups; train 5 times, each time leaving one group out and scoring it. Every video gets an honest score.", "Five students each skipping a different chapter, then tested on the one they skipped."],
+    ["5 × 5 splits", "Do that 5-way split 5 times, shuffled differently, and average: one lucky split can't decide anything.", "Asking five times instead of once."],
+    ["Seed", "The number that fixes training's dice rolls (which clips, in which order, starting values). Same recipe, other seed → a slightly different network.", "Shuffling the deck before the same game."],
+    ["Wobble / ± spread", "How much the score moves from the seed alone: about ±0.01 here. A change must beat this.", "Your weight on a bathroom scale moving a little each time you step on."],
+    ["Recipe vs run", "A recipe is a set of training choices; a run is one training of it with one seed.", "A cake recipe vs one baked cake."],
+    ["Baseline / reference", "The thing everything is compared against: today's detector, re-scored honestly (0.719 average).", "The control group."],
+    ["Ablation", "Changing one thing at a time (v2, then v3 = v2 + one more, …) so each change's effect is visible.", "Removing one ingredient at a time to see which one mattered."],
+    ["Verdict / final formula / stack", "The last step: combines 16 clues into one score.", "A judge weighing the evidence."],
+    ["LR (logistic regression)", "The simplest learned formula: multiply each clue by a weight, add up, squeeze into 0–1.", "A weighted checklist."],
+    ["MLP", "A small neural network with one hidden layer; can learn combinations of clues.", "A checklist whose items can depend on each other."],
+    ["Boosted trees", "Hundreds of small question-trees, each correcting the last. Strong with lots of data.", "Many games of 20 questions voting."],
+    ["Ensemble", "Average several models' answers to cancel out their individual luck.", "Asking three friends and going with the average."],
+    ["Network / weights / parameters", "The learned numbers inside the network. Today: 403,000.", "Knobs that training turns."],
+    ["Encoder", "The first part of the network: layers that spot sound patterns in the spectrogram and shrink it.", "Eyes recognising shapes."],
+    ["Width (96, 160)", "How many numbers describe each quarter second after the projection.", "How many words you're allowed per moment."],
+    ["Projection", "The step that squeezes the encoder's output into the width-sized description.", "Summarising a page into one line."],
+    ["TCN", "The part that compares each moment with ±16 s around it.", "Listening to the music before and after to notice a change."],
+    ["Head", "A small last layer giving one kind of answer from the shared description.", "Different specialists reading the same report."],
+    ["Boundary head", "\"A song changes here\" chance every quarter second; the pink curve.", ""],
+    ["Clip head", "One \"is this minute multi-song?\" score.", ""],
+    ["No-music head", "\"Is there music here?\" every quarter second; new in phase 1, beats the gap model.", ""],
+    ["Identity head / fingerprint", "A short list of numbers per moment, meant to be the same for the same song. Taught by pulling same-song fingerprints together and pushing different ones apart (\"contrastive\").", "A song's fingerprint."],
+    ["Detached", "A head that reads the shared description but isn't allowed to change it.", "An observer, not a participant."],
+    ["Peak / cut / false peak", "A high point of the boundary curve = a predicted song change. False peak: one where there's no real change.", "A false alarm."],
+    ["Noisy-OR", "\"Chance at least one peak is real\": 1 − (1 − p₁)(1 − p₂)…. Goes to ~1 when there's any strong peak, which is why long videos break it.", "Odds that at least one of several lottery tickets wins."],
+    ["Logit", "A probability stretched out so formulas can use it: 0.5 → 0, 0.9 → 2.2, 0.9999 → 9.2.", ""],
+    ["Made-up / synthetic clips / splicing", "Training clips built by cutting pieces of different single-song videos together, so every change is known exactly.", "Practice tests we write ourselves."],
+    ["Source pieces / clean sources", "The single-song videos the pieces are cut from; \"clean\" skips ones that are mostly talk.", ""],
+    ["Real gaps", "Real talk or silence cut from your marked videos and spliced into the made-up clips.", ""],
+    ["Rapid-fire / jump-cuts", "Clips made of many tiny pieces (0.8–3 s) / a jump within one song (still one song).", ""],
+    ["Teaching rule / gap policy (legacy, inside, divider)", "Where the \"change here\" marks go around pauses. See the demo in phase 1.", ""],
+    ["Crop labels", "Relabelling a 60 s piece of a multi video as single when it happens to hold no change.", ""],
+    ["Gap model", "The separate small no-music model the app uses today.", ""],
+    ["D31 clues", "Clues about pauses: how much no music, how strongly the curve fires at pauses vs inside music, how different the sound is across a pause. Tried twice, hurt both times.", ""],
+    ["Caption clues / rules", "8 numbers from the caption text by hand-written patterns.", ""],
+    ["TF-IDF / character n-grams", "Counting every short chunk of letters in the text, weighting rare chunks more.", "Keyword spotting without knowing the language."],
+    ["Sentence model (e5, MiniLM)", "A pre-trained language model that turns a whole caption into 384 numbers capturing its meaning.", "A translator into a language of numbers."],
+    ["Weak labels", "Labels guessed from data rather than checked by you (here: links where you kept 2+ songs); counted for less.", "Hearsay vs a witness."],
+    ["Overfitting", "Learning the training examples by heart instead of the general pattern.", "Memorising the practice test's answers."],
+    ["Operating point / flag threshold", "The score at which the app flags a video: where 7 in 10 flags are right.", ""],
+    ["Smart Shazam window ratio", "Share of Shazam windows smart Shazam needs to find 90% of the songs a full sweep finds (~0.62–0.68 for every version tried).", ""],
+    ["D33–D36, B29", "Entries in DECISIONS.md and BUG_HISTORY.md recording each phase's decision and the caption bug.", ""],
+  ];
+  const tb = document.getElementById("dict");
+  DICT.forEach(([t, d, p]) => tb.append(h("tr", {}, h("td", {}, t), h("td", {}, d), h("td", {}, p))));
+})();
+</script>
+</body>
+</html>

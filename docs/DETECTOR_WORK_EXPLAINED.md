@@ -1,6 +1,6 @@
 # The detector work of 2026-12-01/02, in plain language
 
-_Last updated: 2026-12-02. Written for the owner, who asked (2026-12-02) for everything done in phases 0, 1 and 2 to be documented so it can be explained once it's settled. The technical record is `DETECTOR_ROADMAP.md` §6–§10 and decisions D33–D36; this is the readable version. Kept current as work continues._
+_Last updated: 2026-12-02. **The visual version is the guide page `docs/guide/experiments.html`** (map of the model per experiment, scoreboard, demos, dictionary); keep the two in step. Written for the owner, who asked (2026-12-02) for everything done in phases 0, 1 and 2 to be documented so it can be explained once it's settled. The technical record is `DETECTOR_ROADMAP.md` §6–§10 and decisions D33–D36; this is the readable version. Kept current as work continues._
 
 ## The starting point
 

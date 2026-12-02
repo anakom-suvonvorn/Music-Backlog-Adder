@@ -1,6 +1,6 @@
 # The system guide: design notes and how to keep it alive
 
-_Last updated: 2026-11-21._
+_Last updated: 2026-12-02 (added `experiments.html`, page 14)._
 
 This file explains how the guide in this folder was designed, and how to keep it accurate as the app grows. The guide itself is `index.html` (open it in a browser, or go to `/guide` in the running app).
 
@@ -97,7 +97,7 @@ Read on 2026-11-21, read-only: the FPGA Tetris project's `docs/learn/` (Markdown
 
 ```
 docs/guide/
-  index.html … reference.html   20 pages, one per topic (order and titles: assets/pages.js)
+  index.html … reference.html   21 pages, one per topic (order and titles: assets/pages.js)
   assets/guide.css              the only stylesheet: colour tokens (one per part of the app), layout, components
   assets/guide.js               sidebar, search, theme, glossary panel + auto-underlining, step-through diagrams
   assets/widgets.js             shared interactive widgets: spectrogram viewer, threshold demo, picker simulator, tables
