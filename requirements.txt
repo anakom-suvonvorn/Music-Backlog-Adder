@@ -17,6 +17,10 @@ rapidocr-onnxruntime>=1.4
 # (Training the detector uses its own venv: see requirements-train.txt.)
 numpy>=2.0
 onnxruntime>=1.20
+# Caption sentence model (app/multisong/detector/caption.py) reads tokenizer.json. Install with
+# --no-deps: its huggingface-hub dependency is only for downloading, which the app never does.
+#   pip install --no-deps tokenizers==0.23.3
+tokenizers==0.23.3
 
 # --- Auth: official YouTube Data API v3 (OAuth) backend ---
 google-api-python-client>=2.0

@@ -35,10 +35,25 @@ from scripts import caption_lab  # noqa: E402
 CS = (0.1, 0.3, 1.0, 3.0, 10.0)
 
 
+APP_PY = ROOT / ".venv" / "Scripts" / "python.exe"
+
+
+def embed_in_app_venv(texts: list[str]) -> np.ndarray:
+    """caption.embed run by the APP's interpreter, not this one: the int8 encoder gives slightly
+    different numbers under different onnxruntime versions, and the app's is what serves."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=caption.CAPTION_DIR) as tmp:  # not the system temp: C: was full
+        src, dst = Path(tmp) / "texts.json", Path(tmp) / "emb.npy"
+        src.write_text(json.dumps(texts, ensure_ascii=False), encoding="utf-8")
+        subprocess.run([str(APP_PY), "-m", "app.multisong.detector.caption", str(src), str(dst)], cwd=ROOT, check=True)
+        return np.load(dst)
+
+
 def embeddings(texts: list[str]) -> np.ndarray:
-    """caption.embed with a cache keyed by text + encoder file, since embedding ~2k texts takes minutes."""
+    """Embeddings from the app's runtime, cached by text + encoder file + runtime (minutes per ~2k texts)."""
     cache = caption.CAPTION_DIR / "emb_cache.npz"
-    tag = f"{caption.ENCODER.stat().st_mtime}:{caption.ENCODER.stat().st_size}"
+    tag = f"{caption.ENCODER.stat().st_mtime}:{caption.ENCODER.stat().st_size}:app-venv"
     keys = np.array([hashlib.md5(t.encode("utf-8")).hexdigest() for t in texts])
     have: dict[str, np.ndarray] = {}
     if cache.exists():
@@ -48,7 +63,7 @@ def embeddings(texts: list[str]) -> np.ndarray:
     todo = [i for i, k in enumerate(keys) if k not in have]
     if todo:
         t0 = time.time()
-        new = caption.embed([texts[i] for i in todo], threads=4)
+        new = embed_in_app_venv([texts[i] for i in todo])
         have.update({keys[i]: v for i, v in zip(todo, new)})
         print(f"embedded {len(todo)} texts in {time.time() - t0:.0f}s", flush=True)
         np.savez(cache, tag=tag, keys=np.array(list(have)), x=np.array(list(have.values())))
@@ -142,8 +157,10 @@ def main() -> None:
         "rules_mean": final.mean.tolist(), "rules_scale": final.scale.tolist(),
         "coef": final.clf.coef_[0].tolist(), "intercept": float(final.clf.intercept_[0])}), encoding="utf-8")
     # The app's own scoring path must agree with what was just fit.
-    check = np.array([caption.logit(texts[i]) for i in range(min(40, n_real))])
-    diff = float(np.abs(check - final.logit(emb, rules, np.arange(len(check)))).max())
+    k = min(40, n_real)  # fresh embeddings from the app's runtime + the saved JSON weights, as the app computes it
+    lr = json.loads(caption.WEIGHTS.read_text(encoding="utf-8"))
+    check = caption.features_for(texts[:k], embed_in_app_venv(texts[:k]), lr) @ np.array(lr["coef"]) + lr["intercept"]
+    diff = float(np.abs(check - final.logit(emb, rules, np.arange(k))).max())
     print(f"caption model {version}: held-out AP {np.mean(aps):.3f} ± {np.std(aps):.3f}, AUC {np.mean(aucs):.3f}; "
           f"final C={C}; app path vs fit max diff {diff:.2e} ({time.time() - t0:.0f}s)", flush=True)
 

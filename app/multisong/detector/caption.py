@@ -99,6 +99,20 @@ def logit(text: str) -> float | None:
     return float(x @ np.array(lr["coef"]) + lr["intercept"])
 
 
+def _embed_files(src: str, dst: str) -> None:
+    """`python -m app.multisong.detector.caption IN.json OUT.npy`: embed a JSON list of texts with
+    THIS interpreter's onnxruntime. The trainer calls it with the app's .venv, because int8 results
+    differ between onnxruntime versions (1.27 vs 1.31: up to 0.26 in the logit, 2026-12-02)."""
+    from pathlib import Path
+    texts = json.loads(Path(src).read_text(encoding="utf-8"))
+    np.save(dst, embed(texts, threads=4))
+
+
+if __name__ == "__main__":
+    import sys
+    _embed_files(sys.argv[1], sys.argv[2])
+
+
 def info() -> dict | None:
     """What's installed: version and training counts, for the /train page and the guide."""
     if not available():
