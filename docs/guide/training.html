@@ -117,8 +117,14 @@
 <div id="runs"></div>
 <p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY and NEXT_SESSION, 2026-12-02</span>:</p>
 <div class="timeline" style="--part:var(--c-det)">
-  <div class="ev"><div class="when">running · your bigger-network ideas</div><b>Does a bigger network help?</b>
-    <p>Your ideas: more numbers per moment (96 → 160), an extra non-pooling layer pair after each encoder stage, two projection steps. Tested as the average of 3 seeds against the live recipe's 3 seeds: a 2× wider network, and one with all three (2.6× the weights). Plan and results: <code>docs/DETECTOR_ROADMAP.md</code> §10.</p></div>
+  <div class="ev"><div class="when">2026-12-02 · your bigger-network ideas · measured, nothing live changed</div><b>Does a bigger network help? No.</b>
+    <p>Your ideas: more numbers per moment (96 → 160), an extra non-pooling layer pair after each encoder stage, two projection steps. Each recipe trained 3 times (different seeds), averaged:</p>
+    <div class="tablewrap"><table><thead><tr><th>Network</th><th class="num">Weights</th><th class="num">Verdict AP</th><th class="num">Changes found / precision</th><th class="num">Singles with talk flagged</th></tr></thead><tbody>
+      <tr><td>Live size</td><td class="num">403k</td><td class="num">0.719 ± 0.005</td><td class="num">153 / 0.53</td><td class="num">7.8%</td></tr>
+      <tr class="best"><td>Wider (160)</td><td class="num">830k</td><td class="num">0.724 ± 0.014</td><td class="num">160 / 0.54</td><td class="num">7.8%</td></tr>
+      <tr><td>Wider + extra layers + two projections</td><td class="num">1.07M</td><td class="num">0.713 ± 0.008</td><td class="num">135 / 0.48</td><td class="num">11.5%</td></tr>
+    </tbody></table></div>
+    <p><b>What it showed:</b> wider is level within the noise; biggest is a little worse (it fits the made-up clips better than real videos). With phases 0–2, every direction ends near 0.72: the limit is the labelled videos, not the network. Most useful next: more labels, especially 2–4 minute videos.</p></div>
   <div class="ev"><div class="when">2026-12-02 · phase 2 · measured, nothing live changed (D36)</div><b>Let the verdict read the new no-music head.</b>
     <p>On phase 1's held-out scores (no new training), the verdict was given the share of no-music, the number of music stretches, the D31 inputs fed from the new head, length-aware peak inputs; it was also tuned, and fed the average of 2–3 networks.</p>
     <div class="tablewrap"><table><thead><tr><th>Verdict</th><th class="num">AP</th></tr></thead><tbody>

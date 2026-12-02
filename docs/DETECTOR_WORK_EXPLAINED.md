@@ -47,6 +47,16 @@ The plan: use the divider + no-music network, and give the verdict new inputs fr
 
 **What would actually improve the detector: more labels**, especially long videos (2–4 min) of both kinds, long multis, and song-section marks (those feed every part of training).
 
-## After phase 2: your bigger-network ideas (running, roadmap §10)
+## After phase 2: your bigger-network ideas (roadmap §10)
 
-You suggested giving the network more room: more numbers per moment (96 → 160), extra layers between the pooling stages, two projection steps. They're tested as averages over 3 seeds, like everything else: a 2× wider network, and one with all three ideas (2.6× bigger). Results get added here when they're in.
+You suggested giving the network more room: more numbers per moment (96 → 160), extra layers between the pooling stages, two projection steps. Tested as averages over 3 seeds, like everything else:
+- **2× wider (160 numbers per moment):** AP 0.724 vs 0.719. Level, within the noise (its three runs scored 0.732, 0.733 and 0.708). Finds a few more song changes.
+- **All three ideas together (2.6× bigger):** AP 0.713, slightly worse, and it flags more talky singles. A bigger network learns the made-up training clips better, which doesn't carry over to real videos.
+
+So **size isn't the limit either.** Every direction tried across phases 0–2 and this one (bigger verdict, caption model, new heads, new rules, new inputs, ensembles, bigger network) ends at about the same score. That's strong evidence the detector is limited by how many real labelled videos it has, which was your hunch. The wider network costs nothing measurable, so it's a reasonable default for the next real retrain, once more labels are in.
+
+## Where it ends up
+
+- **Live:** the original network + the verdict retrained with the correct captions (D34). Nothing else changed in the app.
+- **Ready for later:** the no-music head (better than the gap model; ship it together with smarter Shazam skipping), the divider rule (cleaner cuts), the wider network.
+- **What would move the detector:** more labels, especially 2–4 minute videos of both kinds, long multis, and song-section marks.

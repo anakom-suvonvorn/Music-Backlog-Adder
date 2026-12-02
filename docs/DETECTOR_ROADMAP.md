@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-02. Status: phase 0 DONE (§6, D33); phase 1 DONE (§7–8, D35); phase 2 DONE 2026-12-02 (§9, D36): verdict capped by the data at ~0.72 AP, nothing new live; capacity experiments (owner's ideas, §10) RUNNING._
+_Last updated: 2026-12-02. Status: phase 0 DONE (§6, D33); phase 1 DONE (§7–8, D35); phase 2 DONE 2026-12-02 (§9, D36): verdict capped by the data at ~0.72 AP, nothing new live; capacity experiments (owner's ideas, §10) DONE: size isn't the limit either. Next lever: more labels._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -242,7 +242,7 @@ Phase 0 already found the same for an MLP or trees as the verdict, every chunk's
 
 **Decision:** nothing from phase 2 goes live. The divider + no-music network isn't better at the job the app uses it for (the verdict and probe cuts), and swapping it needs app changes (`model.py` reading outputs by name) for a cleaner debug curve and a better no-music head. The no-music head is the one real win; it becomes worth shipping when something uses it (smart-Shazam gap skipping, replacing the separate gap model), which is its own small project. What would move the verdict: **more labels**, especially long (2–4 min) videos of both kinds and long multis; and section marks (they feed every head).
 
-## 10. Capacity experiments (owner's ideas, 2026-12-02, running)
+## 10. Capacity experiments (owner's ideas, 2026-12-02)
 
 The owner's ideas for a bigger network (their words, paraphrased): more numbers per moment (96 → 128/160/192); a separate TCN or projection per head; extra non-pooling conv blocks between the encoder's pooling stages; two projection steps (256 → 128 → 96); and generally trying other structures, while noting that none of it helps if the data is the limit.
 
@@ -252,4 +252,14 @@ My read before measuring: phase 2 says the verdict is data-limited, and the netw
 - New flags: `--enc-extra` (one more conv pair after each encoder stage, no pooling), `--proj2 N` (256 → N → width). Not built yet: a separate TCN per head (matters for the no-music/identity heads, not for the verdict; next if the identity head comes back).
 - Caveat: same 3000 steps for all; a bigger network might need more. If one shows promise, it gets a longer run.
 
-Queue: `data/detector/phase1/run_capacity.sh`, started 05:21, ~6 × 30 min.
+Queue: `data/detector/phase1/run_capacity.sh`, 05:21–07:23 (wider ~18 min a run, big ~22 min).
+
+**Results (recipe means over the 3 seeds, `phase1_compare.py`):**
+
+| recipe | weights | verdict AP | clip head AUC | changes inside music found / precision | music-edge false peaks | singles with talk flagged |
+|---|---|---|---|---|---|---|
+| base (live recipe) | 403k | 0.719 ± 0.005 | 0.793 | 153 / 0.53 | 34 | 7.8% |
+| `--width 160` | 830k | 0.724 ± 0.014 | 0.775 | 160 / 0.54 | 34 | 7.8% |
+| `--width 160 --enc-extra --proj2 256` | 1.07M | 0.713 ± 0.008 | 0.799 | 135 / 0.48 | 37 | 11.5% |
+
+**Conclusion: size isn't the limit.** The wider network is level with base within its seed spread (+0.005; two seeds 0.732–0.733, one 0.708), finds a few more changes at the same precision. The biggest one is slightly worse on cuts (fewer found, lower precision) and flags more talky singles, the usual sign of a network fitting the made-up training clips better than real videos. Together with phases 0–2: the detector is limited by its real labelled videos, not its structure or size. Not tried (no reason to expect otherwise now): a separate TCN per head, more training steps for the big network. Nothing changes live. A wider network is a reasonable default for the next real retrain (more labels), as it costs nothing measurable; to be re-checked then.
