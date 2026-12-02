@@ -6,13 +6,14 @@ import json
 import os
 import shutil
 import threading
+from dataclasses import asdict, dataclass, fields
 
 import numpy as np
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app import config
-from app.db.models import DetectorScore, Link, MultiSongRun, TrainingLabel
+from app.db.models import AudioFacts, DetectorScore, Link, MultiSongRun, TrainingLabel
 from app.logsetup import log as _log
 from app.multisong.detector import features, gaps, model, signals
 
@@ -122,7 +123,21 @@ def score_link(s: Session, link: Link) -> DetectorScore:
         row.cuts_json = json.dumps(res["cuts"])
         row.model_version = res["version"]
         row.is_multi = bool(res["multi"])
+        record_audio_facts(s, link.id, mel)
     s.commit()
+    return row
+
+
+def record_audio_facts(s: Session, link_id: int, mel: np.ndarray) -> AudioFacts:
+    """Length and no-music share, for the labelling queue's filters. No-music = the live gap
+    model's chance (or silence) at the verdict's 0.5, the same reading signals uses."""
+    track = gaps.no_music_track(mel, gaps.no_music_probs(mel))
+    row = s.scalar(select(AudioFacts).where(AudioFacts.link_id == link_id))
+    if row is None:
+        row = AudioFacts(link_id=link_id, duration_s=0.0)
+        s.add(row)
+    row.duration_s = round(float(mel.shape[0] * features.FRAME_S), 2)
+    row.nomusic_share = round(float((track >= signals.GAP_P).mean()), 4) if track.size else None
     return row
 
 
@@ -154,24 +169,168 @@ def _known_multi() -> set[int]:
     return {r["link_id"] for r in rows if r.get("label") == "multi" and r.get("status") == "ok"}
 
 
-def next_to_label(s: Session, order: str = "unsure") -> Link | None:
-    """Most useful item to label next. 'unsure': scored videos the model is least sure about.
-    'multi': known multi-song videos first (audio already on disk before ones needing a
-    download), then whatever the model thinks most likely to be multi-song."""
-    labelled = set(s.scalars(select(TrainingLabel.link_id).where(TrainingLabel.task == TASK)).all())
-    waiting = _skipped_waiting(s, len(labelled))
-    scores = {row.link_id: row.p_multi or 0.0 for row in s.scalars(
+# The labelling page's filters and sort orders (owner, 2026-12-02): combine any filters, pick
+# one order. Stored in the `label_filters` setting so the page keeps them between visits.
+SORTS = {
+    "known": "Known multi-song first, then most likely multi",
+    "likely": "Most likely multi-song first",
+    "unsure": "Model least sure first",
+    "unlikely": "Least likely multi-song first",
+    "longest": "Longest first",
+    "shortest": "Shortest first",
+    "talk": "Most talk / no music first",
+    "random": "Shuffled (same order each time)",
+}
+STATES = {
+    "new": "Not labelled by you yet",
+    "nomarks": "Labelled by you, songs not marked yet",
+    "auto": "Only auto-labelled (from your tags or runs)",
+    "marked": "Songs already marked (to check or fix)",
+    "any": "Everything",
+}
+TALK = {
+    "any": "Any amount",
+    "none": "Almost none (under 5%)",
+    "some": "Some (10% or more)",
+    "lots": "Lots (30% or more)",
+}
+GUESS = {"any": "Anything", "multi": "Likely multi-song", "single": "Likely one song"}
+
+
+@dataclass
+class LabelFilter:
+    sort: str = "known"
+    state: str = "new"
+    min_minutes: float | None = None
+    max_minutes: float | None = None
+    talk: str = "any"
+    guess: str = "any"
+    known_only: bool = False
+
+    @classmethod
+    def from_params(cls, p) -> "LabelFilter":
+        def num(k):
+            try:
+                v = float(str(p.get(k) if p.get(k) is not None else "").strip())
+                return v if v >= 0 else None
+            except ValueError:
+                return None
+        f = cls(sort=p.get("sort") if p.get("sort") in SORTS else "known",
+                state=p.get("state") if p.get("state") in STATES else "new",
+                min_minutes=num("min_minutes"), max_minutes=num("max_minutes"),
+                talk=p.get("talk") if p.get("talk") in TALK else "any",
+                guess=p.get("guess") if p.get("guess") in GUESS else "any",
+                known_only=str(p.get("known_only") or "").lower() in ("1", "on", "true"))
+        if f.min_minutes is not None and f.max_minutes is not None and f.min_minutes > f.max_minutes:
+            f.min_minutes, f.max_minutes = f.max_minutes, f.min_minutes
+        return f
+
+    @classmethod
+    def from_json(cls, text: str | None) -> "LabelFilter":
+        try:
+            d = json.loads(text or "{}")
+        except ValueError:
+            d = {}
+        names = {x.name for x in fields(cls)}
+        return cls.from_params({k: v for k, v in (d if isinstance(d, dict) else {}).items() if k in names})
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self))
+
+    def describe(self) -> list[str]:
+        """Plain words for the active filters (the sort is shown separately)."""
+        out = [] if self.state == "new" else [STATES[self.state]]
+        lo, hi = self.min_minutes, self.max_minutes
+        if lo is not None or hi is not None:
+            out.append(f"{lo:g}–{hi:g} min" if lo is not None and hi is not None
+                       else f"at least {lo:g} min" if lo is not None else f"up to {hi:g} min")
+        if self.talk != "any":
+            out.append(f"talk/no music: {TALK[self.talk].lower()}")
+        if self.guess != "any":
+            out.append(GUESS[self.guess].lower())
+        if self.known_only:
+            out.append("known multi-song only")
+        return out
+
+
+def _manifest_labels() -> dict[int, str]:
+    """Harvested labels (from your tags and pipeline runs), for videos whose audio was fetched."""
+    if not MANIFEST.exists():
+        return {}
+    with MANIFEST.open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    return {r["link_id"]: r.get("label") or "unlabelled" for r in rows if r.get("status") == "ok"}
+
+
+def label_queue(s: Session, f: LabelFilter) -> list[int]:
+    """Every video matching the filters, in the chosen order. Candidates: scored by the
+    screener, harvested, or labelled. "Can't tell" ones never come back (the button says so).
+    A filter on length or talk leaves out videos whose audio hasn't been analysed yet."""
+    explicit = {r.link_id: (r.label, json.loads(r.data_json or "{}")) for r in s.scalars(
+        select(TrainingLabel).where(TrainingLabel.task == TASK)).all()}
+    scores = {row.link_id: row.p_multi for row in s.scalars(
         select(DetectorScore).where(DetectorScore.status == "scored")).all()}
-    if order == "multi":
-        ids = sorted(_known_multi() - labelled,
-                     key=lambda i: (not (AUDIO_DIR / f"{i}.mp3").exists(), -scores.get(i, 0.0)))
-        ids += sorted((i for i in scores if i not in labelled), key=lambda i: -scores[i])
-    else:
-        threshold = ((model.meta() or {}).get("threshold", 0.5))
-        ids = sorted((i for i in scores if i not in labelled), key=lambda i: abs(scores[i] - threshold))
+    harvest = _manifest_labels()
+    facts = {r.link_id: (r.duration_s, r.nomusic_share) for r in s.scalars(select(AudioFacts)).all()}
+    known = _known_multi()
+    threshold = (model.meta() or {}).get("threshold", 0.5)
+    lo = None if f.min_minutes is None else f.min_minutes * 60
+    hi = None if f.max_minutes is None else f.max_minutes * 60
+    talk_ok = {"any": lambda v: True, "none": lambda v: v is not None and v < 0.05,
+               "some": lambda v: v is not None and v >= 0.10, "lots": lambda v: v is not None and v >= 0.30}[f.talk]
+
+    def keep(i: int) -> bool:
+        e = explicit.get(i)
+        if e and e[0] == "unsure":
+            return False
+        if f.state == "new" and e:
+            return False
+        if f.state == "nomarks" and not (e and e[0] in ("multi", "single") and not e[1].get("sections")
+                                         and not e[1].get("checked")):
+            return False
+        if f.state == "auto" and (e or harvest.get(i) not in ("multi", "single")):
+            return False
+        if f.state == "marked" and not (e and e[1].get("sections")):
+            return False
+        dur, share = facts.get(i, (None, None))
+        if (lo is not None or hi is not None) and (dur is None or (lo is not None and dur < lo)
+                                                   or (hi is not None and dur > hi)):
+            return False
+        if not talk_ok(share):
+            return False
+        p = scores.get(i)
+        if f.guess != "any" and (p is None or (p >= threshold) != (f.guess == "multi")):
+            return False
+        return not (f.known_only and i not in known)
+
+    ids = [i for i in set(scores) | set(harvest) | set(explicit) if keep(i)]
+
+    def p_of(i):  # unscored last
+        return scores[i] if scores.get(i) is not None else -1.0
+
+    def dur_of(i):
+        return facts.get(i, (None, None))[0]
+
+    key = {
+        "known": lambda i: (i not in known, i in known and not (AUDIO_DIR / f"{i}.mp3").exists(), -p_of(i)),
+        "likely": lambda i: -p_of(i),
+        "unsure": lambda i: abs(scores[i] - threshold) if scores.get(i) is not None else 9.0,
+        "unlikely": lambda i: scores[i] if scores.get(i) is not None else 9.0,
+        "longest": lambda i: -(dur_of(i) or -1.0),
+        "shortest": lambda i: dur_of(i) if dur_of(i) is not None else 1e9,
+        "talk": lambda i: -(facts.get(i, (None, None))[1] or -1.0),
+        "random": lambda i: (i * 2654435761) % 4294967296,
+    }[f.sort]
+    ids.sort(key=lambda i: (key(i), i))
     # Skipped ones keep their place and come back once enough others have been labelled. If
     # they're all that's left, show them anyway rather than an empty page.
-    for link_id in [i for i in ids if i not in waiting] + [i for i in ids if i in waiting]:
+    waiting = _skipped_waiting(s, len(explicit))
+    return [i for i in ids if i not in waiting] + [i for i in ids if i in waiting]
+
+
+def next_to_label(s: Session, f: LabelFilter | None = None) -> Link | None:
+    """The first video in the filtered, sorted queue that still exists."""
+    for link_id in label_queue(s, f or LabelFilter()):
         link = s.get(Link, link_id)
         if link:
             return link
@@ -226,10 +385,15 @@ def save_label(s: Session, link_id: int, label: str, sections: list[dict], durat
     the detector trains on are worked out from them, as are the gaps the gap model trains on."""
     row = s.scalar(select(TrainingLabel).where(TrainingLabel.link_id == link_id,
                                                TrainingLabel.task == TASK))
+    had_label = row is not None and row.label in ("multi", "single")
     if row is None:
         row = TrainingLabel(link_id=link_id, task=TASK)
         s.add(row)
     data: dict = {"cuts": []}
+    if had_label and not sections:
+        # Labelled without marks a second time: you've looked again and chose not to mark it,
+        # so it leaves the "songs not marked yet" list instead of coming straight back.
+        data["checked"] = True
     if sections and duration > 0:
         derived = signals.sections_to_labels(sections, duration)
         label = "multi" if derived["songs"] >= 2 else "single"
@@ -327,6 +491,9 @@ def label_page_data(s: Session, link_id: int) -> dict:
         mel = features.from_file(str(audio))
         FEATURE_DIR.mkdir(parents=True, exist_ok=True)
         np.save(feat, mel.astype(np.float16))
+    if s.scalar(select(AudioFacts.id).where(AudioFacts.link_id == link_id)) is None:
+        record_audio_facts(s, link_id, mel)
+        s.commit()
     step = max(1, int(round(0.25 / features.FRAME_S)))
     energy = mel.mean(axis=1)
     n = energy.size // step

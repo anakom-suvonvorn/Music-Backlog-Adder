@@ -253,3 +253,12 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Why the no-music inputs had nothing to fix:** after B29/D34 singles with talk are flagged 7.5% vs ~6% without; 16 of the 23 flagged singles have under 10% no-music. The real error is length: 2-4 min singles flagged 26%, multis over 4 min all missed, because noisy-OR saturates on long videos and there are 41 such videos to learn from.
 - **Decision:** the live model stays (`20261105-1749+20261201-2105`). The divider + no-music network isn't better at what the app uses it for (verdict, probe cuts: same smart-Shazam window share), and swapping it costs app changes. Its no-music head (68% vs 41% caught) is the one real win; ship it together with a use for it (smart-Shazam gap skipping in place of the gap model), as its own step. The lever is labels: long videos of both kinds, long multis, section marks.
 - **Then:** the owner's capacity ideas tested as recipe means (roadmap §10): `--width`, new `--enc-extra`, `--proj2`.
+
+## D37. Labelling queue: combinable filters + one sort order, label now and mark songs later (2026-12-02)
+
+**Context.** The owner felt obliged to mark song sections on every multi-song video, because a quick "multi"/"single" label could never be revisited for marks, so they labelled less. Phase 2 (D36) also showed what labels would help most: 2–4 minute videos, long multis, section marks. The page had two fixed orders (known/likely multi first, least sure first).
+
+**Decision.** The labelling page gets filters that all combine (label state, length range, talk share, the model's guess, known multi-song only) and one sort order, saved in the `label_filters` setting via a POST form (303). The state "labelled by you, songs not marked yet" brings quick labels back for marking later; a second quick label on the same video sets `data_json.checked` so it doesn't come back forever. Length and talk come from a new `audio_facts` table (filled at scoring, on the labelling page, and by `scripts/backfill_audio_facts.py`), because reading them from 2,500 feature files takes ~50 s. The two old `?order=` links still work for one visit.
+
+**Alternatives.** Columns on `detector_scores`: rejected, 334 harvested and 55 labelled videos have no score row. Remember filters in the browser: rejected, settings are where the app keeps preferences.
+

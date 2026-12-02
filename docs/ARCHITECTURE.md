@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-01._
+_Last updated: 2026-12-02._
 
 ---
 
@@ -181,7 +181,7 @@ Debug screen `/multisong/<id>` renders the full trace: per-frame OCR + images (s
 
 ### The detector (`app/multisong/detector/`)
 
-Design and results: `docs/MULTISONG_DETECTOR.md`. Flow: `features` (ffmpeg → 16 kHz log-mel, shared with training) → `model.predict_mel` (ONNX on CPU, reloaded when the file changes; returns `p_multi`, `cuts`, `probe_cuts`) → `service.score_link` (fetch or reuse audio, write `detector_scores`). The screener loop calls that for the next unscored video (most-sent first), then `_auto_run_next` starts the highest-scoring flagged video that hasn't been run, within the daily cap. `service.hint_for_link` feeds the review banner: shown if flagged and no run has handled it (a held run hasn't).
+Design and results: `docs/MULTISONG_DETECTOR.md`. Flow: `features` (ffmpeg → 16 kHz log-mel, shared with training) → `model.predict_mel` (ONNX on CPU, reloaded when the file changes; returns `p_multi`, `cuts`, `probe_cuts`) → `service.score_link` (fetch or reuse audio, write `detector_scores`). The screener loop calls that for the next unscored video (most-sent first), then `_auto_run_next` starts the highest-scoring flagged video that hasn't been run, within the daily cap. The labelling queue is `service.label_queue(s, LabelFilter)`: candidates = scored ∪ harvested (manifest) ∪ labelled, minus "can't tell"; filters on label state, `audio_facts` (length, talk), `p_multi` vs the live threshold and known-multi; one sort key; skipped-for-now ones last (D37). `service.hint_for_link` feeds the review banner: shown if flagged and no run has handled it (a held run hasn't).
 
 ---
 

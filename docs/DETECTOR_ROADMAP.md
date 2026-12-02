@@ -263,3 +263,18 @@ Queue: `data/detector/phase1/run_capacity.sh`, 05:21–07:23 (wider ~18 min a ru
 | `--width 160 --enc-extra --proj2 256` | 1.07M | 0.713 ± 0.008 | 0.799 | 135 / 0.48 | 37 | 11.5% |
 
 **Conclusion: size isn't the limit.** The wider network is level with base within its seed spread (+0.005; two seeds 0.732–0.733, one 0.708), finds a few more changes at the same precision. The biggest one is slightly worse on cuts (fewer found, lower precision) and flags more talky singles, the usual sign of a network fitting the made-up training clips better than real videos. Together with phases 0–2: the detector is limited by its real labelled videos, not its structure or size. Not tried (no reason to expect otherwise now): a separate TCN per head, more training steps for the big network. Nothing changes live. A wider network is a reasonable default for the next real retrain (more labels), as it costs nothing measurable; to be re-checked then.
+
+## 11. Combinations and missing seeds (owner's notes on the guide page, 2026-12-02 evening)
+
+The owner read `docs/guide/experiments.html` and pointed out:
+- **The divider recipe had only 2 seeds** (v4d-seed3 was never queued), which may flatter its steadiness. **v2-gaps had 1** (kept as a stepping stone on a single run).
+- **Ideas were tested one at a time, and the extra inputs mostly with LR only.** An MLP or trees may pay off only with more inputs (chunks + caption model + no-music + gap + length together). Same for networks: the shelf items (divider + no-music head + width 160) were never trained together. Standing instruction: always also test combinations (pairs and "everything together"), not just single changes.
+- **Ship the e5 caption model anyway:** the owner is fine with ~100 MB + libraries; it reads captions much better and may improve as labels grow. To be decided with the combination results (which formula uses it best).
+
+Running (2026-12-02 18:41 →):
+- GPU queue `data/detector/phase1/run_combo.sh`: `v4d-seed3`; `v4dw-s{0,10,20}` (divider + no-music + `--width 160`); `v2-seed2`, `v2-seed3`. Log `queue.log`.
+- `scripts/combo_lab.py`: every verdict model (LR, MLP, trees) × every subset of {C chunks, T e5 caption score, N music share, G D31 pause inputs, L length inputs} on top of the live 16, per seed, averaged per recipe; scan with 3 repeats, then confirm the top with 5. Output `data/detector/phase2/combo_<recipe>.json` / `.log`.
+
+**Shipping the e5 caption model (owner OK with ~100 MB + libraries), plan:** model `intfloat/multilingual-e5-small` (prefix "query: ", 471 MB in the HF cache). The app's `.venv` has onnxruntime but no tokenizers/transformers/torch, so: export the encoder to ONNX (optionally int8, ~120 MB) from `.venv-train`; add `tokenizers` (small wheel) to the app; mean-pool + normalise in numpy; the caption LR (e5 + 8 rules, weak labels at 0.3) as JSON weights; one extra verdict input. Must pass a parity check: app-path embeddings vs sentence-transformers on all labelled captions (max diff ~1e-5), then `verdict_replay.py` on the real serving path before going live (B26/B27). Which verdict formula reads it is decided by the `combo_lab.py` grid.
+
+**Labelling (same evening, D37):** the labelling page now has combinable filters + one order (incl. "labelled, songs not marked yet" and length ranges), backed by a new `audio_facts` table (`scripts/backfill_audio_facts.py`). Lets the owner label 2–4 min videos and quick multi/single labels now, song marks later.

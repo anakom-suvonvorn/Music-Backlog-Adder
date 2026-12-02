@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-11-21._
+_Last updated: 2026-12-02._
 
 ---
 
@@ -86,7 +86,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
 - **Smart Shazam** probes predicted segments instead of sweeping; `ms_shazam_mode` can go back to `exhaustive`, which also runs automatically if smart finds nothing. (D26)
 - **No-music gaps:** smart Shazam skips parts with no music (`ms_gap_skip`). Silence works now; talk and sound effects need a small model trained from the songs marked on `/train/multisong`, **which has no marks yet, so it isn't trained.** (D28, D29)
-- **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). A 🕒 Do later button files the item into the Do-later bin without leaving the page (a JSON call, so unsaved marks survive; no snooze). Built to hold other models later (`training_labels.task`).
+- **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). A 🕒 Do later button files the item into the Do-later bin without leaving the page (a JSON call, so unsaved marks survive; no snooze). Built to hold other models later (`training_labels.task`). **Filters and order (D37, 2026-12-02):** ⚙ panel on the page, saved in the `label_filters` setting: order (known multi first / most likely / least sure / least likely / longest / shortest / most talk / shuffled), which videos (not labelled yet / labelled without song marks / only auto-labelled / already marked / all), length range in minutes with presets, talk share, the model's guess, known multi-song only; all combine. A quick label given twice without marks sets `checked` so it leaves the "no song marks" list.
 
 **Dashboard visualizations** (`app/analytics.py` → `dashboard.html`)
 - One read-only `dashboard_data(s)` aggregate feeding dependency-free vanilla-JS charts (canvas / SVG / CSS bars, shared hover tooltip — no chart library, consistent with D1).
@@ -176,7 +176,8 @@ Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `s
 - **`rejection_tags`** + **`song_rejection_tags`** — reusable reject reasons (M:N).
 - **`multisong_runs`** — one row per detection run; `trace_json`, `result_json`, `progress_json`, `status`.
 - **`detector_scores`** — the detector's latest opinion per link; `p_multi`, `is_multi`, `cuts_json`, `model_version`, `auto_at` (when it auto-ran).
-- **`training_labels`** — labels from `/train`; `task` keeps the table open to other models. Unique (task, link_id). For `multisong`, `data_json` = `{cuts, sections: [{start, end, song}], duration}`; `cuts` is derived from `sections` when they exist (D29).
+- **`audio_facts`** — per video with a spectrogram: `duration_s`, `nomusic_share` (gap model or silence at 0.5). Written by `score_link`, the labelling page and `scripts/backfill_audio_facts.py`; read by the labelling filters (D37).
+- **`training_labels`** — labels from `/train`; `task` keeps the table open to other models. Unique (task, link_id). For `multisong`, `data_json` = `{cuts, sections: [{start, end, song}], duration}`; `cuts` is derived from `sections` when they exist (D29); `checked: true` = labelled again without marks on purpose (D37).
 - **`settings`** — key→value app config (see `DEFAULT_SETTINGS`).
 
 See ARCHITECTURE.md §"Database relationships" for the full ER picture and lifecycle.

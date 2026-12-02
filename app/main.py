@@ -770,19 +770,36 @@ def train_job_progress():
 
 
 @app.get("/train/multisong", response_class=HTMLResponse)
-def train_label_page(request: Request, link_id: int | None = None, order: str = "multi",
+def train_label_page(request: Request, link_id: int | None = None, order: str | None = None,
                      prev: int | None = None):
     from app.multisong.detector import service as det_service
-    order = order if order in ("multi", "unsure") else "multi"
     with get_session() as s:
-        link = s.get(Link, link_id) if link_id else det_service.next_to_label(s, order)
+        f = det_service.LabelFilter.from_json(get_setting(s, "label_filters", ""))
+        if order in ("multi", "unsure"):  # old links: the two original orders
+            f.sort = "known" if order == "multi" else "unsure"
+        queue = det_service.label_queue(s, f)
+        link = s.get(Link, link_id) if link_id else next((x for x in (s.get(Link, i) for i in queue) if x), None)
         meta = json.loads(link.metadata_json) if link and link.metadata_json else {}
         in_do_later = bool(link and s.scalar(select(Bin.id).where(
             Bin.link_id == link.id, Bin.kind == "do_later", Bin.status == "open")))
         return TEMPLATES.TemplateResponse(request, "train_label.html", {
-            "link": link, "labels": det_service.label_counts(s), "order": order, "prev": prev,
+            "link": link, "labels": det_service.label_counts(s), "prev": prev,
+            "f": f, "matching": len(queue), "filter_words": f.describe(),
+            "sorts": det_service.SORTS, "states": det_service.STATES, "talks": det_service.TALK,
+            "guesses": det_service.GUESS, "saved": det_service.saved_label(s, link.id) if link else None,
             "meta_title": (meta.get("title") or "") if meta else "", "in_do_later": in_do_later,
             "skip_after": get_setting(s, "label_skip_after", "10")})
+
+
+@app.post("/train/multisong/filters")
+async def train_label_filters(request: Request):
+    """Save the labelling queue's filters and order (a setting, so the page keeps them)."""
+    from app.multisong.detector import service as det_service
+    form = await request.form()
+    f = det_service.LabelFilter() if form.get("reset") else det_service.LabelFilter.from_params(form)
+    with get_session() as s:
+        set_setting(s, "label_filters", f.to_json())
+    return RedirectResponse("/train/multisong", status_code=303)
 
 
 @app.post("/train/multisong/{link_id}/do-later")
@@ -804,7 +821,7 @@ def train_label_data(link_id: int):
 
 @app.post("/train/multisong/label")
 def train_label_save(link_id: int = Form(...), label: str = Form(...), sections: str = Form(default=""),
-                     duration: float = Form(default=0.0), order: str = Form(default="multi")):
+                     duration: float = Form(default=0.0)):
     from app.multisong.detector import service as det_service
     if label == "skip":
         with get_session() as s:
@@ -815,8 +832,7 @@ def train_label_save(link_id: int = Form(...), label: str = Form(...), sections:
         if label != "sections" or marked:
             with get_session() as s:
                 det_service.save_label(s, link_id, label, marked, duration)
-    order = order if order in ("multi", "unsure") else "multi"
-    return RedirectResponse(f"/train/multisong?order={order}&prev={link_id}", status_code=303)
+    return RedirectResponse(f"/train/multisong?prev={link_id}", status_code=303)
 
 
 @app.get("/llm", response_class=HTMLResponse)

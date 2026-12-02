@@ -21,8 +21,7 @@
   </div>
 
   <div class="row" style="margin-top:14px">
-    <a class="btn primary" href="/train/multisong?order=multi" title="Known and likely multi-song videos first">🏷 Mark songs</a>
-    <a class="btn" href="/train/multisong?order=unsure" title="The videos the model is least sure about">Least sure first</a>
+    <a class="btn primary" href="/train/multisong" title="Label videos, with your last filters and order (change them on that page)">🏷 Label videos</a>
     <form method="post" action="/train/retrain" style="margin:0">
       <button type="submit" {% if not can_train or job.active %}disabled{% endif %}
               title="Rebuilds the model from everything labelled so far. Uses the GPU, takes a while.">🔁 Retrain now</button>

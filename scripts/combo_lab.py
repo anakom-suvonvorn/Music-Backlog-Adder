@@ -1,0 +1,175 @@
+"""Verdict combinations (owner's notes, 2026-12-02): phase 0/2 tried each extra input on its own,
+mostly with LR only. Here every final formula meets every combination of the extra input sets,
+because an MLP or trees may only pay off when given more to work with. No GPU, uses each
+phase 1 run's held-out network scores:
+
+    .venv-train/Scripts/python.exe scripts/combo_lab.py [--runs base,noise,...] [--jobs 12]
+
+Blocks on top of the live 16 inputs (B):
+  C  every minute's clip score (decay-weighted mean, mean, log count)        (phase 0 "chunks")
+  T  the caption sentence model's held-out score (e5 + rules + weak labels)   (phase 0 "text")
+  N  no-music share, music-stretch count, longest stretch's share             (phase 2 "nm")
+     from the network's no-music head when it has one, else the gap model (held out)
+  G  the D31 pause inputs, fed by the same no-music track                     (phase 0/2 "gap")
+  L  length: log duration, 2nd and 3rd strongest peak, strong peaks per minute (phase 2 "length")
+Models: LR as live, MLP (1 hidden layer, tuned), boosted trees (tuned). 5 x 5 splits each,
+the same splits for every row, so rows compare paired. Results are averaged over a recipe's
+seeds. Writes data/detector/phase2/combo.json.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")  # trees run one per worker; workers run in parallel
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import numpy as np  # noqa: E402
+from joblib import Parallel, delayed  # noqa: E402
+from sklearn.metrics import average_precision_score, roc_auc_score  # noqa: E402
+
+from scripts import detector_report as dr, detector_train as dt, gap_train, verdict_lab as vl  # noqa: E402
+from scripts.phase2_lab import nm_basic  # noqa: E402
+from app.multisong.detector import gaps, signals  # noqa: E402
+
+P1 = ROOT / "data" / "detector" / "phase1"
+OUT = ROOT / "data" / "detector" / "phase2"
+RECIPES = {"base": ["base", "noise", "base-seed3"], "divider": ["v4d-divider", "v4d-seed2", "v4d-seed3"],
+           "divider+w160": ["v4dw-s0", "v4dw-s10", "v4dw-s20"]}
+MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
+BLOCKS = "CTNGL"
+
+
+def gap_model_tracks(real: list[dict]) -> list[np.ndarray]:
+    """Per-second no-music chance from the gap model, held out where it learned (as gap_feature_rows)."""
+    labels, clips, with_gaps, marked, hits, weak = gap_train.load_data(dt.DB, dt.BASE / "features")
+    held = gap_train.held_out(labels, clips, with_gaps, hits, weak) if (
+        len(with_gaps) >= gaps.GAP_MIN_VIDEOS and marked >= gaps.GAP_MIN_SECONDS) else {}
+    live = gaps.model_info()
+    out = []
+    for c in real:
+        q = held.get(c["id"])
+        if q is None and live:
+            q = gaps.smoothed_probs(gaps.second_features(c["mel"]), live)
+        out.append(gaps.no_music_track(c["mel"], q))
+    return out
+
+
+def length_features(probs: np.ndarray, dur_s: float) -> list[float]:
+    p = np.asarray(probs, dtype=float)
+    hs = sorted((p[min(p.size - 1, int(round(t / dt.STEP_S)))] for t in dt.peaks(p, 0.2)), reverse=True) + [0.0, 0.0, 0.0]
+    strong = sum(h >= 0.5 for h in hs)
+    return [float(np.log(max(dur_s, 1.0))), float(hs[1]), float(hs[2]), strong / max(dur_s / 60.0, 0.5)]
+
+
+def blocks_for(run: str, real, y, nov, cap, text, gm_tracks) -> dict:
+    cache = np.load(P1 / run / "oof.npz", allow_pickle=True)
+    assert [int(i) for i in cache["ids"]] == [c["id"] for c in real] and list(cache["y"]) == list(y)
+    probs = list(cache["probs"])
+    has_nm = "nm" in cache.files and cache["nm"][0] is not None
+    nm_sec = ([gaps.no_music_track(c["mel"], dr.per_second(np.asarray(cache["nm"][i], dtype=float), dt.STEP_S))
+               for i, c in enumerate(real)] if has_nm else gm_tracks)
+    b = {"B": np.array([signals.stack_features(cache["clip"][i], cache["nor"][i], len(dt.peaks(probs[i], 0.5)),
+                                               list(nov[i]), list(cap[i])) for i in range(len(real))]),
+         "T": text,
+         "N": np.array([nm_basic(s) for s in nm_sec]),
+         "G": np.array([signals.gap_features(probs[i], dt.STEP_S, nm_sec[i], c["mel"], 0.5) for i, c in enumerate(real)]),
+         "L": np.array([length_features(probs[i], c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)])}
+    if "chunks" in cache.files and cache["chunks"][0] is not None:
+        b["C"] = np.array([vl.chunk_features(ch) for ch in cache["chunks"]])
+    return b
+
+
+def one(run: str, combo: str, model: str, X: np.ndarray, y: np.ndarray, repeats: int, groups: dict):
+    outs = vl.repeated_oof(vl.models()[model], X, y, repeats)
+    ap = [float(average_precision_score(y, o)) for o in outs]
+    auc = [float(roc_auc_score(y, o)) for o in outs]
+    fl = vl.flagged_by_group(y, np.mean(outs, axis=0), groups)
+    return run, combo, model, ap, auc, fl
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--recipes", default=",".join(RECIPES))
+    ap.add_argument("--repeats", type=int, default=5)
+    ap.add_argument("--jobs", type=int, default=12)
+    ap.add_argument("--max-blocks", type=int, default=5)
+    args = ap.parse_args()
+    t0 = time.time()
+    dt.DB = P1 / "labels.db"
+    clips = dt.load_clips()
+    pos, neg, _ = dt.split_labelled(clips)
+    real = pos + neg
+    ids = [c["id"] for c in real]
+    y = np.array([int(c["label"] == "multi") for c in real])
+    nov = np.array([signals.novelty_features(c["mel"]) for c in real])
+    cap = np.array([signals.caption_features(signals.video_text(c["title"], c["caption"])) for c in real])
+    tx = json.loads((ROOT / "data/detector/text_lab/oof_text.json").read_text(encoding="utf-8"))
+    res = json.loads((ROOT / "data/detector/text_lab/results.json").read_text(encoding="utf-8"))["results"]
+    tname = max(res, key=lambda k: res[k]["ap"])
+    pos_of = {i: k for k, i in enumerate(tx["ids"])}
+    assert all(i in pos_of for i in ids), "text scores are for other videos: rerun caption_lab.py"
+    text = np.array([[signals.logit(tx["scores"][tname][pos_of[i]])] for i in ids])
+    print(f"{len(real)} videos ({int(y.sum())} multi); caption model '{tname}' (alone AP {res[tname]['ap']})", flush=True)
+    gm = gap_model_tracks(real)
+    dur = np.array([c["mel"].shape[0] * dt.FRAME_S for c in real])
+    talk = np.array([float((t >= signals.GAP_P).mean()) > 0.05 for t in gm])
+    groups = {"singles with talk": (y == 0) & talk, "singles 2-4 min": (y == 0) & (dur >= 120) & (dur < 240),
+              "multis 2-4 min": (y == 1) & (dur >= 120) & (dur < 240)}
+
+    tasks, runs_of = [], {}
+    for rname in args.recipes.split(","):
+        runs = [r for r in RECIPES[rname] if (P1 / r / "oof.npz").exists()]
+        runs_of[rname] = runs
+        for run in runs:
+            b = blocks_for(run, real, y, nov, cap, text, gm)
+            for k in range(0, args.max_blocks + 1):
+                for sub in itertools.combinations([x for x in BLOCKS if x in b], k):
+                    X = np.hstack([b["B"]] + [b[x] for x in sub])
+                    for m in MODELS:
+                        tasks.append((run, "B" + "".join(sub), m, X))
+    print(f"{len(tasks)} fits of 5 x {args.repeats} on {args.jobs} workers; runs {runs_of}", flush=True)
+    done = Parallel(n_jobs=args.jobs, verbose=5)(delayed(one)(r, c, m, X, y, args.repeats, groups) for r, c, m, X in tasks)
+
+    by = {(r, c, m): (a, u, f) for r, c, m, a, u, f in done}
+    rows = []
+    for rname, runs in runs_of.items():
+        combos = sorted({c for r, c, m in by if r in runs}, key=lambda s: (len(s), s))
+        for c in combos:
+            for m in MODELS:
+                got = [by[(r, c, m)] for r in runs if (r, c, m) in by]
+                ref = [by[(r, "B", MODELS[0])] for r in runs if (r, c, m) in by]
+                aps = [float(np.mean(a)) for a, _, _ in got]
+                paired = [float(np.mean(np.array(a) - np.array(ra))) for (a, _, _), (ra, _, _) in zip(got, ref)]
+                fl = {k: round(float(np.mean([f[k] for _, _, f in got])), 3) for k in got[0][2]}
+                rows.append({"recipe": rname, "inputs": c, "model": m, "seeds": len(got), "ap": round(float(np.mean(aps)), 4),
+                             "ap_per_seed": [round(a, 3) for a in aps], "ap_seed_sd": round(float(np.std(aps)), 4),
+                             "vs_live_formula_same_net": round(float(np.mean(paired)), 4),
+                             "auc": round(float(np.mean([np.mean(u) for _, u, _ in got])), 4), "flagged": fl})
+    rows.sort(key=lambda r: -r["ap"])
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "combo.json").write_text(json.dumps({"run_at": time.strftime("%Y-%m-%d %H:%M"), "caption_model": tname,
+                                                 "runs": runs_of, "rows": rows}, indent=1), encoding="utf-8")
+    for rname in runs_of:
+        print(f"\n=== {rname} ({len(runs_of[rname])} seeds): top 12, and the live recipe ===")
+        rr = [r for r in rows if r["recipe"] == rname]
+        live = next(r for r in rr if r["inputs"] == "B" and r["model"] == MODELS[0])
+        for r in rr[:12] + [live]:
+            print(f"  {r['inputs']:7s} {r['model']:22s} AP {r['ap']:.3f} {r['ap_per_seed']}  vs live {r['vs_live_formula_same_net']:+.3f}"
+                  f"  AUC {r['auc']:.3f}  recall {r['flagged']['recall']:.2f}  singles {r['flagged']['flag_rate_singles']:.3f}"
+                  f"  talk {r['flagged']['singles with talk']:.3f}  2-4min singles {r['flagged']['singles 2-4 min']:.3f}")
+        for m in MODELS:
+            best = max((r for r in rr if r["model"] == m), key=lambda r: r["ap"])
+            print(f"  best {m}: {best['inputs']} {best['ap']:.3f}")
+    print(f"\nwrote {OUT / 'combo.json'} ({time.time() - t0:.0f}s)")
+
+
+if __name__ == "__main__":
+    main()

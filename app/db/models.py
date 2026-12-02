@@ -337,6 +337,21 @@ class TrainingLabel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
+class AudioFacts(Base):
+    """Cheap facts about a video's audio, recorded whenever its spectrogram is at hand, so the
+    labelling queue can filter and sort by length and talk without loading thousands of
+    feature files (51 s for 2,248). Covers harvested and labelled videos that have no
+    DetectorScore row too."""
+
+    __tablename__ = "audio_facts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id"), unique=True, index=True)
+    duration_s: Mapped[float] = mapped_column(Float)          # analysed audio (first 10 min at most)
+    nomusic_share: Mapped[float | None] = mapped_column(Float)  # seconds the gap model calls no music (or silent)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
 class Setting(Base):
     __tablename__ = "settings"
 
