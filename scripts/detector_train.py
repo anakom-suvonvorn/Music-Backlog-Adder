@@ -848,6 +848,43 @@ def song_change_probs(probs: np.ndarray, nm: np.ndarray, side_steps: int = 6) ->
     return (probs * (1 - before) * (1 - after)).astype(np.float32)
 
 
+def verdict_mlp():
+    """The MLP verdict the combination grid picked (verdict_lab "MLP (1 hidden layer)"): a small
+    network, its size and weight decay chosen by inner cross-validation on average precision."""
+    from sklearn.model_selection import GridSearchCV
+    from sklearn.neural_network import MLPClassifier
+    inner = StratifiedKFold(n_splits=3, shuffle=True, random_state=11)
+    return GridSearchCV(make_pipeline(StandardScaler(), MLPClassifier(max_iter=3000, random_state=0)),
+                        {"mlpclassifier__hidden_layer_sizes": [(8,), (16,)], "mlpclassifier__alpha": [0.3, 1.0, 3.0, 10.0]},
+                        scoring="average_precision", cv=inner)
+
+
+def export_verdict(fitted) -> dict:
+    """The fitted verdict as plain numbers for app/multisong/detector/model.py (numpy only)."""
+    pipe = getattr(fitted, "best_estimator_", fitted)
+    scaler, clf = pipe.steps[0][1], pipe.steps[1][1]
+    out = {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist()}
+    if hasattr(clf, "coefs_"):  # MLP: relu hidden layers, logistic output
+        out.update(kind="mlp", weights=[w.tolist() for w in clf.coefs_], biases=[b.tolist() for b in clf.intercepts_],
+                   params={k: str(v) for k, v in getattr(fitted, "best_params_", {}).items()})
+    else:
+        out.update(kind="lr", coef=clf.coef_[0].tolist(), intercept=float(clf.intercept_[0]))
+    return out
+
+
+def caption_oof_column(real: list[dict]) -> tuple[str, np.ndarray]:
+    """Each labelled video's held-out caption logit from scripts/caption_train.py, in `real` order."""
+    path = config.DATA_DIR / "detector" / "caption" / "oof.json"
+    if not path.exists():
+        raise SystemExit("--caption needs data/detector/caption/oof.json: run scripts/caption_train.py")
+    d = json.loads(path.read_text(encoding="utf-8"))
+    at = {i: k for k, i in enumerate(d["ids"])}
+    missing = [c["id"] for c in real if c["id"] not in at]
+    if missing:
+        raise SystemExit(f"{len(missing)} labelled videos have no caption score (labels changed): rerun caption_train.py")
+    return d["version"], np.array([[d["logit"][at[c["id"]]]] for c in real])
+
+
 def peaks(probs: np.ndarray, thr: float) -> list[float]:
     return signals.peaks(probs, thr, STEP_S)
 
@@ -975,6 +1012,12 @@ def main() -> None:
     ap.add_argument("--stack", choices=("gap", "plain"), default="plain",
                     help="which verdict goes live: with the no-music features (D31) or without")
     ap.add_argument("--db", default=None, help="read labels from this copy of backlog.db (a frozen snapshot)")
+    # Verdict extras (DETECTOR_ROADMAP §11): the combination grid found MLP + caption model + length
+    # inputs beats the plain LR (AP 0.742 vs 0.719, base recipe, 3 seeds); none alone did.
+    ap.add_argument("--caption", action="store_true",
+                    help="verdict input: the e5 caption model's held-out logit (data/detector/caption/oof.json)")
+    ap.add_argument("--length", action="store_true", help="verdict inputs: signals.length_features")
+    ap.add_argument("--verdict", choices=("lr", "mlp"), default="lr", help="the verdict formula")
     # Phase 1 variants (DETECTOR_ROADMAP §5). None of them is live; defaults = the live recipe.
     ap.add_argument("--pieces", choices=("legacy", "short", "rapid"), default="legacy",
                     help="1a: synthetic piece lengths (short: 1-30 s + rapid-fire + 1 s jump-cuts; rapid: rapid-fire only)")
@@ -1116,6 +1159,18 @@ def main() -> None:
     }
     use_gap = args.stack == "gap"
     stack_x, stack_oof = (gap_stack_x, gap_oof) if use_gap else (plain_x, plain_oof)
+    caption_version, extra_cols = None, []
+    if args.caption:
+        caption_version, col = caption_oof_column(real)
+        extra_cols.append(col)
+    if args.length:
+        extra_cols.append(np.array([signals.length_features(oof_probs[i], STEP_S, real[i]["mel"].shape[0] * FRAME_S)
+                                    for i in range(len(real))]))
+    make_verdict = lr if args.verdict == "lr" else verdict_mlp
+    if extra_cols or args.verdict != "lr":
+        stack_x = np.hstack([stack_x] + extra_cols)
+        stack_oof = cross_val_predict(make_verdict(), stack_x, y, cv=cv, method="predict_proba")[:, 1]
+        table[f"chosen: {args.verdict}" + (" + caption" if args.caption else "") + (" + length" if args.length else "")] =             score_row(y, stack_oof)
     print("\n=== Real held-out videos ===", flush=True)
     for name, row in table.items():
         print(f"  {name:38s} {row}", flush=True)
@@ -1214,8 +1269,7 @@ def main() -> None:
     print(f"  chosen for smart Shazam: {smart}", flush=True)
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    meta_lr = lr().fit(stack_x, y)
-    scaler, clf = meta_lr.steps[0][1], meta_lr.steps[1][1]
+    fitted = make_verdict().fit(stack_x, y)
     metrics = {
         "trained_at": time.strftime("%Y-%m-%d %H:%M"),
         "counts": {"positives": len(pos), "tagged": int(tag_pos.sum()), "negatives": len(neg), "pool": len(pool)},
@@ -1230,13 +1284,15 @@ def main() -> None:
     # guide (docs/guide) draws its precision/recall threshold demo from these.
     (MODEL_DIR / "oof_scores.json").write_text(json.dumps({
         "trained_at": metrics["trained_at"], "stack_kind": args.stack, "threshold": round(threshold, 4),
-        "y": [int(v) for v in y], "plain": [round(float(v), 4) for v in plain_oof],
+        "y": [int(v) for v in y], "chosen": [round(float(v), 4) for v in stack_oof],
+        "plain": [round(float(v), 4) for v in plain_oof],
         "gap": [round(float(v), 4) for v in gap_oof]}), encoding="utf-8")
     if args.no_final:
         print("--no-final: metrics written, no model exported.", flush=True)
         return
-    stack_meta = {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
-                  "coef": clf.coef_[0].tolist(), "intercept": float(clf.intercept_[0]),
+    stack_meta = {**export_verdict(fitted),
+                  "caption_model": caption_version, "length_features": bool(args.length),
+                  "caption_fallback": float(np.mean(extra_cols[0])) if args.caption else None,
                   "gap_features": use_gap,
                   "gap_model": ((gaps.model_info() or {}).get("version") if use_gap else None)}
     if args.reuse_net:

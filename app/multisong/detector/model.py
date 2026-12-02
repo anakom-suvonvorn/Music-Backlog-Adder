@@ -85,16 +85,38 @@ def predict_mel(mel: np.ndarray, text: str = "") -> dict:
         # Training used held-out scores from the gap model; here the live one scores it.
         gap = signals.gap_features(probs, step_s, gaps.no_music_track(mel, gaps.no_music_probs(mel)),
                                    mel, m["stack_peak_threshold"])
-    row = np.array(signals.stack_features(p_clip, p_boundary, len(stack_peaks),
-                                          signals.novelty_features(mel), signals.caption_features(text), gap))
-    z = (row - np.array(st["mean"])) / np.array(st["scale"])
-    p_multi = 1.0 / (1.0 + math.exp(-(float(z @ np.array(st["coef"])) + st["intercept"])))
+    row = signals.stack_features(p_clip, p_boundary, len(stack_peaks),
+                                 signals.novelty_features(mel), signals.caption_features(text), gap)
+    caption_logit = None
+    if st.get("caption_model"):
+        from app.multisong.detector import caption
+        caption_logit = caption.logit(text)
+        # Without the caption model installed, its average training value: the verdict then leans on the rest.
+        row.append(caption_logit if caption_logit is not None else st["caption_fallback"])
+    if st.get("length_features"):
+        row += signals.length_features(probs, step_s, mel.shape[0] * features.FRAME_S)
+    p_multi = verdict(st, np.array(row))
     return {"p_multi": p_multi, "p_clip": p_clip, "p_boundary": p_boundary,
             "cuts": [round(c, 2) for c in cuts], "version": m["version"],
             # More eager than `cuts`: for choosing Shazam windows, where a miss costs more.
             "probe_cuts": [round(c, 2) for c in signals.peaks(probs, m.get("probe_threshold", 0.2), step_s)],
             "probe_max_gap": m.get("probe_max_gap", 20.0),
-            "multi": p_multi >= m["threshold"], "probs": probs, "step_s": step_s}
+            "multi": p_multi >= m["threshold"], "probs": probs, "step_s": step_s, "caption_logit": caption_logit}
+
+
+def verdict(st: dict, row: np.ndarray) -> float:
+    """The verdict from meta.json's "stack" (scripts/detector_train.export_verdict): a logistic
+    regression, or a small MLP (relu hidden layers, logistic output), both on scaled inputs."""
+    z = (row - np.array(st["mean"])) / np.array(st["scale"])
+    if st.get("kind", "lr") == "mlp":
+        for k, (w, b) in enumerate(zip(st["weights"], st["biases"])):
+            z = z @ np.array(w) + np.array(b)
+            if k < len(st["weights"]) - 1:
+                z = np.maximum(z, 0.0)
+        out = float(z[0])
+    else:
+        out = float(z @ np.array(st["coef"])) + st["intercept"]
+    return 1.0 / (1.0 + math.exp(-max(min(out, 50.0), -50.0)))
 
 
 def predict_file(path: str, text: str = "") -> dict:

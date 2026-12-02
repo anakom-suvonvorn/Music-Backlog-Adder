@@ -147,6 +147,21 @@ def stack_features(p_clip: float, p_boundary: float, n_peaks: int,
             + list(gap or []))
 
 
+LENGTH_FEATURE_NAMES = ["log_duration", "second_peak", "third_peak", "strong_peaks_per_min"]
+
+
+def length_features(probs: np.ndarray, step_s: float, duration_s: float) -> list[float]:
+    """Length-aware verdict inputs (DETECTOR_ROADMAP §9/§11): the clip head and noisy-OR fill up
+    on long videos, so the verdict also sees how long the video is, how strong its 2nd and 3rd
+    peaks are (one strong peak is often a single song's drop) and strong peaks per minute."""
+    p = np.asarray(probs, dtype=float)
+    if p.size == 0:
+        return [float(math.log(max(duration_s, 1.0))), 0.0, 0.0, 0.0]
+    hs = sorted((p[min(p.size - 1, int(round(t / step_s)))] for t in peaks(p, 0.2, step_s)), reverse=True) + [0.0] * 3
+    strong = sum(h >= 0.5 for h in hs)
+    return [float(math.log(max(duration_s, 1.0))), float(hs[1]), float(hs[2]), strong / max(duration_s / 60.0, 0.5)]
+
+
 # ---- what the no-music parts say about the verdict (D31) ----
 # The network fires at the edges of talk and silence as if they were song changes (13 of 72 of its
 # false peaks), and the verdict only counted peaks, so "talk, song, talk" looked like 2 changes.

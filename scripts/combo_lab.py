@@ -62,13 +62,6 @@ def gap_model_tracks(real: list[dict]) -> list[np.ndarray]:
     return out
 
 
-def length_features(probs: np.ndarray, dur_s: float) -> list[float]:
-    p = np.asarray(probs, dtype=float)
-    hs = sorted((p[min(p.size - 1, int(round(t / dt.STEP_S)))] for t in dt.peaks(p, 0.2)), reverse=True) + [0.0, 0.0, 0.0]
-    strong = sum(h >= 0.5 for h in hs)
-    return [float(np.log(max(dur_s, 1.0))), float(hs[1]), float(hs[2]), strong / max(dur_s / 60.0, 0.5)]
-
-
 def blocks_for(run: str, real, y, nov, cap, text, gm_tracks) -> dict:
     cache = np.load(P1 / run / "oof.npz", allow_pickle=True)
     assert [int(i) for i in cache["ids"]] == [c["id"] for c in real] and list(cache["y"]) == list(y)
@@ -81,7 +74,7 @@ def blocks_for(run: str, real, y, nov, cap, text, gm_tracks) -> dict:
          "T": text,
          "N": np.array([nm_basic(s) for s in nm_sec]),
          "G": np.array([signals.gap_features(probs[i], dt.STEP_S, nm_sec[i], c["mel"], 0.5) for i, c in enumerate(real)]),
-         "L": np.array([length_features(probs[i], c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)])}
+         "L": np.array([signals.length_features(probs[i], dt.STEP_S, c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)])}
     if "chunks" in cache.files and cache["chunks"][0] is not None:
         b["C"] = np.array([vl.chunk_features(ch) for ch in cache["chunks"]])
     return b
@@ -101,7 +94,17 @@ def main() -> None:
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--jobs", type=int, default=12)
     ap.add_argument("--max-blocks", type=int, default=5)
+    ap.add_argument("--only", default="", help="confirm just these input sets, e.g. B,BT,BTL (default: every subset)")
+    ap.add_argument("--models", default="", help="comma list of lr,mlp,trees (default: all)")
+    ap.add_argument("--out", default="combo.json")
     args = ap.parse_args()
+    only = set(filter(None, args.only.split(",")))
+    if only:
+        only.add("B")  # the live inputs: every row is paired against them
+    short = {"lr": MODELS[0], "mlp": MODELS[1], "trees": MODELS[2]}
+    use_models = [short[m] for m in args.models.split(",") if m] or MODELS
+    if MODELS[0] not in use_models:
+        use_models = [MODELS[0]] + use_models  # the live formula is the reference every row is paired with
     t0 = time.time()
     dt.DB = P1 / "labels.db"
     clips = dt.load_clips()
@@ -132,8 +135,10 @@ def main() -> None:
             b = blocks_for(run, real, y, nov, cap, text, gm)
             for k in range(0, args.max_blocks + 1):
                 for sub in itertools.combinations([x for x in BLOCKS if x in b], k):
+                    if only and "B" + "".join(sub) not in only:
+                        continue
                     X = np.hstack([b["B"]] + [b[x] for x in sub])
-                    for m in MODELS:
+                    for m in use_models:
                         tasks.append((run, "B" + "".join(sub), m, X))
     print(f"{len(tasks)} fits of 5 x {args.repeats} on {args.jobs} workers; runs {runs_of}", flush=True)
     done = Parallel(n_jobs=args.jobs, verbose=5)(delayed(one)(r, c, m, X, y, args.repeats, groups) for r, c, m, X in tasks)
@@ -143,7 +148,7 @@ def main() -> None:
     for rname, runs in runs_of.items():
         combos = sorted({c for r, c, m in by if r in runs}, key=lambda s: (len(s), s))
         for c in combos:
-            for m in MODELS:
+            for m in use_models:
                 got = [by[(r, c, m)] for r in runs if (r, c, m) in by]
                 ref = [by[(r, "B", MODELS[0])] for r in runs if (r, c, m) in by]
                 aps = [float(np.mean(a)) for a, _, _ in got]
@@ -155,7 +160,7 @@ def main() -> None:
                              "auc": round(float(np.mean([np.mean(u) for _, u, _ in got])), 4), "flagged": fl})
     rows.sort(key=lambda r: -r["ap"])
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "combo.json").write_text(json.dumps({"run_at": time.strftime("%Y-%m-%d %H:%M"), "caption_model": tname,
+    (OUT / args.out).write_text(json.dumps({"run_at": time.strftime("%Y-%m-%d %H:%M"), "caption_model": tname,
                                                  "runs": runs_of, "rows": rows}, indent=1), encoding="utf-8")
     for rname in runs_of:
         print(f"\n=== {rname} ({len(runs_of[rname])} seeds): top 12, and the live recipe ===")
@@ -165,7 +170,7 @@ def main() -> None:
             print(f"  {r['inputs']:7s} {r['model']:22s} AP {r['ap']:.3f} {r['ap_per_seed']}  vs live {r['vs_live_formula_same_net']:+.3f}"
                   f"  AUC {r['auc']:.3f}  recall {r['flagged']['recall']:.2f}  singles {r['flagged']['flag_rate_singles']:.3f}"
                   f"  talk {r['flagged']['singles with talk']:.3f}  2-4min singles {r['flagged']['singles 2-4 min']:.3f}")
-        for m in MODELS:
+        for m in use_models:
             best = max((r for r in rr if r["model"] == m), key=lambda r: r["ap"])
             print(f"  best {m}: {best['inputs']} {best['ap']:.3f}")
     print(f"\nwrote {OUT / 'combo.json'} ({time.time() - t0:.0f}s)")
