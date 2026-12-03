@@ -117,8 +117,19 @@
 <p>Training runs found on disk <span class="badge-gen">generated <span data-gen-date></span></span> (the live model, plus any trial runs written to a separate folder with <code>--out</code>):</p>
 <div id="runs"></div>
 <p>The December 2026 experiments (phases 0–2, the bigger networks, the combinations and your labelling ideas) are explained in full, with a map of what each one changed, on <a href="experiments.html">The detector experiments, explained</a>.</p>
-<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY, NEXT_SESSION and the roadmap, 2026-12-03</span>:</p>
+<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY, NEXT_SESSION and the roadmap, 2026-12-04</span>:</p>
 <div class="timeline" style="--part:var(--c-det)">
+  <div class="ev"><div class="when">2026-12-04 · your notes on the experiments page · measured, nothing live changed</div><b>The final formula's shape, the caption formula, the 1st peak, and the last two networks</b>
+    <p>All scored the same way as the experiments page (5 parts × 3 re-splits, averaged over 3 training runs). "App's network" = the network the app uses; "best network" = clean pieces + real pauses + longer context + your sections.</p>
+    <div class="tablewrap"><table><thead><tr><th>Question</th><th>Result</th></tr></thead><tbody>
+      <tr><td>Deeper final formula (1–4 hidden layers)?</td><td>At penalty 10 all depths score the same (0.750, 0.750, 0.749, 0.749 on the app's network); with other penalties deeper nets get worse or collapse. Chosen fairly, without peeking: 1 layer 0.746, any shape 0.710.</td></tr>
+      <tr><td>Other kinds of formula?</td><td>All lower than the live small neural net: simple formula 0.743, nearest neighbours 0.723, extra trees 0.715, boosted trees 0.714, forest 0.708, curved-boundary 0.683.</td></tr>
+      <tr><td>A different caption formula?</td><td>No real change: in the final formula the live caption model gives 0.749 / 0.767 (app's / best network), the best new ones 0.744 / 0.771.</td></tr>
+      <tr><td>Add the 1st peak to the length inputs?</td><td>No gain: 0.741 → 0.740 (app's network), 0.764 → 0.764 (best network).</td></tr>
+      <tr><td>Best network + no-music output + divider rule</td><td>Cleaner marks (false marks at music edges 9 vs 29), lower score (simple formula 0.717 vs 0.746, small neural net 0.728 vs 0.764).</td></tr>
+      <tr><td>Fingerprint with its own projection, trained together</td><td>Best fingerprint yet (0.712–0.744; 0.5 = guessing) but still weak; first wiring where its comparisons helped the final formula (0.695 → 0.715 on the second check, 5 re-splits), still below the best network on that check (0.748).</td></tr>
+    </tbody></table></div>
+    <p>Conclusion: the live final formula is the right shape; the best network with that formula (0.764 vs 0.741 live) is the proposed next model, your call. Full detail, every run: <a href="experiments.html">The detector experiments, explained</a>.</p></div>
   <div class="ev"><div class="when">2026-12-03 · your labelling-time ideas · measured, nothing live changed</div><b>Longer context + your marked sections: the best network yet</b>
     <p>Each 3 seeds, on the v2 recipe (clean pieces + real talk). "Simple" is the old weighted-sum verdict; "MLP" the best mix of the live kind of verdict:</p>
     <div class="tablewrap"><table><thead><tr><th>Change</th><th class="num">Simple</th><th class="num">MLP</th></tr></thead><tbody>

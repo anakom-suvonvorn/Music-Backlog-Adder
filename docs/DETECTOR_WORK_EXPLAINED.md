@@ -1,6 +1,6 @@
 # The detector work of 2026-12-01/02, in plain language
 
-_Last updated: 2026-12-03. **The visual version is the guide page `docs/guide/experiments.html`** (map of the model per experiment, scoreboard, demos, dictionary); keep the two in step. Written for the owner, who asked (2026-12-02) for everything done in phases 0, 1 and 2 to be documented so it can be explained once it's settled. The technical record is `DETECTOR_ROADMAP.md` §6–§12 and decisions D33–D38; this is the readable version. Kept current as work continues._
+_Last updated: 2026-12-04. **The visual version is the guide page `docs/guide/experiments.html`** (map of the model per experiment, scoreboard, demos, dictionary); keep the two in step. Written for the owner, who asked (2026-12-02) for everything done in phases 0, 1 and 2 to be documented so it can be explained once it's settled. The technical record is `DETECTOR_ROADMAP.md` §6–§12 and decisions D33–D38; this is the readable version. Kept current as work continues._
 
 ## The starting point
 
@@ -80,3 +80,17 @@ You read the guide page and pointed out that every idea had been tried alone, mo
 - **Next real model (your call):** v2 + longer context + your marked sections, MLP verdict (0.770 held out vs 0.738).
 - **Ready for later:** the no-music head (better than the gap model; ship it together with smarter Shazam skipping), the divider rule (cleaner cuts).
 - **What would move the detector further:** more labels, especially 2–4 minute videos of both kinds, long multis, and song-section marks (they now feed training directly as pieces, too).
+
+## Your notes of 3 December, answered by tests (4 December)
+
+The whole page `docs/guide/experiments.html` was rewritten in plain words, with every run shown. All formula numbers below use one scoring method (5 parts × 3 re-splits, averaged over 3 training runs): the live detector scores **0.741**, the best network with the same final formula **0.764**.
+
+- **Why only one hidden layer in the final formula?** Tested 1 to 4 layers, many widths, seven penalty strengths from 0.1 to 100 (the penalty pulls every weight toward zero, so the formula can't bend itself around 441 videos). At the penalty that works best, every depth scores the same (0.750 / 0.750 / 0.749 / 0.749); at other penalties deeper nets get worse or collapse. Chosen fairly (without peeking at the test videos), one layer scores 0.746 and "any shape" 0.710. **One layer is right.**
+- **Forests and other kinds?** All lower: simple formula 0.743, nearest neighbours 0.723, extra trees 0.715, boosted trees 0.714, forest 0.708, curved-boundary formula 0.683. Dropped.
+- **The caption model's formula** is a simple formula (one weight per number, no hidden layer) over 384 meaning-numbers from a small multilingual sentence model plus 8 caption counts, trained on your labelled videos plus resolved links at 0.3 weight. Small neural nets and other penalties change the final score by a few thousandths. Not the bottleneck; kept.
+- **Why the 2nd and 3rd peak, not the 1st?** A long single usually has one strong false peak; a second and third strong peak is what a real multi-song video has. The 1st was left out on the assumption that "chance at least one change" already carries it; the two agree only partly (rank agreement 0.60), so it was tested: no gain (0.741 → 0.740).
+- **Best network + no-music output + divider rule:** much cleaner song-change marks (9 false marks at music edges vs 29) but a lower score (0.728 vs 0.764). Not part of the next model; the divider rule stays kept for later.
+- **Fingerprint with its own projection and time layers, trained together** (the step that was skipped): the best fingerprint of any wiring (0.71 to 0.74, where 0.5 is guessing), and the first where its comparisons helped the final formula (0.695 → 0.715 on the second check), but still below the best network (0.748) and too weak to judge "same song after a pause". A separate fingerprint model is the only step left.
+- **"Frozen" meant a one-way valve**, not "trained first and then locked": everything trains together from scratch, but the fingerprint's lessons can't flow back into the shared layers.
+
+**Where it ends up (4 December):** nothing live changed. Proposed next model, waiting for your yes: the best network (clean pieces + real pauses + longer context + your sections) with the live final formula, retrained on your current labels and checked on the app's stored videos first.

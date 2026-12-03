@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-02._
+_Last updated: 2026-12-04._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -270,3 +270,9 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Real serving path** (`verdict_replay.py` in `.venv`, 2,535 videos): resolved 1-song videos flagged 7.9% → 5.6% (~54 fewer wasted runs), 2+ songs caught 77.6% → 75.7% (lost 607, 3248, 3599; gained 2173), AUC 0.865 → 0.880. At matched catch rates: about even at 76–78%, much better above (80%: 16.8% → 9.3%).
 - **Decision:** the owner chose option A (ship at the trainer's threshold; B = same catch rate as today, C = catch more, D = wait). Live 2026-12-02 21:00: `20261105-1749+20261202-2053` (same network; MLP verdict, threshold 0.350, caption model `caption-20261202-2052`). Previous model in `data/detector/model-backup-20261201-2105/`. Hot-swapped (the app reloads on the ONNX file time); installing `tokenizers` needed one stop/start. Checked: the screener's new scores carry the new version, no errors.
 - **Retraining keeps it:** `detector_train.py` with no `--verdict/--caption/--length` copies the live verdict's kind from `meta.json` (so the /train Retrain button keeps MLP + caption + length). If the caption model's held-out scores don't match today's labels, it retrains the caption model into `<out>/caption_staged/` first and installs it only together with the verdict that was trained on it. Both paths tested 2026-12-02.
+
+## D39. Keep the live final formula's shape and caption model; drop trees; divider not on the best network (2026-12-04)
+- **Context:** the owner asked why the final formula (verdict) has only one hidden layer, whether random forest etc. should be tried, what the caption model's formula is, why the length inputs skip the 1st peak, and for the divider rule on the best network and the skipped fingerprint step (roadmap §13).
+- **Measured:** at penalty 10 one to four hidden layers score the same, and only one layer is safe at other penalties; a fair nested pick of "any shape" is worse (0.710 vs 0.746). Every other formula kind is lower (LR 0.743, kNN 0.723, extra trees 0.715, boosted 0.714, forest 0.708, SVM 0.683, vs MLP 0.750). Caption formula variants change the final score by < 0.005. The 1st peak adds nothing. Divider + no-music on the best network: 9 vs 29 edge false peaks but 0.728 vs 0.764.
+- **Decision:** keep MLP 1x16 alpha 10 over B+T+L and the live caption model; no 1st-peak input; boosted trees and other kinds dropped from future grids; the divider rule stays "kept for later" (cut quality), not part of the next model. Nothing live changed.
+- **Revisit if:** labels grow a lot (deeper formulas need more data), or song-change mark quality becomes the goal (divider rule).

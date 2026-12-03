@@ -16,6 +16,10 @@
   .status-cards .card { border-top: 4px solid var(--part); }
   .status-cards .card .big-num { font-size: 26px; }
   .pick { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+  main .scroll { overflow-x: auto; }
+  table.where td { vertical-align: top; } table.where td:first-child { min-width: 200px; } table.where td:nth-child(2) { min-width: 110px; }
+  main label:has(select) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; min-width: 0; }
+  main label:has(select) select { max-width: 100%; min-width: 0; }
   .pick select { font: inherit; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--fg); max-width: 100%; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
   .chips span { border: 1px solid var(--line-strong); border-radius: 999px; padding: 1px 10px; font-size: 12.5px; background: var(--panel); }

@@ -14,8 +14,11 @@
       edge: avgRuns(rec, (r) => r.cuts && r.cuts.edge_fp), talk: avgRuns(rec, (r) => r.talk_flagged),
       fast: avgRuns(rec, (r) => r.cuts && r.cuts.by_spacing && r.cuts.by_spacing["<3s"]),
       nm: avgRuns(rec, (r) => r.nomusic && r.nomusic.head_caught), gap: avgRuns(rec, (r) => r.nomusic && r.nomusic.gap_caught),
-      fpH: avgRuns(rec, (r) => r.fingerprint && r.fingerprint.halves_auc), fpX: avgRuns(rec, (r) => r.fingerprint && r.fingerprint.across_gap_auc) };
+      fpH: avgRuns(rec, (r) => r.fingerprint && r.fingerprint.halves_auc), fpX: avgRuns(rec, (r) => r.fingerprint && r.fingerprint.across_gap_auc), ap5: avgRuns(rec, (r) => r.ap) };
   };
+  // per run, the second check's simple-formula score without → with the fingerprint's comparisons as inputs
+  const fpIn = (k) => { const rs = doneRuns(RK[k]).map((r) => RUNS[r]).filter((r) => r.fingerprint && r.fingerprint.with_inputs_ap != null);
+    return rs.map((r) => `${f3(r.ap)} → ${f3(r.fingerprint.with_inputs_ap)}`).join(", ") + ` (average ${f3(mean(rs.map((r) => r.ap)))} → <b>${f3(mean(rs.map((r) => r.fingerprint.with_inputs_ap)))}</b>)`; };
   const pc = (v) => (v == null ? "–" : Math.round(v * 100) + "%");
   // result files name settings tersely ("MLP 2 layers 64-32, penalty 10", "SVM ... C 0.3"): say them in words
   function plain(s) {
@@ -329,11 +332,13 @@
       res: () => `Fingerprint score per run: ${doneRuns(RK.fp_tj).map((r) => f3(RUNS[r].fingerprint && RUNS[r].fingerprint.halves_auc)).join(", ")}. Slightly better at its job, and it costs the main score: ${runsLine("fp_tj")}` },
     { k: "fp_pv", net: "fp_pv", v: "drop", idea: "Step 3: its own projection too, behind the valve.", why: "Split off even earlier.", what: "Own projection + own time layers, from the encoder's output.",
       res: () => `Fingerprint score per run: ${doneRuns(RK.fp_pv).map((r) => f3(RUNS[r].fingerprint && RUNS[r].fingerprint.halves_auc)).join(", ")}. The main score is identical to step 1, run for run, as it must be: behind the valve, the fingerprint can't change anything else. ${runsLine("fp_pv")}` },
-    { k: "best_div", net: "best_div", v: "pending", idea: "Your notes: the divider rule was never tried on the best network.", why: "Adding the no-music output alone made the best network worse, but that didn't prove the divider rule would.", what: "Best network + no-music output + divider rule.", res: () => (doneRuns(RK.best_div).length ? `${runsLine("best_div")} ${cutsLine("best_div")}` : "Training on the graphics card now.") },
-    { k: "fp_pj", net: "fp_pj", v: "pending", idea: "Your idea 4, the skipped step: own projection + own time layers, trained together.", why: "Your order was valve first, then together, then own projection; own projection was only tried with the valve.", what: "No valve.", res: () => (doneRuns(RK.fp_pj).length ? `Fingerprint score per run: ${doneRuns(RK.fp_pj).map((r) => f3(RUNS[r].fingerprint && RUNS[r].fingerprint.halves_auc)).join(", ")}. ${runsLine("fp_pj")}` : "Queued on the graphics card.") },
-    { k: "shapes", v: "pending", title: "The final formula's shape (3–4 Dec)", idea: "Your notes: why only one hidden layer? Try 1–4 layers with different widths, and other kinds of formula.", why: "", what: "See \"Searching the final formula's shape\".", res: () => "See that section." , link: "formula-search" },
-    { k: "capshapes", v: "pending", title: "The caption model's formula (3–4 Dec)", idea: "Your notes: the caption model's formula is a simple formula over 392 numbers; try neural nets too.", why: "", what: "See \"Searching the caption model's formula\".", res: () => "See that section.", link: "caption-search" },
-    { k: "peak", v: "pending", title: "The 1st peak (3–4 Dec)", idea: "Your question: why do the length inputs use the 2nd and 3rd peak, not the 1st?", why: "", what: "See \"The length problem\".", res: () => "See that section.", link: "length" },
+    { k: "best_div", net: "best_div", v: "drop", idea: "Your notes: the divider rule was never tried on the best network.", why: "Adding the no-music output alone made the best network worse, but that didn't prove the divider rule would.", what: "Best network + no-music output + divider rule.",
+      res: () => (doneRuns(RK.best_div).length ? `${runsLine("best_div")} ${cutsLine("best_div")} No-music caught ${pc(meas("best_div").nm)}. The same trade as on the earlier networks: far fewer false marks at music edges (${n0(meas("best_div").edge)} vs ${n0(meas("best").edge)} for the best network), but a lower main score (simple formula ${f3(mean(simpleRuns(RK.best_div)))} vs ${f3(mean(simpleRuns(RK.best)))}). The rule helps where the marks land, not whether a video is multi-song. Dropped as a candidate; the best network without it stays the candidate.` : "Training on the graphics card now.") },
+    { k: "fp_pj", net: "fp_pj", v: "drop", idea: "Your idea 4, the skipped step: own projection + own time layers, trained together.", why: "Your order was valve first, then together, then own projection; own projection was only tried with the valve.", what: "No valve.",
+      res: () => (doneRuns(RK.fp_pj).length ? `Fingerprint score per run: <b>${doneRuns(RK.fp_pj).map((r) => f3(RUNS[r].fingerprint && RUNS[r].fingerprint.halves_auc)).join(", ")}</b> (0.5 = guessing, 1 = perfect; shared fingerprint about 0.69). The best fingerprint of any wiring, but still far too weak to say \"same song after a pause?\", and on its own it costs the main score: ${runsLine("fp_pj")} One new thing: it is the first wiring where giving the final formula the fingerprint's comparisons <i>helped</i> (second check, simple formula: ${fpIn("fp_pj")}), ending a little above the divider network without a fingerprint (${f3(meas("divider").ap5)}) but well below the best network (${f3(meas("best").ap5)}). Your idea 4 has now been tried in every wiring of one network. The last step in your order, a separate fingerprint model trained on real \"same song across a pause\" examples you marked, is not started.` : "Queued on the graphics card.") },
+    { k: "shapes", v: "done", title: "The final formula's shape (3–4 Dec)", idea: "Your notes: why only one hidden layer? Try 1–4 layers with different widths, and other kinds of formula.", why: "", what: "See \"Searching the final formula's shape\".", res: () => "One hidden layer at penalty 10 (what is live) is right: deeper nets score the same at best and worse otherwise, and every other kind of formula scored lower. Details and every setting in that section.", link: "formula-search" },
+    { k: "capshapes", v: "none", title: "The caption model's formula (3–4 Dec)", idea: "Your notes: the caption model's formula is a simple formula over 392 numbers; try neural nets too.", why: "", what: "See \"Searching the caption model's formula\".", res: () => "No change worth making: the best new caption formula moves the final score by a few thousandths, less than the wobble between training runs. Details in that section.", link: "caption-search" },
+    { k: "peak", v: "none", title: "The 1st peak (3–4 Dec)", idea: "Your question: why do the length inputs use the 2nd and 3rd peak, not the 1st?", why: "", what: "See \"The length problem\".", res: () => "No gain: adding the 1st peak left the score the same or slightly lower on both networks. The table is in that section.", link: "length" },
   ];
   ST.forEach((s) => { const r = s.net && RK[s.net]; s.round = r ? r.round : { bug: 1, formula: 1, together: 3, kind: 4, curves: 4, shapes: 5, capshapes: 5, peak: 5 }[s.k]; s.title = s.title || (r && r.name); });
   const ORDER = [...ST].sort((a, b) => a.round - b.round);
@@ -434,16 +439,26 @@
       SC.final_decision.forEach((r) => { const rec = X.R.find((x) => x.grid === r.recipe); b2.append(h("tr", {}, h("td", {}, plain(r.caption)), h("td", {}, rec ? rec.name : r.recipe), h("td", {}, r.model.startsWith("MLP") ? "small neural net + caption + length" : "simple formula + caption"), h("td", { class: "c", style: heat(r.ap) }, f3(r.ap)), h("td", {}, r.ap_per_run.map(f3).join(", ")))); });
       t2.append(b2);
       out.append(h("h4", {}, "What it does to the final decision"), h("div", { class: "tablewrap" }, t2));
+      const fd = (c, rg) => (SC.final_decision.find((r) => r.caption.startsWith(c) && r.recipe === rg && r.inputs === "BTL") || {}).ap;
+      const top = SC.caption_formulas[0], topLR = SC.caption_formulas.find((r) => r.family === "lr");
+      const newBest = (rg) => Math.max(...SC.final_decision.filter((r) => r.recipe === rg && r.inputs === "BTL" && !/^live|^phase 0/.test(r.caption)).map((r) => r.ap));
+      const weakTop = SC.caption_formulas.slice(0, 5).filter((r) => r.weak > 0).length;
+      $("cs-say").innerHTML = `<p><b>What the caption model is.</b> The caption goes through a small sentence model (it reads many languages) that turns it into 384 numbers describing its meaning. 8 simple rule counts are added (list items, timestamps, "top N", playlist words, number of lines, length, "Artist – Song" dash lines, @handles). Those 392 numbers go into a <b>simple formula</b> (one weight per number, no hidden layer), with its penalty picked automatically by an inner check. It learns from your 441 labelled videos plus about 2,400 "weak" examples: links the app already resolved (2+ songs found = multi, 1 = single), counted at 0.3 of a real label because they are sometimes wrong. It is judged like everything else: held-out scores, never on a video it learned from.</p>
+<p><b>What the search found.</b> On the caption alone, the best was a ${plain(top.name)} at ${f3(top.ap)}, and the best simple formula ${f3(topLR.ap)} (${plain(topLR.name)}). For comparison, the live caption model scores 0.615 alone and the caption score every earlier table used 0.626, on the same 441 videos. ${weakTop} of the top 5 used the weak examples, so those clearly help. Bigger and deeper nets did not: the best were one layer with a strong penalty.</p>
+<p><b>What it does to the final decision</b> (small neural net + caption + length): on the app's network, the live caption model gives ${f3(fd("live", "base"))}, the best new caption formula ${f3(newBest("base"))}; on the best network ${f3(fd("live", "v2+ctx6+sections"))} vs ${f3(newBest("v2+ctx6+sections"))}. Differences of a few thousandths, inside the wobble. <b>So the caption model's formula is not the bottleneck</b>; nothing to change there. One side finding: the live caption model gives the final formula a slightly better score than the older caption numbers the tables on this page use (app's network ${f3(fd("live", "base"))} vs ${f3(fd("phase 0", "base"))}), so every final-formula score here is, if anything, a little pessimistic, and equally so for every network.</p>`;
     } else $("cs-out").innerHTML = "<p class='muted'>The caption search is still running.</p>";
     // the fingerprint, every version
     const FPR = ["inside_fp", "inside_fp05", "inside_valve", "divider_fp", "divider_fp05", "fp_tv", "fp_tj", "fp_pv", "fp_pj"];
+    const FPL = { inside_fp: "Inside rule · shared · strong lesson", inside_fp05: "Inside rule · shared · quiet lesson", inside_valve: "Inside rule · 2 own layers · valve",
+      divider_fp: "Divider rule · shared · strong lesson", divider_fp05: "Divider rule · shared · quiet lesson", fp_tv: "Divider · own time layers · valve",
+      fp_tj: "Divider · own time layers · together", fp_pv: "Divider · own projection + time layers · valve", fp_pj: "Divider · own projection + time layers · together" };
     const fpRows = [];
-    FPR.forEach((k) => { const rec = RK[k], rs = doneRuns(rec).map((r) => RUNS[r].fingerprint).filter(Boolean); fpRows.push({ id: k, label: rec.name.replace(/^… \+ /, "").replace("Divider network + ", "divider + "), aps: rs.map((f) => f.halves_auc), ghost: rs.map((f) => f.across_gap_auc) }); });
-    apPlot($("fp-chart"), fpRows, { lo: 0.5, hi: 1.0, noBand: true, labelW: 430, plotW: 360, minW: 700, onClick: (k) => openStory(k, true) });
+    FPR.forEach((k) => { const rec = RK[k], rs = doneRuns(rec).map((r) => RUNS[r].fingerprint).filter(Boolean); fpRows.push({ id: k, label: FPL[k], aps: rs.map((f) => f.halves_auc), ghost: rs.map((f) => f.across_gap_auc) }); });
+    apPlot($("fp-chart"), fpRows, { lo: 0.5, hi: 1.0, noBand: true, labelW: 330, plotW: 380, minW: 700, onClick: (k) => openStory(k, true) });
     $("fp-chart").prepend(h("p", { class: "note", style: "margin:0 0 4px" }, "Filled: halves vs different songs (the hard case). Hollow: across a pause (the easy case). 0.5 = coin flip, 1.0 = perfect."));
     const rows2 = [{ id: "divider", label: "Divider network, no fingerprint", aps: simpleRuns(RK.divider) }];
-    FPR.forEach((k) => { const rec = RK[k]; rows2.push({ id: k, label: rec.name.replace(/^… \+ /, "").replace("Divider network + ", "divider + "), aps: simpleRuns(rec), ghost: doneRuns(rec).map((r) => RUNS[r].fingerprint && RUNS[r].fingerprint.with_inputs_ap).filter((v) => v != null) }); });
-    apPlot($("fp-chart2"), rows2, { labelW: 430, plotW: 360, minW: 700, onClick: (k) => openStory(k, true) });
+    FPR.forEach((k) => { const rec = RK[k]; rows2.push({ id: k, label: FPL[k], aps: simpleRuns(rec), ghost: doneRuns(rec).map((r) => RUNS[r].fingerprint && RUNS[r].fingerprint.with_inputs_ap).filter((v) => v != null) }); });
+    apPlot($("fp-chart2"), rows2, { labelW: 330, plotW: 380, minW: 700, onClick: (k) => openStory(k, true) });
     // the 1st-peak test
     const PT = E.peak_test, ps = $("peak-say");
     if (PT && PT.rows && PT.rows.length) {
@@ -501,5 +516,51 @@
     X.DICT.forEach(([a, b, c]) => tb.append(h("tr", {}, h("td", {}, a), h("td", {}, b), h("td", {}, c))));
   })();
 
-  drawMatrix(); drawBoard(); drawStory(); window.EXPPAGE.render2();
+  // ------------------------------------------------------------------ "in short", the status cards, the fingerprint and the ending
+  window.EXPPAGE.render3 = function () {
+    const live = ap("app", "BTL", "mlp"), before = ap("app", "B", "simple"), best = ap("best", "BTL", "mlp");
+    const nNet = new Set(X.R.flatMap((r) => doneRuns(r))).size;
+    const SV = E.shapes_verdict || {}, SC = E.shapes_caption || {};
+    const nForm = GRID.length + (SV.rows || []).length + (SC.caption_formulas || []).length + (SC.final_decision || []).length;
+    const FPK = ["inside_fp", "inside_fp05", "inside_valve", "divider_fp", "divider_fp05", "fp_tv", "fp_tj", "fp_pv", "fp_pj"];
+    const fpOf = (k, f) => doneRuns(RK[k]).map((r) => RUNS[r].fingerprint && RUNS[r].fingerprint[f]).filter((v) => v != null);
+    const fpH = FPK.flatMap((k) => fpOf(k, "halves_auc")), fpX = FPK.flatMap((k) => fpOf(k, "across_gap_auc"));
+    const lo = Math.min(...fpH), hi = Math.max(...fpH);
+    const avgFp = (k) => f3(mean(fpOf(k, "halves_auc")));
+
+    // status cards
+    const st = $("status"); st.innerHTML = "";
+    [["var(--ok)", "Live in the app", f3(live), `The app's network + the small neural net over the basic inputs, caption model and length. Before 2 December (simple formula): ${f3(before)}.`, "#stories"],
+     ["var(--c-det)", "Best so far (not live)", f3(best), "The network trained on clean pieces, real pauses, longer context and your marked sections, with the same final formula.", "#where"],
+     ["var(--c-multi)", "Networks trained", String(nNet), "Every one shown as a dot on the scoreboard; most ideas trained 3 times.", "#scoreboard"],
+     ["var(--c-review)", "Final formulas scored", nForm.toLocaleString("en"), "Every formula × input combination × network, plus the two shape searches.", "#all"]]
+      .forEach(([c, t, n, txt, href]) => { const a = h("a", { class: "card", href, style: `--part:${c}` }); a.innerHTML = `<h4>${t}</h4><div class="big-num">${n}</div><p class="what">${txt}</p>`; st.append(a); });
+
+    // in short
+    $("inshort").innerHTML = [
+      `<b>What is live</b> (since 2 December): the app's own network, with a small neural net (1 hidden layer of 16) as the final formula over the 16 basic inputs + the caption model + length. Score <b>${f3(live)}</b> (it was ${f3(before)} before).`,
+      `<b>Best so far, not live:</b> a network trained on clean pieces, real pauses, longer context and your marked sections scores <b>${f3(best)}</b> with the same final formula. Its training runs wobble a lot, so it needs a check on the app's own videos, and your yes, before anything changes.`,
+      `<b>Your questions from 3 December, answered by tests:</b> 2–4 hidden layers and other kinds of formula (forests, boosted trees and more) were no better than the live one-layer net; the caption model's formula is not the bottleneck; the 1st peak adds nothing; the divider rule on the best network gives cleaner marks but a lower score.`,
+      `<b>The fingerprint</b> (your idea 4) was tried in every wiring inside one network. At telling two halves of one song from two different songs it scored ${f3(lo)} to ${f3(hi)} (0.5 = guessing, 1 = perfect): too weak to rely on.`,
+      `<b>Size is not the limit:</b> wider and bigger networks scored the same or lower. What helped was better training material: your marked sections, real pauses, and seeing further.`,
+    ].map((t) => `<li>${t}</li>`).join("");
+
+    // the fingerprint, in words
+    const pjIn = mean(fpOf("fp_pj", "with_inputs_ap")), pjAp = avgRuns(RK.fp_pj, (r) => r.ap);
+    $("fp-say").innerHTML = `<p><b>What it shows.</b> At the real job, telling the two halves of one song from two different songs, every wiring and every run scored between <b>${f3(lo)}</b> and <b>${f3(hi)}</b>, where 0.5 is guessing. The easy case, two different songs with a pause between them, scored ${f3(Math.min(...fpX))} to ${f3(Math.max(...fpX))}, but in the made-up clips a pause usually means a new song, so that case can be passed by noticing the pause rather than the music.</p>
+<p>Giving the fingerprint more layers of its own did not help it while it sat behind the valve (own time layers ${avgFp("fp_tv")}, own projection too ${avgFp("fp_pv")}). Training it together with the rest helped it a little (${avgFp("fp_tj")} and ${avgFp("fp_pj")}), and lowered the network's own score each time (second chart). The one bright spot: with its own projection and trained together, its comparisons helped the final formula for the first time (${f3(pjAp)} → ${f3(pjIn)}). That is still well below the best network without any fingerprint (${f3(meas("best").ap5)}).</p>
+<p><b>Conclusion.</b> Inside one network, trained on made-up clips, the fingerprint doesn't get good enough to answer "is this the same song after the pause?". The last step in your order is a separate fingerprint model trained on real examples where you marked one song continuing after a pause. It has not been started.</p>`;
+
+    // where it ends up
+    $("where-box").innerHTML = `<div class="tablewrap"><table class="where"><thead><tr><th>What</th><th>Status</th><th>Why</th></tr></thead><tbody>
+<tr><td>The app's network + small neural net (1 layer of 16) over basic inputs, caption model and length</td><td><b>Live</b> since 2 December</td><td>${f3(live)}. The shape search confirmed this final formula: nothing deeper or different scored higher.</td></tr>
+<tr><td>Clean pieces + real pauses + longer context + your sections, with the same final formula</td><td><b>Proposed next</b>, waiting for your yes</td><td>${f3(best)}, the best of every network. Before it goes live: train it once more on all your current labels, run it over the app's stored videos next to the live model (the same check done before 2 December), show you what it would flag differently, then switch only if you agree.</td></tr>
+<tr><td>Divider rule + no-music output</td><td>Kept for later</td><td>By far the fewest false marks at music edges and the best no-music output, but a lower main score, on every network it was tried on. Worth it if exact song-change marks start to matter (for example, cutting a video into its songs).</td></tr>
+<tr><td>A separate fingerprint model</td><td>Not started</td><td>The last step of your idea 4. Needs real "same song after a pause" examples; these could come from your section marks, where one song has sections on both sides of a pause.</td></tr>
+<tr><td>Rapid-fire clips, bigger and wider networks, a shared fingerprint, labels per 60-s crop, the link source, the 1st peak, deeper final formulas, trees and other formula kinds</td><td>Dropped</td><td>Each scored the same or lower; details in its story above.</td></tr>
+</tbody></table></div>
+<p class="note">Nothing on this page changed the app. The live model changes only when you say yes.</p>`;
+  };
+
+  drawMatrix(); drawBoard(); drawStory(); window.EXPPAGE.render2(); window.EXPPAGE.render3();
 })();
