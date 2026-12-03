@@ -270,7 +270,7 @@
 
 <!-- ======================================================================= -->
 <h2 id="caption-search"><span class="names">scripts/caption_shapes_lab.py · shapes_caption.json</span>Searching the caption model's formula</h2>
-<p>The caption model's formula was a simple formula over the sentence model's 384 numbers + the 8 rules. The same question applies: would a small neural net do better? Tried: the simple formula at 7 penalties and 9 neural-net shapes (1 to 4 layers, 16 to 256 units) at 4 penalties, each with and without the weak labels. Scored first on the caption alone, then the best few were plugged into the final formula, because that's what matters.</p>
+<p>The caption model's formula was a simple formula over the sentence model's 384 numbers + the 8 rules. The same question applies: would a small neural net do better? Tried: the simple formula at 9 penalties and 9 neural-net shapes (1 to 4 layers, 16 to 256 units) at 4 penalties, each with and without the weak labels. Scored first on the caption alone, then the best few were plugged into the final formula, because that's what matters.</p>
 <figure class="diagram"><div id="cs-out"></div></figure>
 <div id="cs-say"></div>
 
@@ -285,7 +285,8 @@
   <p id="len-say" style="margin:4px 0 0"></p>
   <figcaption>Teaching example with a made-up single-song curve (not a real video): the same kind of music, just longer.</figcaption>
 </figure>
-<p>The 4 length inputs were added on 2 December to tell the formula "this is a long video, and here is how many <i>strong</i> peaks it has": the video's length, the heights of the <b>2nd and 3rd strongest</b> peaks, and strong peaks per minute. <b>Why the 2nd and 3rd and not the 1st:</b> a long single usually has one strong false peak, so what separates it from a real multi is whether a <i>second</i> and <i>third</i> strong peak exist. And the 1st peak was assumed to be already covered by "chance at least one change", which is dominated by the strongest peak.</p>
+<p>The 4 length inputs were added on 2 December to tell the formula "this is a long video, and here is how many <i>strong</i> peaks it has": the video's length, the heights of the <b>2nd and 3rd strongest</b> peaks, and strong peaks per minute. <b>Why the 2nd and 3rd and not the 1st:</b> a long single usually has one strong false peak, so what separates it from a real multi is whether a <i>second</i> and <i>third</i> strong peak exist. The 1st peak was left out on the assumption that "chance at least one change" already carries it, since that input is dominated by the strongest peak.</p>
+<p><b>Checking that assumption (your question):</b> it was only partly true. Over the 441 videos, ranking them by the 1st peak and ranking them by "chance at least one change" agree only moderately (rank agreement 0.60, where 1.0 would mean the same order). So the 1st peak isn't a pure copy, and it was worth testing. It was added as a 5th length input and everything re-scored the same way as the rest of this page:</p>
 <div id="peak-say"></div>
 
 <!-- ======================================================================= -->

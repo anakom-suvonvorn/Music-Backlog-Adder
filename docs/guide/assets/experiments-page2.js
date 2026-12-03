@@ -456,10 +456,16 @@
         b.append(h("tr", {}, h("td", {}, rec ? rec.name : rg), h("td", {}, P.MODELW[m]), h("td", { class: "c" }, f3(a.ap)), h("td", { class: "c", style: heat(c.ap) }, f3(c.ap) + ` (${c.ap >= a.ap ? "+" : "−"}${Math.abs(c.ap - a.ap).toFixed(3)})`), h("td", {}, a.per_run.map((v, i) => `${f3(v)} → ${f3(c.per_run[i])}`).join(", "))));
       }));
       t.append(b); ps.innerHTML = ""; ps.append(h("div", { class: "tablewrap" }, t));
+      const d = (rg, m) => { const rs = PT.rows.filter((r) => r.recipe === rg && r.model === m); const a = rs.find((r) => !r.inputs.includes("1st")), c = rs.find((r) => r.inputs.includes("1st")); return a && c ? c.ap - a.ap : null; };
+      const diffs = ["base", "v2+ctx6+sections"].flatMap((rg) => ["mlp", "simple"].map((m) => d(rg, m))).filter((v) => v != null);
+      const best = Math.max(...diffs);
+      ps.append(h("p", {}, best <= 0.003
+        ? `Result: no gain anywhere (changes between ${diffs.map((v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(3)).sort().join(", ")}, all smaller than what a retrain moves on its own). The 1st peak adds nothing the other inputs don't already say, so the length inputs stay as they are. The real cure for the length problem is more labelled long videos of both kinds: with only 41 videos of 2–4 minutes (10 multi-song), no formula can learn the difference well.`
+        : `Result: the 1st peak helps by up to ${best.toFixed(3)}; see the table.`));
     } else ps.innerHTML = "<p class='muted'>The 1st-peak test is still running.</p>";
     // length bars (from the 2 December check of the app's network; DETECTOR_ROADMAP section 9)
     const lb = $("len-bars"); lb.innerHTML = "";
-    [["under 30 s", 0.02], ["30–60 s", 0.07], ["1–2 min", 0.08], ["2–4 min (41 videos)", 0.26]].forEach(([l, v], i) => lb.append(h("div", { style: "display:grid;grid-template-columns:1fr 54px;gap:2px 8px;align-items:center;font-size:13.5px;margin:8px 0" },
+    [["under 30 s", 0.02], ["30–60 s", 0.07], ["1–2 min", 0.08], ["2–4 min (31 single-song videos)", 0.26]].forEach(([l, v], i) => lb.append(h("div", { style: "display:grid;grid-template-columns:1fr 54px;gap:2px 8px;align-items:center;font-size:13.5px;margin:8px 0" },
       h("span", { style: "grid-column:1 / -1" }, l), h("div", { style: "height:16px;background:var(--panel-2);border-radius:4px;position:relative" }, h("div", { style: `position:absolute;left:0;top:0;bottom:0;width:${(v / 0.3) * 100}%;background:${i === 3 ? "var(--warn)" : "var(--c-det)"};border-radius:4px` })), h("b", { style: "text-align:right" }, pc(v)))));
   };
 
