@@ -26,15 +26,25 @@ sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 
 from app import config  # noqa: E402
-from app.multisong.detector import model, signals  # noqa: E402
+from app.multisong.detector import caption, model, signals  # noqa: E402
 
 FEATS = config.DATA_DIR / "detector" / "features"
 VIDEO_KINDS = ("ig_reel", "ig_post", "yt_video", "yt_shorts", "yt_music")
 
 
+LIVE_CAPTION = caption.WEIGHTS
+
+
 def use(folder: Path) -> None:
+    """Point the app's scoring path at a model folder. A staged verdict may have been trained on a
+    retrained caption model (detector_train puts it in <folder>/caption_staged and installs it only
+    together with that verdict), so score it with that one too, as the app will after the swap."""
     model._ONNX, model._META = folder / "detector.onnx", folder / "meta.json"
     model._loaded.update(mtime=None, session=None, meta=None)
+    staged_cap = folder / "caption_staged" / "caption_lr.json"
+    caption.WEIGHTS = staged_cap if staged_cap.exists() else LIVE_CAPTION
+    caption._loaded.update(key=None)
+    print(f"  caption weights: {caption.WEIGHTS}", flush=True)
 
 
 def auc(y, s) -> float | None:
