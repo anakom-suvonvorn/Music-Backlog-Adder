@@ -333,6 +333,7 @@ Queue: GPU `run_ideas.sh` after `run_v2combo.sh`; CPU `combo_kind` after the v2 
 | v2 | 0.732 +/-0.010 | MLP B+T+N 0.757 | 26 |
 | v2 + `--tcn-layers 6` (idea 3) | **0.736** +/-0.016 | **MLP B+T+N 0.760** (LR B+T+N 0.752 vs v2's 0.738) | 28 |
 | v2 + `--section-pieces 0.3` (idea 5) | **0.735** +/-0.004 | MLP B+C+T+N+L+K 0.752 (LR B+T 0.742) | 24 |
+| **v2 + ctx6 + sections (`v2cs`)** | (rescore pending) | **MLP B+T+L+K 0.770**, B+C+T+N 0.769, B+T+N+K 0.768; **LR B+T 0.756** (best of every grid so far) | |
 | v2 + `--nomusic-head` | 0.732 +/-0.007 | MLP B+C+T+L+K 0.753 | 23 |
 | v2 + `--width 160` | 0.724 | MLP B+T+L+K 0.751 | 27 |
 | divider (v4d, shared fingerprint off) | 0.707 | (§11) | 5 |
