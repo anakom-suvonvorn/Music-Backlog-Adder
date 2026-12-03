@@ -40,7 +40,7 @@ from scripts import caption_lab, caption_train, combo_lab as cl, detector_train 
 
 warnings.filterwarnings("ignore", category=ConvergenceWarning)
 OUTDIR = cl.OUT / "caption_oof"
-LR_CS = (0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0)
+LR_CS = (0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0)
 SHAPES = [(16,), (64,), (256,), (64, 32), (128, 64), (256, 128), (128, 64, 32), (256, 128, 64), (128, 64, 32, 16)]
 ALPHAS = (0.01, 0.1, 1.0, 10.0)
 WEAK = (0.0, 0.3)
