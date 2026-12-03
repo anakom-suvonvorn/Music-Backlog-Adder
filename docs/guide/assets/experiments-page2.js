@@ -17,6 +17,18 @@
       fpH: avgRuns(rec, (r) => r.fingerprint && r.fingerprint.halves_auc), fpX: avgRuns(rec, (r) => r.fingerprint && r.fingerprint.across_gap_auc) };
   };
   const pc = (v) => (v == null ? "–" : Math.round(v * 100) + "%");
+  // result files name settings tersely ("MLP 2 layers 64-32, penalty 10", "SVM ... C 0.3"): say them in words
+  function plain(s) {
+    return String(s)
+      .replace(/^MLP (\d) layers? ([\d-]+)/, (_, n, w) => `neural net, ${n} hidden layer${n > 1 ? "s" : ""} of ${w.split("-").join(", ")}`)
+      .replace(/penalty (\d+\.\d+)/g, (_, v) => "penalty " + (+v >= 10 ? Math.round(+v) : (+v).toFixed(1)))
+      .replace(/SVM \(curved boundary\) C ([\d.]+)/, (_, c) => `curved-boundary formula, penalty ${+(1 / c).toFixed(1)}`)
+      .replace(/nearest neighbours k (\d+)/, "nearest neighbours: vote of the $1 most similar videos")
+      .replace(/depth any/, "no depth limit").replace(/depth (\d)/, "$1 levels deep").replace(/leaf (\d+)/, "at least $1 videos per end box")
+      .replace(/boosted trees (\d) levels deep/, "boosted trees, $1 levels deep")
+      .replace("any MLP shape", "any neural net shape").replace("; int8 encoder", "")
+      .replace("phase 0 caption score (what every earlier table used)", "the caption score every earlier table used (from the first caption tests)");
+  }
   const n0 = (v) => (v == null ? "–" : Math.round(v));
 
   // ------------------------------------------------------------------ made-up clip demo
@@ -371,7 +383,7 @@
         const b = h("tbody");
         shapes.forEach((sh) => {
           const tr = h("tr", {}, h("td", {}, `${sh.split("-").length} layer${sh.includes("-") ? "s" : ""}: ${sh}`));
-          pens.forEach((p) => { const r = rows.find((x) => x.family === "mlp" && x.shape.join("-") === sh && x.penalty === p); tr.append(h("td", { class: "c", style: heat(r && r.ap), title: r ? r.ap_per_run.map(f3).join(", ") : "" }, r ? f3(r.ap) : "–")); });
+          pens.forEach((p) => { const r = rows.find((x) => x.family === "mlp" && x.shape.join("-") === sh && x.penalty === p); tr.append(h("td", { class: "c", style: heat(r && r.ap), title: r ? plain(r.name) + ": " + r.ap_per_run.map(f3).join(", ") : "" }, r ? f3(r.ap) : "–")); });
           b.append(tr);
         });
         t.append(b);
@@ -379,14 +391,34 @@
         const FAM = [["lr", "Simple formula"], ["mlp", "Small neural net"], ["forest", "Random forest"], ["extra", "Extra-random trees"], ["boost", "Boosted trees"], ["svm", "Curved boundary (SVM)"], ["knn", "Nearest neighbours"]];
         const tf = h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, "Kind of formula"), h("th", {}, "Best setting"), h("th", {}, "Score"), h("th", {}, "Each training run"))));
         const bb = h("tbody");
-        FAM.forEach(([f, n]) => { const r = rows.filter((x) => x.family === f).sort((a, b2) => b2.ap - a.ap)[0]; if (r) bb.append(h("tr", {}, h("td", {}, n), h("td", {}, r.name), h("td", { class: "c", style: heat(r.ap) }, f3(r.ap)), h("td", {}, r.ap_per_run.map(f3).join(", ")))); });
+        FAM.forEach(([f, n]) => { const r = rows.filter((x) => x.family === f).sort((a, b2) => b2.ap - a.ap)[0]; if (r) bb.append(h("tr", {}, h("td", {}, n), h("td", {}, plain(r.name)), h("td", { class: "c", style: heat(r.ap) }, f3(r.ap)), h("td", {}, r.ap_per_run.map(f3).join(", ")))); });
         tf.append(bb); fam.append(h("h4", {}, "Best of each kind (fixed setting, best of its settings)"), h("div", { class: "tablewrap" }, tf));
       };
       pick.addEventListener("change", draw); draw();
       const fair = $("fs-fair"), FS = SV.fair_summary || {};
       const rows = [];
-      Object.entries(FS).forEach(([k, v]) => { const [rg, inp, choice] = k.split(" | "), rec = X.R.find((r) => r.grid === rg); rows.push({ label: `${rec ? rec.name : rg}: ${choice}`, aps: v.per_run }); });
+      Object.entries(FS).forEach(([k, v]) => { const [rg, inp, choice] = k.split(" | "), rec = X.R.find((r) => r.grid === rg); rows.push({ label: `${rec ? rec.name : rg}: ${plain(choice)}`, aps: v.per_run }); });
       if (rows.length) apPlot(fair, rows, { labelW: 470, plotW: 330, minW: 700, label: "Fair pick" });
+      // best per depth x penalty, and the words, all from the file
+      const say = $("fs-say"); say.innerHTML = "";
+      [["base", "BTL"], ["v2+ctx6+sections", "BTL"]].forEach(([rg, inp]) => {
+        const rr = SV.rows.filter((r) => r.recipe === rg && r.inputs === inp), m = rr.filter((r) => r.family === "mlp");
+        const pens = [...new Set(m.map((r) => r.penalty))].sort((a, b) => a - b), rec = X.R.find((r) => r.grid === rg);
+        const t = h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, "Hidden layers (best width)"), ...pens.map((p) => h("th", {}, `penalty ${p}`)))));
+        const b = h("tbody");
+        [1, 2, 3, 4].forEach((dpt) => { const tr = h("tr", {}, h("td", {}, `${dpt} layer${dpt > 1 ? "s" : ""}`)); pens.forEach((p) => { const best = m.filter((r) => r.shape.length === dpt && r.penalty === p).sort((a, c) => c.ap - a.ap)[0]; tr.append(h("td", { class: "c", style: heat(best && best.ap), title: best ? plain(best.name) : "" }, best ? f3(best.ap) : "–")); }); b.append(tr); });
+        t.append(b);
+        say.append(h("h4", {}, `${rec ? rec.name : rg}, ${W(inp)}: the best of each depth at each penalty`), h("div", { class: "tablewrap" }, t));
+      });
+      const FS2 = SV.fair_summary, g = (rg, c) => (FS2[`${rg} | BTL | ${c}`] || {}).ap;
+      const c1 = "1 layer of 8 or 16 (as before)", cA = "any MLP shape (1-4 layers)", cS = "simple formula, penalty picked";
+      const anyPicks = SV.fair.filter((f) => f.choice === cA).flatMap((f) => f.picked), deep = anyPicks.filter((p) => !/1 layer/.test(p)).length;
+      const weakP = anyPicks.filter((p) => +(p.match(/penalty ([\d.]+)/) || [0, 10])[1] < 10).length;
+      const p = h("div"); p.innerHTML = `<p><b>What it shows.</b> At the penalty that works best (10), one to four hidden layers score the same, within a few thousandths: extra layers add nothing. With a weaker penalty, deeper nets get <i>worse</i> (they have more numbers to bend around the 441 videos, and memorise them). With a stronger one, deeper nets collapse (the penalty pushes every number to zero and the output stops depending on the video). Only one hidden layer is safe across the whole range.</p>
+<p><b>The fair test.</b> A table like the one above is optimistic: it shows the best setting <i>after</i> seeing the held-out scores. To be fair, the setting has to be chosen using only the training part of each split, then judged on the held-out part. Letting it choose among <b>every</b> shape and penalty gave ${f3(g("base", cA))} on the app's network and ${f3(g("v2+ctx6+sections", cA))} on the best network, worse than choosing among the few one-layer options (${f3(g("base", c1))} and ${f3(g("v2+ctx6+sections", c1))}). With only 441 videos, choosing among many options picks whichever got lucky on the check: of its ${anyPicks.length} choices (one per split and training run), ${deep} were deeper nets and ${weakP} had a weaker penalty than 10, and together they scored lower. The simple formula with its penalty chosen the same way: ${f3(g("base", cS))} and ${f3(g("v2+ctx6+sections", cS))}, on the best network as good as the neural net.</p>
+<p><b>Other kinds of formula.</b> Random forest, extra-random trees, boosted trees, a curved-boundary formula and nearest neighbours were all below the small neural net in every case (best of each kind in the table above). Trees split the inputs into boxes and need many examples per box; 441 videos with 90 multi-song ones are too few.</p>
+<p><b>So:</b> the one-layer net the app uses is the right shape. Deeper didn't help and is riskier. The penalty (10) is right too.</p>`;
+      say.append(p);
     } else $("fs-fam").innerHTML = "<p class='muted'>The shape search is still running.</p>";
     // caption formula shapes
     const SC = E.shapes_caption;
@@ -394,12 +426,12 @@
       const out = $("cs-out");
       const t = h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, "Caption formula"), h("th", {}, "Caption alone: score"), h("th", {}, "Each re-split"))));
       const b = h("tbody");
-      SC.caption_formulas.slice(0, 15).forEach((r) => b.append(h("tr", {}, h("td", {}, r.name), h("td", { class: "c" }, f3(r.ap)), h("td", {}, r.ap_per_resplit.map(f3).join(", ")))));
+      SC.caption_formulas.slice(0, 15).forEach((r) => b.append(h("tr", {}, h("td", {}, plain(r.name)), h("td", { class: "c" }, f3(r.ap)), h("td", {}, r.ap_per_resplit.map(f3).join(", ")))));
       t.append(b);
       out.append(h("h4", {}, `The caption alone: top 15 of ${SC.caption_formulas.length} formulas (your ${SC.n_real} labelled videos, ${SC.repeats} re-splits)`), h("div", { class: "tablewrap" }, t));
       const t2 = h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, "Caption score from"), h("th", {}, "Network"), h("th", {}, "Final formula"), h("th", {}, "Score"), h("th", {}, "Each training run"))));
       const b2 = h("tbody");
-      SC.final_decision.forEach((r) => { const rec = X.R.find((x) => x.grid === r.recipe); b2.append(h("tr", {}, h("td", {}, r.caption), h("td", {}, rec ? rec.name : r.recipe), h("td", {}, r.model.startsWith("MLP") ? "small neural net + caption + length" : "simple formula + caption"), h("td", { class: "c", style: heat(r.ap) }, f3(r.ap)), h("td", {}, r.ap_per_run.map(f3).join(", ")))); });
+      SC.final_decision.forEach((r) => { const rec = X.R.find((x) => x.grid === r.recipe); b2.append(h("tr", {}, h("td", {}, plain(r.caption)), h("td", {}, rec ? rec.name : r.recipe), h("td", {}, r.model.startsWith("MLP") ? "small neural net + caption + length" : "simple formula + caption"), h("td", { class: "c", style: heat(r.ap) }, f3(r.ap)), h("td", {}, r.ap_per_run.map(f3).join(", ")))); });
       t2.append(b2);
       out.append(h("h4", {}, "What it does to the final decision"), h("div", { class: "tablewrap" }, t2));
     } else $("cs-out").innerHTML = "<p class='muted'>The caption search is still running.</p>";
@@ -412,6 +444,19 @@
     const rows2 = [{ id: "divider", label: "Divider network, no fingerprint", aps: simpleRuns(RK.divider) }];
     FPR.forEach((k) => { const rec = RK[k]; rows2.push({ id: k, label: rec.name.replace(/^… \+ /, "").replace("Divider network + ", "divider + "), aps: simpleRuns(rec), ghost: doneRuns(rec).map((r) => RUNS[r].fingerprint && RUNS[r].fingerprint.with_inputs_ap).filter((v) => v != null) }); });
     apPlot($("fp-chart2"), rows2, { labelW: 430, plotW: 360, minW: 700, onClick: (k) => openStory(k, true) });
+    // the 1st-peak test
+    const PT = E.peak_test, ps = $("peak-say");
+    if (PT && PT.rows && PT.rows.length) {
+      const t = h("table", { class: "matrix" }, h("thead", {}, h("tr", {}, h("th", {}, "Network"), h("th", {}, "Final formula"), h("th", {}, "Caption + length (as live)"), h("th", {}, "… + the 1st peak"), h("th", {}, "Each training run (without → with)"))));
+      const b = h("tbody");
+      ["base", "v2+ctx6+sections"].forEach((rg) => ["mlp", "simple"].forEach((m) => {
+        const rs = PT.rows.filter((r) => r.recipe === rg && r.model === m), a = rs.find((r) => !r.inputs.includes("1st")), c = rs.find((r) => r.inputs.includes("1st"));
+        if (!a || !c) return;
+        const rec = X.R.find((r) => r.grid === rg);
+        b.append(h("tr", {}, h("td", {}, rec ? rec.name : rg), h("td", {}, P.MODELW[m]), h("td", { class: "c" }, f3(a.ap)), h("td", { class: "c", style: heat(c.ap) }, f3(c.ap) + ` (${c.ap >= a.ap ? "+" : "−"}${Math.abs(c.ap - a.ap).toFixed(3)})`), h("td", {}, a.per_run.map((v, i) => `${f3(v)} → ${f3(c.per_run[i])}`).join(", "))));
+      }));
+      t.append(b); ps.innerHTML = ""; ps.append(h("div", { class: "tablewrap" }, t));
+    } else ps.innerHTML = "<p class='muted'>The 1st-peak test is still running.</p>";
     // length bars (from the 2 December check of the app's network; DETECTOR_ROADMAP section 9)
     const lb = $("len-bars"); lb.innerHTML = "";
     [["under 30 s", 0.02], ["30–60 s", 0.07], ["1–2 min", 0.08], ["2–4 min (41 videos)", 0.26]].forEach(([l, v], i) => lb.append(h("div", { style: "display:grid;grid-template-columns:1fr 54px;gap:2px 8px;align-items:center;font-size:13.5px;margin:8px 0" },
