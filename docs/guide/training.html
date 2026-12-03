@@ -116,9 +116,23 @@
 <h2 id="notebook">The lab notebook: every change, before and after</h2>
 <p>Training runs found on disk <span class="badge-gen">generated <span data-gen-date></span></span> (the live model, plus any trial runs written to a separate folder with <code>--out</code>):</p>
 <div id="runs"></div>
-<p>The December 2026 experiments (phases 0–2 and the bigger networks) are explained in full, with a map of what each one changed, on <a href="experiments.html">The detector experiments, explained</a>.</p>
-<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY and NEXT_SESSION, 2026-12-02</span>:</p>
+<p>The December 2026 experiments (phases 0–2, the bigger networks, the combinations and your labelling ideas) are explained in full, with a map of what each one changed, on <a href="experiments.html">The detector experiments, explained</a>.</p>
+<p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY, NEXT_SESSION and the roadmap, 2026-12-03</span>:</p>
 <div class="timeline" style="--part:var(--c-det)">
+  <div class="ev"><div class="when">2026-12-03 · your labelling-time ideas · measured, nothing live changed</div><b>Longer context + your marked sections: the best network yet</b>
+    <p>Each 3 seeds, on the v2 recipe (clean pieces + real talk). "Simple" is the old weighted-sum verdict; "MLP" the best mix of the live kind of verdict:</p>
+    <div class="tablewrap"><table><thead><tr><th>Change</th><th class="num">Simple</th><th class="num">MLP</th></tr></thead><tbody>
+      <tr><td>v2, for reference</td><td class="num">0.732</td><td class="num">0.757</td></tr>
+      <tr><td>Link source as a verdict input</td><td class="num">—</td><td class="num">no gain</td></tr>
+      <tr><td>6 time layers (±32 s)</td><td class="num">0.736</td><td class="num">0.760</td></tr>
+      <tr><td>Your marked sections as splice pieces</td><td class="num">0.735</td><td class="num">0.752</td></tr>
+      <tr><td><b>Both together</b></td><td class="num"><b>0.748</b></td><td class="num"><b>0.770</b></td></tr>
+      <tr><td>Both + no-music head</td><td class="num">0.732</td><td class="num">0.761</td></tr>
+      <tr><td>Fingerprint with its own branch (3 ways, divider recipe)</td><td class="num">0.686–0.701</td><td class="num">0.738</td></tr>
+    </tbody></table></div>
+    <p>Also: the labelling page can show the detector's curves (checkbox under the timeline). Candidate for the next real model: v2 + longer context + sections with the MLP verdict; your call. (roadmap §12)</p></div>
+  <div class="ev"><div class="when">2026-12-02 evening · combinations · live (D38)</div><b>A smarter verdict, once it gets the right clues together</b>
+    <p>Your note: ideas had been tried one at a time. A grid of every verdict formula × every mix of extra clues found that the MLP with the caption sentence model <i>and</i> length beats the old formula (0.738 vs 0.720), though neither helps alone. Live since 21:00: same network, MLP verdict over 21 inputs. On the app's own data: single-song videos flagged 7.9% → 5.6%. Also filled in the missing seeds (v2 0.732 over 3, the divider 0.707) and found that the shelf items trained together are worse (0.699). (D38, roadmap §11)</p></div>
   <div class="ev"><div class="when">2026-12-02 · your bigger-network ideas · measured, nothing live changed</div><b>Does a bigger network help? No.</b>
     <p>Your ideas: more numbers per moment (96 → 160), an extra non-pooling layer pair after each encoder stage, two projection steps. Each recipe trained 3 times (different seeds), averaged:</p>
     <div class="tablewrap"><table><thead><tr><th>Network</th><th class="num">Weights</th><th class="num">Verdict AP</th><th class="num">Changes found / precision</th><th class="num">Singles with talk flagged</th></tr></thead><tbody>

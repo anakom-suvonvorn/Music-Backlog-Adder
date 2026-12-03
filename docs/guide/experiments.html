@@ -49,7 +49,7 @@
 <span class="kicker">14 · Multi-song videos and the model</span>
 <h1>The detector experiments, explained</h1>
 <p class="lead">On 1–2 December 2026 the detector was put through about 30 experiments: new final formulas, a caption reader, 18 retrained networks with new teaching rules and new outputs, and 6 bigger ones. This page goes through each one: the idea behind it, what was actually changed (shown on a map of the model), what happened, and what it taught us. No maths background needed; every term is explained where it first appears, and there's a dictionary at the end.</p>
-<span class="badge-hand">Hand-drawn, checked against the code 2026-12-02 · numbers from the phase 1 comparison and the roadmap §6–§10</span>
+<span class="badge-hand">Hand-drawn, checked against the code 2026-12-03 · numbers from the phase 1 comparison, the combination grids and the roadmap §6–§12</span>
 
 <div class="inshort">
   <b>In short</b>
@@ -66,6 +66,8 @@
   <a class="card" href="#phase1"><h4>Phase 1 · retrain</h4><p>18 networks trained with new clips, teaching rules and outputs.</p><span class="chip info">2 wins → shelf</span></a>
   <a class="card" href="#phase2"><h4>Phase 2 · combine</h4><p>Give the final formula what the new outputs know.</p><span class="chip warn">no gain</span></a>
   <a class="card" href="#bigger"><h4>Bigger networks</h4><p>Your ideas: wider, deeper, two projections.</p><span class="chip warn">no gain</span></a>
+  <a class="card" href="#mixes"><h4>Together</h4><p>Every formula × every mix of clues, on every network.</p><span class="chip ok">MLP + caption + length → live</span></a>
+  <a class="card" href="#ideas"><h4>Your labelling ideas</h4><p>Source, curves, longer context, fingerprint branch, your sections.</p><span class="chip info">context + sections: best yet</span></a>
 </div>
 
 <!-- ======================================================================= -->
@@ -141,7 +143,7 @@
 <h2 id="scoreboard"><span class="names">all runs · verdict AP · held out</span>The scoreboard: every try on one chart</h2>
 <p>Every experiment's score, against the band today's recipe wobbles within on its own. Click a row to open it above. Look at where the dots land: nearly all of them in or just below the band, whatever was changed. That pattern is the main finding.</p>
 <figure class="diagram"><div id="board"></div>
-  <figcaption>Each dot is one run. A row with several dots is several runs of that idea: different seeds, or the same idea tried on two networks (the tick is their average). Hollow dot: the number with the caption bug still in, which looked better than reality. Phase 0 and 2 rows re-use phase 1's networks, so they're on the same footing.</figcaption>
+  <figcaption>Each dot is one run. A row with several dots is several runs of that idea: different seeds, or the same idea tried on two networks (the tick is their average). Hollow dot: on "B29 fix", the number with the caption bug still in, which looked better than reality; on "Your ideas", the same networks with their best MLP formula. The "Combinations" rows are MLP formulas too (the shaded band is the old simple formula on the live network). Phase 0 and 2 rows re-use phase 1's networks, so they're on the same footing.</figcaption>
 </figure>
 
 <!-- ======================================================================= -->
@@ -268,13 +270,51 @@
 <div class="callout analogy"><b>A student and practice tests</b><p>The network is a student who mostly studies practice tests we wrote ourselves (the made-up clips), and is graded on the real exam (your videos). A bigger brain gets better at our practice tests. But if our tests don't look enough like the real exam, the grade doesn't move. What helps is more real past papers: more labelled videos.</p></div>
 
 <!-- ======================================================================= -->
+<h2 id="mixes"><span class="names">combo_lab.py · D38 · roadmap §11</span>Trying things together</h2>
+<p>You read this page and pointed out two gaps: some recipes had only one or two seeds, and every idea had been tried <b>alone</b>, mostly with the simple formula. Maybe a smarter formula only pays off with several new clues at once, and maybe the shelf items add up. So: the missing seeds, then a grid of <b>every formula × every mix of clues</b> on every network (<code>combo_lab.py</code>, 3 seeds × 3 repeats each).</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>Network</th><th class="num">Simple formula</th><th>Best formula and clues</th><th class="num">Its score</th></tr></thead>
+  <tbody>
+    <tr><td>Live network (base)</td><td class="num">0.719</td><td>MLP + caption model + length <span class="small muted">(live, D38)</span></td><td class="num">0.738</td></tr>
+    <tr><td>Divider + no-music head</td><td class="num">0.707</td><td>MLP + caption + music share</td><td class="num">0.733</td></tr>
+    <tr><td>Divider + no-music + width 160</td><td class="num">0.699</td><td>MLP + caption + music share + length</td><td class="num">0.736</td></tr>
+    <tr><td>v2 (clean pieces + real talk)</td><td class="num">0.732</td><td>MLP + caption + music share</td><td class="num">0.757</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><b>You were right about combinations.</b> The MLP formula, the caption sentence model and the length clues each did nothing alone; together they gave +0.02. That's now live (D38).</li>
+  <li><b>"Everything" is not the answer either.</b> Past two or three good clues, more clues add noise (all of them: 0.721).</li>
+  <li><b>The shelf items don't add up</b> as networks (0.699 together), but the divider network catches up once its formula reads the music share.</li>
+  <li><b>Trees are always last.</b> Too few labelled videos for them.</li>
+</ul>
+
+<!-- ======================================================================= -->
+<h2 id="ideas"><span class="names">--tcn-layers · --section-pieces · --id-branch · block K · roadmap §12</span>Your ideas while labelling</h2>
+<p>Five ideas from a labelling session, each tested with 3 seeds on top of v2 (the fingerprint on the divider recipe, where it belongs):</p>
+<div class="tablewrap"><table>
+  <thead><tr><th>Idea</th><th class="num">Simple formula</th><th class="num">Best MLP mix</th><th>Verdict</th></tr></thead>
+  <tbody>
+    <tr><td>v2, for reference</td><td class="num">0.732</td><td class="num">0.757</td><td></td></tr>
+    <tr><td>1. Tell it the link source</td><td class="num">–</td><td class="num">0.737 <span class="small muted">(without: 0.738)</span></td><td>no gain: length already says it</td></tr>
+    <tr><td>2. Show the curves on the labelling page</td><td class="num">–</td><td class="num">–</td><td>done (checkbox under the timeline)</td></tr>
+    <tr><td>3. Longer context (±32 s)</td><td class="num">0.736</td><td class="num">0.760</td><td>small gain</td></tr>
+    <tr><td>5. Your marked sections as pieces</td><td class="num">0.735</td><td class="num">0.752</td><td>small gain, steadiest</td></tr>
+    <tr class="best"><td><b>3 + 5 together</b></td><td class="num"><b>0.748</b></td><td class="num"><b>0.770</b></td><td><b>they stack: best of all</b></td></tr>
+    <tr><td>3 + 5 + no-music head</td><td class="num">0.732</td><td class="num">0.761</td><td>worse</td></tr>
+    <tr><td>4. Fingerprint, own branch (3 ways)</td><td class="num">0.686–0.701</td><td class="num">0.738</td><td>no better at telling songs apart</td></tr>
+  </tbody>
+</table></div>
+<p>Ideas 3 and 5 each moved the score only as much as the wobble, which on its own proves nothing. But they pointed the same way, and together they gave the biggest jump of any network change so far, on the simple formula (+0.016 over v2, +0.029 over the live network) and with the MLP (0.770 vs 0.738 for the live recipe). The seed-to-seed wobble is still large (0.724–0.763), so a real retrain would get checked on the app's own path before going live, as D38 was.</p>
+<div class="callout story"><b>Why the fingerprint keeps failing</b><p>Telling "two halves of one song" from "two different songs" scores about 0.69 (0.5 = coin flip) however the fingerprint is wired: shared, frozen, its own time layers, its own projection. Across a pause it's easy (~0.9) because a pause usually <i>does</i> mean a new song in the made-up clips. The likely limit is what it's taught from: made-up clips, where "same song" pairs are always two bits of one single-song video. A separate model trained on your marked sections (same song before and after a pause, for real) is the last step in your order.</p></div>
+
+<!-- ======================================================================= -->
 <h2 id="ends"><span class="names">live model · roadmap status · next lever</span>Where it all ends up</h2>
 <div class="cards">
-  <div class="card" style="border-top:4px solid var(--ok)"><h4>Live in the app</h4><p>The <b>same network as before</b>, with the final formula re-learned on the correct captions (B29 fix, D34). It loads the next time you start the app.</p></div>
-  <div class="card" style="border-top:4px solid var(--accent)"><h4>On the shelf, ready</h4><p><b>No-music head</b>: ship it together with smarter Shazam skipping (its own small project). <b>Your divider rule</b>: cleaner cuts. <b>Width 160</b>: free default for the next retrain.</p></div>
+  <div class="card" style="border-top:4px solid var(--ok)"><h4>Live in the app</h4><p>The <b>same network as before</b>, with the <b>MLP formula over the 16 clues + the caption sentence model + length</b> (D38, since 2026-12-02): 0.738 vs 0.720, fewer single-song videos flagged.</p></div>
+  <div class="card" style="border-top:4px solid var(--accent)"><h4>Next real model (your call)</h4><p><b>v2 + longer context + your marked sections</b>, with the MLP formula: 0.770 held out, the best of everything. Needs a full retrain and a check on the app's own path first. Also on the shelf: the <b>no-music head</b> (for smarter Shazam skipping) and <b>your divider rule</b> (cleaner cuts).</p></div>
   <div class="card" style="border-top:4px solid var(--warn)"><h4>What would actually help</h4><p><b>More labelled videos</b>, especially:</p><ul class="small" style="margin:0;padding-left:18px"><li>2–4 minute videos, both multi and single</li><li>long multi-song videos (4 min+)</li><li>song sections marked (not just multi/single): they feed every part of training</li><li>fast song changes and songs with talk between them</li></ul></div>
 </div>
-<p>When there are clearly more labels (say 150+ multis), the plan is to retrain with the shelf items (divider + no-music head + width 160) and re-run this whole comparison. The scripts are all there, so that's a matter of hours.</p>
+<p>Your marked sections are now training material too, so every song you mark helps twice: it scores the detector and it teaches it. When there are clearly more labels, re-run this whole comparison; the scripts are all there, so that's a matter of hours.</p>
 
 <!-- ======================================================================= -->
 <h2 id="dictionary">Dictionary: every term from the notes, in plain words</h2>
@@ -285,11 +325,12 @@
 </table></div>
 
 <div class="incode"><b>In the code</b><ul>
-  <li><code>scripts/detector_train.py</code>: training, with every phase 1 switch (<code>--clean-sources</code>, <code>--real-gaps</code>, <code>--gap-policy</code>, <code>--nomusic-head</code>, <code>--id-dim</code>, <code>--width</code>, <code>--enc-extra</code>, <code>--proj2</code>, <code>--seed-offset</code>).</li>
+  <li><code>scripts/detector_train.py</code>: training, with every phase 1 switch (<code>--clean-sources</code>, <code>--real-gaps</code>, <code>--gap-policy</code>, <code>--nomusic-head</code>, <code>--id-dim</code>, <code>--width</code>, <code>--enc-extra</code>, <code>--proj2</code>, <code>--seed-offset</code>, and from your labelling ideas <code>--tcn-layers</code>, <code>--section-pieces</code>, <code>--id-branch</code>).</li>
+  <li><code>scripts/combo_lab.py</code>: every formula × every mix of clues on every network (C chunks, T caption model, N music share, G gap clues, L length, K link source); results in <code>data/detector/phase2/combo_*.json</code>.</li>
   <li><code>scripts/verdict_lab.py</code>, <code>scripts/caption_lab.py</code>: phase 0 (final formulas, caption readers).</li>
   <li><code>scripts/phase1_compare.py</code>: scores every run the same way and averages recipes over seeds. <code>scripts/phase2_lab.py</code>: phase 2's new clues.</li>
   <li><code>scripts/detector_report.py</code>: the cuts report (changes found, false cuts at edges).</li>
-  <li>Records: <code>docs/DETECTOR_ROADMAP.md</code> §6–§10, decisions D33–D36, bug B29, and the same story as text in <code>docs/DETECTOR_WORK_EXPLAINED.md</code>.</li>
+  <li>Records: <code>docs/DETECTOR_ROADMAP.md</code> §6–§12, decisions D33–D38, bug B29, and the same story as text in <code>docs/DETECTOR_WORK_EXPLAINED.md</code>.</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
   <li><b>Train → label videos</b>, sorted by score: the long single-song videos near the top are the length problem in person.</li>
@@ -361,7 +402,7 @@
 
   // ------------------------------------------------------------------ AP dot plots (dice, scoreboard)
   function apPlot(box, rows, opt = {}) {
-    const LO = opt.lo ?? 0.655, HI = opt.hi ?? 0.755;
+    const LO = opt.lo ?? 0.655, HI = opt.hi ?? 0.775;  // 0.775: the 2026-12-03 combinations reach 0.770
     const LW = opt.labelW || 300, PW = opt.plotW || 520, W = LW + PW + 76, RH = opt.rowH || 28, top = 42;
     let H = top + 10; rows.forEach((r) => (H += r.head ? 30 : RH));
     const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, style: `min-width:${opt.minW || 640}px`, role: "img", "aria-label": opt.label || "Scores" });
@@ -513,11 +554,11 @@
       why: "If the jump-cuts were the problem, the rapid-fire clips might still be useful.",
       what: "Normal piece lengths plus only the rapid-fire clips.",
       res: "<b>0.695</b>, still worse; fast changes 21%. So the rapid-fire clips were the problem: made-up fast edits of random songs don't look like your real fast-change videos, and they teach a kind of \"multi\" real videos don't have. Fast changes need real marked examples." },
-    { id: "v2-gaps", ph: "Phase 1", short: "Real talk", name: "Cleaner pieces + real talk and silence spliced in", run: "v2-gaps · --clean-sources --real-gaps", aps: [0.730], v: "kept", chg: ["T1"],
+    { id: "v2-gaps", ph: "Phase 1", short: "Real talk", name: "Cleaner pieces + real talk and silence spliced in", run: "v2-gaps · v2-seed2 · v2-seed3 · --clean-sources --real-gaps", aps: [0.730, 0.723, 0.743], v: "kept", chg: ["T1"],
       idea: "27% of the single-song videos used as pieces contain 10%+ talk or silence. So a made-up \"song change\" often landed exactly where talk turns into music, teaching \"music starting = song change\".",
       why: "That's the talk false alarm, taught by accident.",
       what: "Skip pieces that are mostly talk; splice in real no-music stretches cut from your marked videos (57 stretches, 544 s), never from the videos being scored.",
-      res: "<b>0.730</b> (one run). Cuts right more often (precision 0.51 → 0.58), false cuts at music edges 35 → 26. A small step the right way; the next tries build on it." },
+      res: "<b>0.730</b> on the first run; with 3 seeds (added later, your note) <b>0.732</b> (0.730, 0.723, 0.743): the best network recipe of phases 1–2. Cuts right more often (precision 0.51 → 0.58), false cuts at music edges 35 → 26. Your later ideas all build on it." },
     { id: "v3-inside", ph: "Phase 1", short: "Inside rule", name: "New teaching rule: \"inside\"", run: "v3-inside · --gap-policy inside", aps: [0.707], v: "kept", chg: ["T1", "T2"],
       idea: "The old rule asks the network to fire at the end of song A even when song B starts 30 s later, out of its ±16 s sight (see the teaching-rule demo). It can't, so it learned \"music stopping = change\".",
       why: "Only teach what it can actually see: song changes inside continuous music. Music starting or stopping is explicitly \"not a change\".",
@@ -553,11 +594,11 @@
       why: "Each output then has one simple job, and nothing depends on what's out of sight.",
       what: "Divider rule vs inside rule, both with the fingerprint head (weights 0.3 and 0.05).",
       res: "<b>0.701 and 0.698</b>, a tie with the inside versions (0.701, 0.699). Your rule's cuts were cleaner (right 0.66 vs 0.62 of the time). Both carried the fingerprint's damage, so the clean test is the next one." },
-    { id: "v4d-divider", ph: "Phase 1", short: "Divider + no-music", name: "Your divider rule + no-music head (the keeper)", run: "v4d-divider · v4d-seed2", aps: [0.712, 0.709], v: "kept", chg: ["T1", "T2"], add: ["H3"],
+    { id: "v4d-divider", ph: "Phase 1", short: "Divider + no-music", name: "Your divider rule + no-music head (the keeper)", run: "v4d-divider · v4d-seed2 · v4d-seed3", aps: [0.712, 0.709, 0.701], v: "kept", chg: ["T1", "T2"], add: ["H3"],
       idea: "The fair test of divider vs inside: same as v4, only the rule differs, no fingerprint head.",
       why: "To settle which rule to keep.",
-      what: "v4 with the divider rule, 2 seeds.",
-      res: "Average <b>0.710</b> (inside: 0.713), a tie. Everything else favours yours: cuts right 0.66 of the time (best of all), false cuts at music edges ~6 (from 34), steadier between seeds (±0.002 vs ±0.021), talky singles 7.5% (inside 9.4%). This is the network recommended for the next retrain." },
+      what: "v4 with the divider rule, 2 seeds (a 3rd added later, your note).",
+      res: "Average <b>0.710</b> on 2 seeds, <b>0.707</b> with the 3rd (0.701) (inside: 0.713), a tie. Everything else favours yours: cuts right 0.66 of the time (best of all), false cuts at music edges ~6 (from 34), steadier between seeds (±0.002 vs ±0.021), talky singles 7.5% (inside 9.4%). This is the network recommended for the next retrain." },
     // ---------------- phase 2
     { id: "p2-nm", ph: "Phase 2", short: "Music share", name: "Verdict + how much of the video is music", run: "phase2_lab.py · +nm", aps: [0.709], v: "drop", chg: ["V"], add: ["H3", "H3V"],
       idea: "Let the final formula read the no-music head: share of no-music time, number of music stretches, the longest stretch's share.",
@@ -595,13 +636,66 @@
       why: "If all of it together doesn't help, testing the parts one by one is pointless; if it does, they'd be split apart.",
       what: "1.07M weights (2.6× today). 3 seeds.",
       res: "Average <b>0.713</b>, slightly worse. Finds fewer changes (135 vs 153), less precisely (0.48 vs 0.53), and flags more talky singles (11.5% vs 7.8%): it got better at the made-up clips, not at your videos." },
+
+    // ---------------- combinations (roadmap §11, D38)
+    { id: "mix-d38", ph: "Mixes", short: "MLP + caption + length (live)", name: "Combinations of formula and clues: MLP + caption model + length", run: "combo_lab.py · combo_base · D38", aps: [0.733, 0.751, 0.731], v: "live", chg: ["V", "Cap"], tx: { V1: "small neural net over", V2: "16 clues + caption + length", Cap1: "+ sentence model (e5)" },
+      idea: "Your note on this page: ideas were tried one at a time, and new clues mostly with the simple formula only. Maybe a smarter formula pays off only with several new clues together.",
+      why: "Phase 0 dropped the MLP, and phase 2 dropped each new clue, but never the two together.",
+      what: "<code>combo_lab.py</code>: every formula (simple, MLP, trees) × every mix of five extra clue groups (each minute's score, the caption sentence model, music share, the gap model's pause clues, length), on 3 network seeds.",
+      res: "<b>MLP + caption model + length: 0.738</b> (simple formula: 0.720). Neither clue helps the MLP alone (length alone 0.718); together they do, exactly your point. Adding <i>everything</i> is worse (0.721): more clues past these two add noise. On the real app path: single-song videos flagged 7.9% → 5.6%. <b>Live since 2026-12-02 (D38).</b>" },
+    { id: "mix-v4dw", ph: "Mixes", short: "Shelf items together", name: "Divider + no-music head + width 160 (the shelf items together)", run: "v4dw-s0/10/20 · --gap-policy divider --nomusic-head --width 160", aps: [0.695, 0.708, 0.693], v: "drop", chg: ["T1", "T2", "C", "D"], add: ["H3"], tx: { C1: "160 numbers", D0: "TCN (wider)" },
+      idea: "The three things \"on the shelf\" had never been trained together.",
+      why: "Each was fine alone; maybe they add up.",
+      what: "One network with all three, 3 seeds.",
+      res: "<b>0.699</b>: below the divider alone (0.707) and width 160 alone (0.724). Same clean cuts (5 false cuts at music edges). These don't add up." },
+    { id: "mix-div-mlp", ph: "Mixes", short: "Divider + MLP + music share", name: "The divider network with its best formula", run: "combo_lab.py · combo_divider", aps: [0.733], v: "lesson", chg: ["T1", "T2", "V"], add: ["H3", "H3V"], tx: { V1: "small neural net over", V2: "16 + caption + music share" },
+      idea: "The divider network scored lower with the simple formula. With the MLP and the right clues, does it catch up?",
+      why: "If it does, the next retrain can take its much cleaner cuts for free.",
+      what: "The same grid on the divider networks.",
+      res: "Here the <b>music share</b> is what helps (never before): MLP + caption + music share <b>0.733–0.736</b>, level with the live kind on the live network (0.741), with 5 false cuts at music edges instead of 34. So the divider costs nothing once its formula reads the music share." },
+    { id: "mix-v2-mlp", ph: "Mixes", short: "v2 + MLP", name: "The v2 network with the MLP formula", run: "combo_lab.py · combo_v2", aps: [0.761, 0.744, 0.767], v: "kept", chg: ["T1", "V"], tx: { V1: "small neural net over", V2: "16 + caption + music share" },
+      idea: "Does the live D38 kind of formula stack on top of the best network recipe (v2)?",
+      why: "Two separate gains might add up.",
+      what: "The grid on the 3 v2 networks.",
+      res: "Best so far at the time: <b>MLP + caption + music share 0.757</b> (live kind: 0.751). The candidate for the next real model until your ideas below beat it." },
+    // ---------------- the owner's ideas while labelling (roadmap §12)
+    { id: "i-kind", ph: "Your ideas", short: "Link source", name: "Tell the formula where the link came from (your idea 1)", run: "combo_lab.py · block K · combo_kind", aps: [0.734, 0.749, 0.729], v: "drop", chg: ["V"], tx: { V2: "16 + caption + length + source" },
+      idea: "A lot of YouTube videos look like single songs; maybe \"a YouTube video this long is probably single\" is learnable.",
+      why: "Free to add: the link type is known for every video.",
+      what: "Three yes/no clues (YouTube video, YouTube short, Instagram post; reel is \"none\") added to every formula mix.",
+      res: "<b>No gain</b>: 0.737 with it vs 0.738 without (MLP + caption + length). In your labels YouTube videos are multi-song as often as reels (19% vs 20%), and length already says what the source would." },
+    { id: "i-ctx6", ph: "Your ideas", short: "Longer context", name: "A sixth time layer: ±32 s instead of ±16 s (your idea 3)", run: "v2c6-s0/10/20 · --tcn-layers 6", aps: [0.742, 0.718, 0.747], ghost: [0.760], v: "kept", chg: ["T1", "D"], tx: { D1: "compares ±32 s" },
+      idea: "Let the network see further: \"song A, a long pause, song B\" is out of sight today.",
+      why: "Each extra layer doubles how far each moment can look.",
+      what: "On v2: dilations 1–32 instead of 1–16 (403k → 450k weights). 3 seeds.",
+      res: "<b>0.736</b> (0.742, 0.718, 0.747) vs v2's 0.732, finds a few more changes 6 s+ apart (53% vs 48%). With the MLP formula <b>0.760</b> (hollow mark), and even the simple formula reaches 0.752. A small gain, inside the wobble alone." },
+    { id: "i-sec", ph: "Your ideas", short: "Your sections", name: "Your marked song sections as training pieces (your idea 5)", run: "v2s-s0/10/20 · --section-pieces 0.3", aps: [0.739, 0.732, 0.733], ghost: [0.752], v: "kept", chg: ["T1"], tx: { T11: "+ your marked song sections" },
+      idea: "Every song section you marked (in multi <i>and</i> single videos) is a clean piece of one real song, cut the way real compilations are cut. Use them in the made-up clips.",
+      why: "They were only used to score, never as training pieces.",
+      what: "30% of pieces come from your marked sections (364 pieces of 3 s+ from 75 videos), 0.5 s trimmed off each end. Parts of one song share a name, so a made-up \"multi\" never pairs a song with itself. No leak: each test round leaves out the sections of the videos it scores.",
+      res: "<b>0.735</b> (0.739, 0.732, 0.733), the steadiest recipe so far. With the MLP 0.752. A small gain, inside the wobble alone." },
+    { id: "i-cs", ph: "Your ideas", short: "Context + sections", name: "Your ideas 3 and 5 together", run: "v2cs-s0/10/20 · --tcn-layers 6 --section-pieces 0.3", aps: [0.758, 0.763, 0.724], ghost: [0.770], v: "kept", chg: ["T1", "D"], tx: { D1: "compares ±32 s", T11: "+ your marked song sections" },
+      idea: "Both small gains point the same way. Do they add up?",
+      why: "Your standing rule: always try the winners together.",
+      what: "v2 + 6 time layers + your sections, 3 seeds.",
+      res: "<b>They stack.</b> Simple formula <b>0.748</b> (0.758, 0.763, 0.724), MLP formula <b>0.770</b>: the best of everything tried, against 0.741 for what's live. It isn't one lucky clue mix: the top five mixes are all 0.768–0.770. <b>Candidate for the next real model.</b>" },
+    { id: "i-csn", ph: "Your ideas", short: "+ no-music head", name: "Context + sections + the no-music head", run: "v2csn-s0/10/20 · + --nomusic-head", aps: [0.740, 0.729, 0.726], ghost: [0.761], v: "drop", chg: ["T1", "D"], add: ["H3"], tx: { D1: "compares ±32 s", T11: "+ your marked song sections" },
+      idea: "Add the one more output that worked in phase 1.",
+      why: "It's the better no-music detector; maybe it also helps here.",
+      what: "The winner + the no-music head, 3 seeds.",
+      res: "<b>0.732</b>, MLP 0.761: worse than without it (0.748 / 0.770). Same as on plain v2 (0.732 either way): the extra output takes a little from the main job." },
+    { id: "i-idt", ph: "Your ideas", short: "Fingerprint branch", name: "The fingerprint with its own branch (your idea 4)", run: "v6t / v6tj / v6p · --id-branch tcn|proj [--id-detach]", aps: [0.709, 0.704, 0.691], v: "drop", chg: ["T1", "T2"], add: ["H3", "H4"], tx: { H41: "own TCN (+ own projection)" },
+      idea: "The fingerprint head hurt when it shared the time layers. Give it its own: first frozen (it can't change the shared part), then trained together, then with its own projection too.",
+      why: "Telling \"same song after a pause\" from \"new song\" is the one thing nothing else does.",
+      what: "On the divider recipe, 3 seeds each: own TCN frozen (v6t), own TCN trained together (v6tj), own projection + TCN frozen (v6p).",
+      res: "<b>No better at its job.</b> Same song's two halves vs two different songs: 0.61–0.67 (own TCN, frozen), 0.68–0.71 (together), 0.67–0.68 (own projection), vs 0.69 when shared. Across a pause all reach ~0.9 (the easy case). Fed to the formula, it lowers the score in every run; trained together it costs the detector 0.015. Frozen, the detector is unchanged (0.701, as expected). Last step in your order: a separate model, only if worth it." },
   ];
   const byId = Object.fromEntries(X.map((x) => [x.id, x]));
 
   // list of chips
   const xl = document.getElementById("xlist");
-  ["Phase 0", "Phase 1", "Phase 2", "Bigger"].forEach((ph) => {
-    const grp = h("div", { class: "grp" }, h("b", {}, ph === "Bigger" ? "Bigger nets" : ph));
+  ["Phase 0", "Phase 1", "Phase 2", "Bigger", "Mixes", "Your ideas"].forEach((ph) => {
+    const grp = h("div", { class: "grp" }, h("b", {}, ph === "Bigger" ? "Bigger nets" : ph === "Mixes" ? "Combinations" : ph));
     X.filter((x) => x.ph === ph).forEach((x) => grp.append(h("button", { type: "button", "data-id": x.id, title: x.name, onclick: () => show(x.id) }, x.short)));
     xl.append(grp);
   });
@@ -645,7 +739,7 @@
 
   // ------------------------------------------------------------------ scoreboard
   const rows = []; let last = "";
-  X.forEach((x) => { if (x.ph !== last) { rows.push({ head: x.ph === "Bigger" ? "Bigger networks" : x.ph }); last = x.ph; } rows.push({ id: x.id, label: x.short + (x.v === "live" ? "  ✓ live" : ""), aps: x.aps, ghost: x.ghost }); });
+  X.forEach((x) => { if (x.ph !== last) { rows.push({ head: x.ph === "Bigger" ? "Bigger networks" : x.ph === "Mixes" ? "Combinations (MLP formula)" : x.ph === "Your ideas" ? "Your ideas (simple formula; hollow = MLP)" : x.ph }); last = x.ph; } rows.push({ id: x.id, label: x.short + (x.v === "live" ? "  ✓ live" : ""), aps: x.aps, ghost: x.ghost }); });
   apPlot(document.getElementById("board"), rows, { labelW: 210, plotW: 520, rowH: 27, minW: 600, label: "Every experiment's score", onClick: (id) => show(id, true) });
 
   // ------------------------------------------------------------------ clip demo (phase 1)

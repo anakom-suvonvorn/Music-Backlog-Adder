@@ -1,6 +1,6 @@
 # The detector work of 2026-12-01/02, in plain language
 
-_Last updated: 2026-12-02. **The visual version is the guide page `docs/guide/experiments.html`** (map of the model per experiment, scoreboard, demos, dictionary); keep the two in step. Written for the owner, who asked (2026-12-02) for everything done in phases 0, 1 and 2 to be documented so it can be explained once it's settled. The technical record is `DETECTOR_ROADMAP.md` §6–§10 and decisions D33–D36; this is the readable version. Kept current as work continues._
+_Last updated: 2026-12-03. **The visual version is the guide page `docs/guide/experiments.html`** (map of the model per experiment, scoreboard, demos, dictionary); keep the two in step. Written for the owner, who asked (2026-12-02) for everything done in phases 0, 1 and 2 to be documented so it can be explained once it's settled. The technical record is `DETECTOR_ROADMAP.md` §6–§12 and decisions D33–D38; this is the readable version. Kept current as work continues._
 
 ## The starting point
 
@@ -55,8 +55,28 @@ You suggested giving the network more room: more numbers per moment (96 → 160)
 
 So **size isn't the limit either.** Every direction tried across phases 0–2 and this one (bigger verdict, caption model, new heads, new rules, new inputs, ensembles, bigger network) ends at about the same score. That's strong evidence the detector is limited by how many real labelled videos it has, which was your hunch. The wider network costs nothing measurable, so it's a reasonable default for the next real retrain, once more labels are in.
 
+## Trying things together (roadmap §11, D38)
+
+You read the guide page and pointed out that every idea had been tried alone, mostly with the simple verdict formula, and that some recipes had only one or two seeds. So: the missing seeds (v2 holds up at 0.732 over 3 seeds, the best network recipe; the divider is 0.707), and a grid of every verdict formula (simple, MLP, trees) × every mix of extra clues (each minute's score, the caption sentence model, music share, the gap model's pause clues, length) on every network.
+
+- **You were right.** The MLP, the caption sentence model and the length clues each did nothing alone; together they gave 0.738 vs 0.720. **That's live since 2026-12-02 (D38):** same network, new verdict; on the app's own data, single-song videos flagged 7.9% → 5.6%.
+- Adding *everything* is worse (0.721): past two or three good clues, more clues add noise. Trees are always last.
+- The shelf items trained together (divider + no-music head + width 160) are worse (0.699), but the divider network catches up (0.733–0.736) once its verdict reads the music share.
+- On the v2 network the MLP reaches 0.757.
+
+## Your ideas while labelling (roadmap §12)
+
+1. **Link source as a verdict input:** no gain (0.737 vs 0.738). YouTube videos are multi-song as often as reels in your labels, and length already says what the source would.
+2. **The detector's curves on the labelling page:** done, a checkbox under the timeline.
+3. **Longer context (6 time layers, ±32 s):** 0.736 (v2: 0.732), MLP 0.760. Small gain.
+4. **Fingerprint with its own branch** (own time layers frozen, trained together, own projection): no better at telling "two halves of one song" from "two different songs" (0.61–0.71 vs 0.69 shared), and it lowers the verdict whenever it's used. The last step in your order is a separate model.
+5. **Your marked sections as training pieces:** 0.735, MLP 0.752, the steadiest recipe. Small gain.
+
+**3 + 5 together stack: 0.748 with the simple formula, 0.770 with the MLP**, the best of everything tried (live recipe: 0.738). Adding the no-music head on top makes it worse (0.761). **Candidate for the next real model: v2 + longer context + your sections, with the MLP verdict.** It needs a full retrain and a check on the app's own path before going live; your call.
+
 ## Where it ends up
 
-- **Live:** the original network + the verdict retrained with the correct captions (D34). Nothing else changed in the app.
-- **Ready for later:** the no-music head (better than the gap model; ship it together with smarter Shazam skipping), the divider rule (cleaner cuts), the wider network.
-- **What would move the detector:** more labels, especially 2–4 minute videos of both kinds, long multis, and song-section marks.
+- **Live:** the original network + the MLP verdict over the 16 clues, the caption sentence model and length (D38).
+- **Next real model (your call):** v2 + longer context + your marked sections, MLP verdict (0.770 held out vs 0.738).
+- **Ready for later:** the no-music head (better than the gap model; ship it together with smarter Shazam skipping), the divider rule (cleaner cuts).
+- **What would move the detector further:** more labels, especially 2–4 minute videos of both kinds, long multis, and song-section marks (they now feed training directly as pieces, too).
