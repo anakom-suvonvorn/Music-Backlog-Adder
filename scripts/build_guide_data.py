@@ -349,6 +349,56 @@ def detector() -> dict:
 
 # ---------------------------------------------------------------------------------- picker pool
 
+def experiments() -> dict:
+    """Every detector experiment's numbers for experiments.html, straight from the result files, so
+    the page can't drift from them (owner, 2026-12-03 night: "doubly and triply check everything").
+    Numbers only: run names, settings and scores; the page holds the plain-words descriptions."""
+    p1, p2 = DET / "phase1", DET / "phase2"
+    comp = _read_json(p1 / "compare.json") or {}
+    runs = {}
+    for name, r in comp.items():
+        if name.startswith("_") or not isinstance(r, dict):
+            continue
+        b = r.get("boundary_inside") or {}
+        heads = r.get("heads") or {}
+        nm, ident = heads.get("no_music") or {}, heads.get("identity") or {}
+        fl = r.get("flagged") or {}
+        runs[name] = {
+            "ap": r.get("verdict_ap"), "ap_sd": r.get("verdict_ap_sd"), "auc": r.get("verdict_auc"),
+            "wins": r.get("ap_wins_vs_base"), "clip_auc": r.get("clip_auc"),
+            "recall": fl.get("recall"), "singles_flagged": fl.get("flag_rate_singles"),
+            "talk_flagged": fl.get("singles with no-music parts"),
+            "cuts": {"found": b.get("changes_found"), "of": b.get("changes"), "precision": b.get("precision"),
+                     "edge_fp": (b.get("false_peaks_at") or {}).get("music edge"),
+                     "music_fp": (b.get("false_peaks_at") or {}).get("inside music"),
+                     "by_spacing": {k: v.get("share") for k, v in (b.get("changes_found_by_spacing") or {}).items()}},
+            "nomusic": {"head_auc": (nm.get("head") or {}).get("auc"),
+                        "head_caught": (nm.get("head") or {}).get("caught_at_2%_music_flagged"),
+                        "gap_caught": (nm.get("gap model") or {}).get("caught_at_2%_music_flagged")} if nm else None,
+            "fingerprint": {"halves_auc": ident.get("auc_all_different_vs_halves"),
+                            "across_gap_auc": (ident.get("different, across a gap") or {}).get("auc_vs_halves"),
+                            "touching_auc": (ident.get("different, touching") or {}).get("auc_vs_halves"),
+                            "with_inputs_ap": (r.get("with_identity_inputs") or {}).get("verdict_ap")
+                            if isinstance(r.get("with_identity_inputs"), dict) else r.get("with_identity_inputs")}
+            if ident else None,
+            "options": r.get("options")}
+    grid = []
+    for f in sorted(p2.glob("combo_*.json")):
+        d = _read_json(f) or {}
+        if "confirm" in f.stem:
+            continue  # the 5-re-split re-check of a few base rows; the page quotes it separately
+        resplits = 5 if f.stem == "combo_kind" else 3
+        for r in d.get("rows", []):
+            grid.append({"file": f.stem, "resplits": resplits, "recipe": r["recipe"], "inputs": r["inputs"],
+                         "model": "simple" if r["model"].startswith("LR") else "mlp" if r["model"].startswith("MLP") else "trees",
+                         "ap": r["ap"], "per_run": r["ap_per_seed"], "auc": r["auc"],
+                         "talk_flagged": (r.get("flagged") or {}).get("singles with talk")})
+    return {"runs": runs, "grid": grid,
+            "shapes_verdict": _read_json(p2 / "shapes_verdict.json"), "shapes_caption": _read_json(p2 / "shapes_caption.json"),
+            "peak_test": _read_json(p2 / "peak_test.json"), "net_parts": _read_json(p2 / "net_parts.json"),
+            "live_formula": (_read_json(DET / "model" / "meta.json") or {}).get("stack", {}).get("params")}
+
+
 def pool() -> dict:
     from app.db.session import get_session, get_setting
     from app.item_dates import first_seen_map
@@ -479,6 +529,7 @@ def main() -> None:
     write("history", "history", history())
     write("detector", "detector", detector())
     write("pool", "pool", pool())
+    write("experiments", "experiments", experiments())
     write("search", "search", search_index())
     head = git("rev-parse", "--short", "HEAD").strip()
     # "+" = the working tree had uncommitted changes (other than this data) when it was built.

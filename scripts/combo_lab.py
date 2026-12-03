@@ -48,7 +48,16 @@ RECIPES = {"base": ["base", "noise", "base-seed3"], "divider": ["v4d-divider", "
            "divider+id-tcn": ["v6t-s0", "v6t-s10", "v6t-s20"], "divider+id-tcn-joint": ["v6tj-s0", "v6tj-s10", "v6tj-s20"],
            "v2+ctx6+sections": ["v2cs-s0", "v2cs-s10", "v2cs-s20"],
            "v2+ctx6+sections+nomusic": ["v2csn-s0", "v2csn-s10", "v2csn-s20"],
-           "divider+id-proj": ["v6p-s0", "v6p-s10", "v6p-s20"]}
+           "divider+id-proj": ["v6p-s0", "v6p-s10", "v6p-s20"],
+           "v2+ctx6+sections+divider": ["v2csd-s0", "v2csd-s10", "v2csd-s20"],
+           "divider+id-proj-joint": ["v6pj-s0", "v6pj-s10", "v6pj-s20"],
+           # Every earlier run too (2026-12-03 night), so every score on the guide page comes from one
+           # procedure (5-fold x 3 re-splits) instead of two (this and phase1_compare's 5 x 5).
+           "short-pieces": ["v1-short"], "rapid-only": ["v1b-rapid"], "inside": ["v3-inside"],
+           "inside+nomusic": ["v4-nomusic", "v4-seed2", "v4-seed3"], "inside+id": ["v5-identity"],
+           "inside+id05": ["v5a-id05"], "inside+crop": ["v5b-crop"], "inside+id-detach": ["v5c-detach"],
+           "divider+id": ["v6-divider"], "divider+id05": ["v6a-divider-id05"],
+           "w160": ["cap-w160-s0", "cap-w160-s10", "cap-w160-s20"], "big": ["cap-big-s0", "cap-big-s10", "cap-big-s20"]}
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
 BLOCKS = "CTNGLK"
 KINDS = ("yt_video", "yt_shorts", "ig_post")  # K: where the link came from (an IG reel = all zeros)
@@ -105,6 +114,41 @@ def one(run: str, combo: str, model: str, X: np.ndarray, y: np.ndarray, repeats:
     return run, combo, model, ap, auc, fl
 
 
+def load_all(text_file: Path | None = None):
+    """Everything the formula labs share: the frozen labelled videos, their fixed inputs, the caption
+    model's held-out score (phase 0's best unless `text_file` = {"ids", "logit"} from another caption
+    formula), the gap model's no-music tracks, link kinds and the report groups."""
+    dt.DB = P1 / "labels.db"
+    clips = dt.load_clips()
+    pos, neg, _ = dt.split_labelled(clips)
+    real = pos + neg
+    ids = [c["id"] for c in real]
+    y = np.array([int(c["label"] == "multi") for c in real])
+    nov = np.array([signals.novelty_features(c["mel"]) for c in real])
+    cap = np.array([signals.caption_features(signals.video_text(c["title"], c["caption"])) for c in real])
+    if text_file is not None:
+        tx = json.loads(Path(text_file).read_text(encoding="utf-8"))
+        pos_of = {i: k for k, i in enumerate(tx["ids"])}
+        assert all(i in pos_of for i in ids), f"{text_file} scores other videos"
+        text = np.array([[tx["logit"][pos_of[i]]] for i in ids])
+        tname = Path(text_file).stem
+    else:
+        tx = json.loads((ROOT / "data/detector/text_lab/oof_text.json").read_text(encoding="utf-8"))
+        res = json.loads((ROOT / "data/detector/text_lab/results.json").read_text(encoding="utf-8"))["results"]
+        tname = max(res, key=lambda k: res[k]["ap"])
+        pos_of = {i: k for k, i in enumerate(tx["ids"])}
+        assert all(i in pos_of for i in ids), "text scores are for other videos: rerun caption_lab.py"
+        text = np.array([[signals.logit(tx["scores"][tname][pos_of[i]])] for i in ids])
+    print(f"{len(real)} videos ({int(y.sum())} multi); caption model '{tname}'", flush=True)
+    gm = gap_model_tracks(real)
+    kinds = link_kinds(ids)
+    dur = np.array([c["mel"].shape[0] * dt.FRAME_S for c in real])
+    talk = np.array([float((t >= signals.GAP_P).mean()) > 0.05 for t in gm])
+    groups = {"singles with talk": (y == 0) & talk, "singles 2-4 min": (y == 0) & (dur >= 120) & (dur < 240),
+              "multis 2-4 min": (y == 1) & (dur >= 120) & (dur < 240)}
+    return real, y, nov, cap, text, tname, gm, kinds, groups
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--recipes", default=",".join(RECIPES))
@@ -123,27 +167,7 @@ def main() -> None:
     if MODELS[0] not in use_models:
         use_models = [MODELS[0]] + use_models  # the live formula is the reference every row is paired with
     t0 = time.time()
-    dt.DB = P1 / "labels.db"
-    clips = dt.load_clips()
-    pos, neg, _ = dt.split_labelled(clips)
-    real = pos + neg
-    ids = [c["id"] for c in real]
-    y = np.array([int(c["label"] == "multi") for c in real])
-    nov = np.array([signals.novelty_features(c["mel"]) for c in real])
-    cap = np.array([signals.caption_features(signals.video_text(c["title"], c["caption"])) for c in real])
-    tx = json.loads((ROOT / "data/detector/text_lab/oof_text.json").read_text(encoding="utf-8"))
-    res = json.loads((ROOT / "data/detector/text_lab/results.json").read_text(encoding="utf-8"))["results"]
-    tname = max(res, key=lambda k: res[k]["ap"])
-    pos_of = {i: k for k, i in enumerate(tx["ids"])}
-    assert all(i in pos_of for i in ids), "text scores are for other videos: rerun caption_lab.py"
-    text = np.array([[signals.logit(tx["scores"][tname][pos_of[i]])] for i in ids])
-    print(f"{len(real)} videos ({int(y.sum())} multi); caption model '{tname}' (alone AP {res[tname]['ap']})", flush=True)
-    gm = gap_model_tracks(real)
-    kinds = link_kinds(ids)
-    dur = np.array([c["mel"].shape[0] * dt.FRAME_S for c in real])
-    talk = np.array([float((t >= signals.GAP_P).mean()) > 0.05 for t in gm])
-    groups = {"singles with talk": (y == 0) & talk, "singles 2-4 min": (y == 0) & (dur >= 120) & (dur < 240),
-              "multis 2-4 min": (y == 1) & (dur >= 120) & (dur < 240)}
+    real, y, nov, cap, text, tname, gm, kinds, groups = load_all()
 
     tasks, runs_of = [], {}
     for rname in args.recipes.split(","):
