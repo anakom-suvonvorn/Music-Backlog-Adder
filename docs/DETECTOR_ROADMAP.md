@@ -332,11 +332,11 @@ Queue: GPU `run_ideas.sh` after `run_v2combo.sh`; CPU `combo_kind` after the v2 
 |---|---|---|---|
 | v2 | 0.732 +/-0.010 | MLP B+T+N 0.757 | 26 |
 | v2 + `--tcn-layers 6` (idea 3) | **0.736** +/-0.016 | **MLP B+T+N 0.760** (LR B+T+N 0.752 vs v2's 0.738) | 28 |
-| v2 + `--section-pieces 0.3` (idea 5) | **0.735** +/-0.004 | (grid running) | 24 |
+| v2 + `--section-pieces 0.3` (idea 5) | **0.735** +/-0.004 | MLP B+C+T+N+L+K 0.752 (LR B+T 0.742) | 24 |
 | v2 + `--nomusic-head` | 0.732 +/-0.007 | MLP B+C+T+L+K 0.753 | 23 |
 | v2 + `--width 160` | 0.724 | MLP B+T+L+K 0.751 | 27 |
 | divider (v4d, shared fingerprint off) | 0.707 | (§11) | 5 |
-| divider + fingerprint own TCN, frozen (`v6t`, idea 4 step 1) | 0.701 +/-0.009 | (grid running) | 6 |
+| divider + fingerprint own TCN, frozen (`v6t`, idea 4 step 1) | 0.701 +/-0.009 | MLP B+T+N+K 0.738 (divider: 0.733) | 6 |
 | divider + fingerprint own TCN, joint (`v6tj`, step 2) | 0.686 +/-0.008 | | 6 |
 
 - **Idea 1 (link source, K):** no gain (MLP B+T+L 0.738 vs B+T+L+K 0.737 on base).
