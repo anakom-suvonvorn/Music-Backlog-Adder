@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-02._
+_Last updated: 2026-12-04._
 
 ---
 
@@ -123,7 +123,7 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 - **Multi-song run** (`multisong.pipeline.start`): `_PROGRESS[run_id]` + `MultiSongRun.progress_json`, polled at `/multisong/progress`. The list page shows a per-run bar and swaps to "inspect" when done.
 - **Instagram / match reprocess** progress: `/setup/ig-progress`, `/setup/match-progress`.
 - **Add in flight** (`review._OPS`, D27): the form posts an `op_id`, the route runs in a threadpool, the page polls `/review/op-progress?op=` while the POST is still open. The one case where progress belongs to a request rather than a background thread.
-- **Detector retrain**: a subprocess in `.venv-train` (so a crash can't take the server, B19), its log polled at `/train/job-progress`.
+- **Detector retrain**: a subprocess in `.venv-train` (so a crash can't take the server, B19), its log polled at `/train/job-progress`. With no flags it repeats the live model: the network recipe from `meta.json` `train_options` (fallback: the live `metrics.json` `options`; `--fresh-recipe` = the flag defaults) and the verdict kind from `meta.json` `stack` (D38, D40).
 - **Detector screener** (`detector/screener.py`): its own daemon thread, one video every `ms_screen_gap_s`, started at app startup. No model = does nothing.
 
 ---

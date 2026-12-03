@@ -127,7 +127,7 @@
 </div>
 
 <h3 id="net">Part 1: the network</h3>
-<p>Pick any network that was tested. The drawing shows its real structure and the real number of learned numbers in each part (bar at the bottom, to scale). Parts that differ from the app's network are outlined <b style="color:var(--warn)">orange (changed)</b> or <b style="color:var(--ok)">green dashed (added)</b>. <b>Click any part</b> for what it does.</p>
+<p>Pick any network that was tested. The drawing shows its real structure and the real number of learned numbers in each part (bar at the bottom, to scale). Parts that differ from the November network are outlined <b style="color:var(--warn)">orange (changed)</b> or <b style="color:var(--ok)">green dashed (added)</b>. <b>Click any part</b> for what it does.</p>
 <figure class="diagram" id="net-fig">
   <div class="pick"><label>Network: <select id="net-pick"></select></label></div>
   <div class="chips" id="net-train"></div>
@@ -139,7 +139,7 @@
 <p>The network's curves are long (a number every quarter second). The final formula needs the same few numbers for every video, so the curves are summarised. Pick which groups of inputs go in and which kind of formula reads them. The drawing shows every input, every hidden unit and every connection, and counts the learned numbers. Where that exact combination was tested, its score is shown.</p>
 <figure class="diagram" id="ff-fig">
   <div class="pick"><span id="ff-groups"></span></div>
-  <div class="pick"><label>Formula: <select id="ff-model"></select></label> <label>Network: <select id="ff-net"></select></label> <span class="seg" id="ff-presets"><button type="button" data-k="live">What the app uses</button><button type="button" data-k="basic">Before 2 Dec</button></span></div>
+  <div class="pick"><label>Formula: <select id="ff-model"></select></label> <label>Network: <select id="ff-net"></select></label> <span class="seg" id="ff-presets"><button type="button" data-k="live">Live 2–4 Dec</button><button type="button" data-k="basic">Before 2 Dec</button></span> <span class="note">(both on the November network; for today's live model pick the best network in the menu)</span></div>
   <div class="scroll"><svg id="ff-svg" viewBox="0 0 1000 520" style="min-width:760px" role="img" aria-label="The final formula"></svg></div>
   <div class="info" id="ff-info"></div>
 </figure>
@@ -170,7 +170,7 @@
 <h3 id="clips">The made-up clips</h3>
 <p>Pick a version to see what the network was shown:</p>
 <figure class="diagram">
-  <div class="controls"><span class="seg" id="clip-seg"><button type="button" data-k="base" class="on">The app's network</button><button type="button" data-k="short">Very short + rapid-fire pieces</button><button type="button" data-k="clean">Clean pieces + real pauses</button><button type="button" data-k="sections">+ your marked sections</button></span></div>
+  <div class="controls"><span class="seg" id="clip-seg"><button type="button" data-k="base" class="on">The November network</button><button type="button" data-k="short">Very short + rapid-fire pieces</button><button type="button" data-k="clean">Clean pieces + real pauses</button><button type="button" data-k="sections">+ your marked sections</button></span></div>
   <div class="scroll"><svg id="clip-svg" viewBox="0 0 900 120" style="min-width:600px" role="img" aria-label="A made-up training clip"></svg></div>
   <p id="clip-say" class="small" style="margin:4px 0 0"></p>
 </figure>
@@ -178,7 +178,7 @@
 <h3 id="rules">The rule at pauses: where the "a song changes here" marks go</h3>
 <p>Below is one example clip: song A, then talk, then song B, a short silence, song B again, then song C straight after. Where should the network be told "a song changes here"? Pick a rule:</p>
 <figure class="diagram">
-  <div class="controls"><span class="seg" id="rule-seg"><button type="button" data-k="legacy" class="on">Old rule (the app's network)</button><button type="button" data-k="inside">Inside rule</button><button type="button" data-k="divider">Your divider rule</button></span></div>
+  <div class="controls"><span class="seg" id="rule-seg"><button type="button" data-k="legacy" class="on">Old rule (the November network)</button><button type="button" data-k="inside">Inside rule</button><button type="button" data-k="divider">Your divider rule</button></span></div>
   <div class="scroll"><svg id="rule-svg" viewBox="0 0 900 190" style="min-width:600px" role="img" aria-label="Where the teaching marks go under each rule"></svg></div>
   <p id="rule-say" style="margin:6px 0 0"></p>
 </figure>
@@ -234,7 +234,7 @@
 
 <!-- ======================================================================= -->
 <h2 id="scoreboard"><span class="names">every training run</span>The scoreboard: every training run on one chart</h2>
-<p>One row per network recipe. <b>Filled dots</b>: the simple formula (the 16 basic inputs), one dot per training run. <b>Hollow dots</b>: the formula picked below, one per training run. The tick is each kind's average. The shaded band is the app's network with the simple formula, from its lowest to its highest run.</p>
+<p>One row per network recipe. <b>Filled dots</b>: the simple formula (the 16 basic inputs), one dot per training run. <b>Hollow dots</b>: the formula picked below, one per training run. The tick is each kind's average. The shaded band is the November network with the simple formula, from its lowest to its highest run.</p>
 <figure class="diagram">
   <div class="pick"><label>Hollow dots: <select id="sb-pick">
     <option value="BTL">small neural net + caption model + length (what the app uses)</option>
@@ -257,7 +257,7 @@
 
 <!-- ======================================================================= -->
 <h2 id="formula-search"><span class="names">scripts/formula_shapes_lab.py · shapes_verdict.json</span>Searching the final formula's shape</h2>
-<p>Until 3 December, the small neural net in the final formula was always <b>one hidden layer of 8 or 16 units</b>; the size and penalty were picked automatically among 8 options. You asked: why only one layer, why not 3–4 layers, each with its own width? And other kinds of formula too. So every shape below was tried, at 7 penalty strengths each, on the app's network and the best one, with the two best input mixes:</p>
+<p>Until 3 December, the small neural net in the final formula was always <b>one hidden layer of 8 or 16 units</b>; the size and penalty were picked automatically among 8 options. You asked: why only one layer, why not 3–4 layers, each with its own width? And other kinds of formula too. So every shape below was tried, at 7 penalty strengths each, on the November network and the best one, with the two best input mixes:</p>
 <ul>
   <li><b>Small neural nets:</b> 1 layer (4, 8, 16, 32 or 64 units), 2 layers (8-8, 16-8, 16-16, 32-16, 32-32, 64-32), 3 layers (8-16-12, 16-12-8, 16-16-16, 32-16-8, 32-32-32, 64-32-16), 4 layers (16-16-16-16, 32-16-8-4, 32-32-32-32, 64-32-16-8).</li>
   <li><b>Simple formula</b> at 8 penalties; <b>random forest</b> and <b>extra-random trees</b> (300 trees, 3 depths × 3 leaf sizes); <b>boosted trees</b> (as before); a <b>curved-boundary model</b> and <b>nearest neighbours</b>.</li>
@@ -282,7 +282,7 @@
 <!-- ======================================================================= -->
 <h2 id="length"><span class="names">signals.length_features · peak_test.py</span>The length problem, and the 1st, 2nd and 3rd peaks</h2>
 <figure class="diagram"><div id="len-bars"></div>
-  <figcaption>Share of single-song videos wrongly flagged, by length (the app's network with the simple formula, before 2 December). All 3 multi-song videos longer than 4 minutes were missed.</figcaption></figure>
+  <figcaption>Share of single-song videos wrongly flagged, by length (the November network with the simple formula, before 2 December). All 3 multi-song videos longer than 4 minutes were missed.</figcaption></figure>
 <p>A short single has few moments, so a false spike is unlikely. A 3-minute single has 700 quarter-seconds and almost always has <i>one</i> spot where the music changes enough (a bridge, a drop) to spike. The basic input "chance at least one change happened" combines every peak: 1 − (1 − p₁)(1 − p₂)…, so one strong spike pushes it near 100%:</p>
 <figure class="diagram">
   <div class="controls"><label>Video length <input type="range" id="len-r" min="20" max="240" step="10" value="60"><output id="len-o"></output></label></div>

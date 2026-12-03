@@ -15,7 +15,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>The network learns by example: show it a clip, compare its answer to the right one, nudge its 403,000 numbers a little toward being right, repeat 3,000–4,000 times on the GPU. Real multi-song videos are too few to learn from alone (under a hundred), so 70% of examples are <b>made up</b>: pieces of different single songs cut together, where every change is known to the frame. All reported scores come from <b>real videos the model never trained on</b> (5-fold cross-validation), and every threshold is chosen from those scores. Your labels on <code>/train/multisong</code> are the best data it has.</p>
+  <p>The network learns by example: show it a clip, compare its answer to the right one, nudge its 450,000 numbers a little toward being right, repeat 3,000–4,000 times on the GPU. Real multi-song videos are too few to learn from alone (under a hundred), so 70% of examples are <b>made up</b>: pieces of different single songs cut together, where every change is known to the frame. All reported scores come from <b>real videos the model never trained on</b> (5-fold cross-validation), and every threshold is chosen from those scores. Your labels on <code>/train/multisong</code> are the best data it has.</p>
 </div>
 
 <h2 id="labels"><span class="names">detector_train.load_clips · training_labels · /train/multisong · signals.sections_to_labels</span>Where the labels come from</h2>
@@ -52,6 +52,7 @@
   <li><b>Single:</b> one piece of 10–60 s, or 30% of the time a <span class="t" data-t="jumpcut">jump-cut</span> inside one song: 2–4 pieces of the <i>same</i> song in random order. This is the important hard case: reels jump around inside a song all the time, and that must <b>not</b> count as a change.</li>
   <li><b>Levels are evened out</b>: every piece is set to the same loudness ± 3 dB, so the network can't cheat by learning "the volume changed, so the song changed".</li>
 </ul>
+<div class="callout"><b>Since 4 December the live network adds three things</b> (all tested on <a href="experiments.html">the experiments page</a>): <b>clean pieces</b> (pieces skip their own video's talk and silence), <b>real pauses</b> (real talk or silence cut from the videos you marked is glued between pieces) and <b>your marked sections</b> (30% of pieces come from song sections you marked by hand, in multi- and single-song videos). It also has a 6th time layer, so each moment sees about ±32 s instead of ±16 s. The Retrain button repeats the live model's recipe automatically.</div>
 
 <h2 id="batch"><span class="names">detector_train.make_batch · augment</span>One training step</h2>
 <p>Each step shows the network a <b>batch</b> of 12 clips of up to 60 s:</p>
@@ -119,6 +120,8 @@
 <p>The December 2026 experiments (phases 0–2, the bigger networks, the combinations and your labelling ideas) are explained in full, with a map of what each one changed, on <a href="experiments.html">The detector experiments, explained</a>.</p>
 <p>And the story so far, newest first <span class="badge-hand">hand-written, from DECISIONS, BUG_HISTORY, NEXT_SESSION and the roadmap, 2026-12-04</span>:</p>
 <div class="timeline" style="--part:var(--c-det)">
+  <div class="ev"><div class="when">2026-12-04 05:08 · your yes · live</div><b>The next model: the best network's recipe, trained on all your labels</b>
+    <p>Clean pieces + real pauses + your marked sections + a 6th time layer, with the same final formula, trained on all 525 of your labelled videos (130 multi-song); the caption model was retrained on them too. Held out on those 525: score 0.774. Checked on 2,299 stored videos the app resolved but you never labelled: overall ranking the same as the old model, its most confident flags right much more often (0.529 → 0.611), same share of 2+ song videos caught (72.3%), slightly more single-song ones flagged (4.6% → 6.4%). Cleaner song-change marks. Old model backed up. The Retrain button now repeats this recipe.</p></div>
   <div class="ev"><div class="when">2026-12-04 · your notes on the experiments page · measured, nothing live changed</div><b>The final formula's shape, the caption formula, the 1st peak, and the last two networks</b>
     <p>All scored the same way as the experiments page (5 parts × 3 re-splits, averaged over 3 training runs). "App's network" = the network the app uses; "best network" = clean pieces + real pauses + longer context + your sections.</p>
     <div class="tablewrap"><table><thead><tr><th>Question</th><th>Result</th></tr></thead><tbody>

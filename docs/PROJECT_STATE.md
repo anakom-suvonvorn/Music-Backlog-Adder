@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-03._
+_Last updated: 2026-12-04._
 
 ---
 
@@ -82,7 +82,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Keeps a live detection**: on an item that's still undecided the run only adds songs, and finding one song or none leaves the item as it was. (D24)
 
 **Multi-song detector** (`app/multisong/detector/`, full write-up in `docs/MULTISONG_DETECTOR.md`)
-- A small audio model (ONNX, CPU) predicts "is this multi-song" and where the cuts are. Trained on real clips spliced together and judged on real held-out videos. (D25)
+- A small audio model (ONNX, CPU) predicts "is this multi-song" and where the cuts are. Trained on real clips spliced together and judged on real held-out videos. (D25) Live network since 2026-12-04 (`20261204-0456`, D40): clean pieces + real pauses + the owner's marked sections as pieces, 6 time layers (±32 s), 449,523 weights, trained on 525 labelled videos; a plain retrain (the /train button) repeats the live model's recipe (`train_options` in `meta.json`).
 - **Verdict** (the final multi/single call): since 2026-12-02 a small MLP over the network's outputs, cheap audio and caption signals, the **caption sentence model**'s score and 4 length inputs (D38); before that a logistic regression (D34). The **caption sentence model** (`detector/caption.py`): multilingual-e5-small as int8 ONNX (118 MB, `data/detector/caption/`) + an LR, read with onnxruntime + `tokenizers`; trained by `scripts/caption_train.py`, exported by `scripts/caption_export.py`.
 - **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
 - **Smart Shazam** probes predicted segments instead of sweeping; `ms_shazam_mode` can go back to `exhaustive`, which also runs automatically if smart finds nothing. (D26)

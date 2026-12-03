@@ -15,7 +15,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>The audio becomes a <b>spectrogram</b>, a picture of pitch over time. A <b>neural network</b> of about 400,000 learned numbers reads that picture and, for every quarter-second, gives the <b>chance a song changes there</b>; it also gives one "is the whole clip multi-song?" score. The peaks of that curve are the predicted <b>cuts</b>. A tiny final formula, the <b>verdict</b>, weighs the network's scores together with simple non-learned clues (how much the sound changes overall, whether the caption looks like a song list) into one number, <code>p_multi</code>. A second, much simpler model, the <b>gap model</b>, marks seconds with <b>no music</b>. The detector never names a song; Shazam does that.</p>
+  <p>The audio becomes a <b>spectrogram</b>, a picture of pitch over time. A <b>neural network</b> of about 450,000 learned numbers reads that picture and, for every quarter-second, gives the <b>chance a song changes there</b>; it also gives one "is the whole clip multi-song?" score. The peaks of that curve are the predicted <b>cuts</b>. A tiny final formula, the <b>verdict</b>, weighs the network's scores together with simple non-learned clues (how much the sound changes overall, whether the caption looks like a song list) into one number, <code>p_multi</code>. A second, much simpler model, the <b>gap model</b>, marks seconds with <b>no music</b>. The detector never names a song; Shazam does that.</p>
 </div>
 
 <h2 id="uses"><span class="names">what it's for · what a mistake costs</span>What it's used for</h2>
@@ -48,7 +48,7 @@
   <div class="stepper"><ol class="steps">
     <li data-hl="a"><b class="st">Audio</b><p><code>ffmpeg</code> decodes the video's sound to mono at 16,000 samples a second (the first 10 minutes at most). For a video the screener scores, the audio is downloaded once and the result is kept in <code>data/detector/features/</code>.</p></li>
     <li data-hl="b"><b class="st">Spectrogram</b><p>The sound becomes a picture: 64 rows of pitch, one column every 32 ms. That's the network's input. (See it for real below.)</p></li>
-    <li data-hl="c"><b class="st">The network</b><p>About 403,000 learned numbers read the picture in 60-second chunks and output two things: a song-change chance for every 0.256 s step (the <b>boundary curve</b>), and one "multi-song?" score for the whole clip (the <b>clip head</b>).</p></li>
+    <li data-hl="c"><b class="st">The network</b><p>About 450,000 learned numbers read the picture in 60-second chunks and output two things: a song-change chance for every 0.256 s step (the <b>boundary curve</b>), and one "multi-song?" score for the whole clip (the <b>clip head</b>).</p></li>
     <li data-hl="d e"><b class="st">The simple clues</b><p>Two sets of numbers computed without any learning: the <b>novelty curve</b> (does the sound before each moment differ from after?) and <b>caption clues</b> (numbered lines, timestamps, "top 10", playlist words). They were the baseline the network had to beat, and they still add information. Since 2026-12-02 the caption is also read by a <span class="t" data-t="sentmodel">sentence model</span> (multilingual e5, 118 MB) that turns the whole text into one "sounds like a compilation" score.</p></li>
     <li data-hl="f"><b class="st">Peaks</b><p>The high points of the boundary curve become predicted cuts. The curve is also summarised as "the chance at least one peak is real" (noisy-OR) and a peak count.</p></li>
     <li data-hl="h"><b class="st">The verdict</b><p>A small learned formula (an <span class="t" data-t="mlp">MLP</span>) combines 21 numbers: the 16 above, the caption sentence model's score, and 4 length clues (how long the video is, how strong its 2nd and 3rd peaks are, strong peaks per minute). It gives a probability, <code>p_multi</code>. At or above the threshold, the video is flagged.</p></li>
@@ -97,18 +97,18 @@
     <li data-hl="L3"><b class="st">Block 3: richer textures</b><p>64 channels; halved again to 8 × 234. Each time column now covers 0.256 s. 55,680 parameters.</p></li>
     <li data-hl="L4"><b class="st">Block 4: squeeze pitch, keep time</b><p>64 channels, but this time only <b>pitch</b> is halved: 4 × 234. From here on, time is never shrunk again: the whole question is <i>when</i> something changes, and averaging over time (what most audio classifiers do) would destroy that. 74,112 parameters. The encoder total is 146,352.</p></li>
     <li data-hl="L5"><b class="st">Projection: one description per moment</b><p>The 64 channels × 4 pitch rows (256 numbers) at each 0.256 s step are mixed down to <b>96 numbers</b> describing that moment's sound. 24,672 parameters.</p></li>
-    <li data-hl="L6"><b class="st">The TCN: before vs after</b><p>A song change only means something in context: the music before has to differ from the music after. Five 1-D convolutions along time with growing gaps (<span class="t" data-t="dilation">dilation</span> 1, 2, 4, 8, 16) let each moment compare itself with about <b>±16 seconds</b> around it (see the demo below). Each layer adds a correction to its input rather than replacing it (<span class="t" data-t="residual">residual</span>), and during training 15% of values are randomly blanked (<span class="t" data-t="dropout">dropout</span>) so it can't memorise. 231,840 parameters.</p></li>
+    <li data-hl="L6"><b class="st">The TCN: before vs after</b><p>A song change only means something in context: the music before has to differ from the music after. Six 1-D convolutions along time with growing gaps (<span class="t" data-t="dilation">dilation</span> 1, 2, 4, 8, 16, 32) let each moment compare itself with about <b>±32 seconds</b> around it (see the demo below; until 4 December it was five layers, ±16 s). Each layer adds a correction to its input rather than replacing it (<span class="t" data-t="residual">residual</span>), and during training 15% of values are randomly blanked (<span class="t" data-t="dropout">dropout</span>) so it can't memorise. 278,208 parameters.</p></li>
     <li data-hl="L7"><b class="st">Boundary head: a change chance per step</b><p>A single weighted sum turns each step's 96 numbers into one score; a <span class="t" data-t="sigmoid">sigmoid</span> makes it a probability. 234 steps → 234 chances: the pink curve. 97 parameters.</p></li>
-    <li data-hl="L8"><b class="st">Clip head: one score for the clip</b><p><span class="t" data-t="attention">Attention</span>: the network gives each step an importance weight (they add up to 1), averages the 96-number descriptions with those weights, and one more weighted sum gives the clip's score. It decides for itself which moments matter. 194 parameters. Network total: <b>403,155</b>.</p></li>
+    <li data-hl="L8"><b class="st">Clip head: one score for the clip</b><p><span class="t" data-t="attention">Attention</span>: the network gives each step an importance weight (they add up to 1), averages the 96-number descriptions with those weights, and one more weighted sum gives the clip's score. It decides for itself which moments matter. 194 parameters. Network total: <b>449,523</b> (403,155 before 4 December, with one time layer fewer).</p></li>
   </ol></div>
 </figure>
 <p>Both heads share everything before them, because both need the same knowledge: what a song change sounds like. Long videos are read in 60-second chunks that start every 45 s; overlapping chances are averaged, and the clip score is the highest chunk's (one multi-song minute makes the video multi-song).</p>
 
-<h3 id="tcn">The ±16-second view, built up layer by layer</h3>
+<h3 id="tcn">The ±32-second view, built up layer by layer</h3>
 <p>Each TCN layer looks at 5 points: itself and 2 on each side, spaced by its dilation. Stacked, the reach grows fast. Pick how many layers to stack:</p>
 <figure class="diagram">
-  <div class="controls"><label>Layers stacked <input type="range" id="tcn-n" min="1" max="5" value="5"><output id="tcn-o">5</output></label><span class="small muted" id="tcn-say"></span></div>
-  <div class="scroll"><svg id="tcn-svg" viewBox="0 0 900 190" style="min-width:680px" role="img" aria-label="Receptive field"></svg></div>
+  <div class="controls"><label>Layers stacked <input type="range" id="tcn-n" min="1" max="6" value="6"><output id="tcn-o">6</output></label><span class="small muted" id="tcn-say"></span></div>
+  <div class="scroll"><svg id="tcn-svg" viewBox="0 0 900 218" style="min-width:680px" role="img" aria-label="Receptive field"></svg></div>
   <figcaption>Each square is one 0.256 s step; the centre column is the moment being judged. Coloured squares are steps the top layer can "see" through the layers below. <span class="badge-hand">Drawn from the network's real kernel size and dilations</span></figcaption>
 </figure>
 
@@ -176,7 +176,7 @@
     { k: "L3", ch: 64, f: 8, t: 234, name: "block 3", sub: "64 × 8 × 234" },
     { k: "L4", ch: 64, f: 4, t: 234, name: "block 4", sub: "64 × 4 × 234" },
     { k: "L5", ch: 96, f: 1, t: 234, name: "projection", sub: "96 × 234" },
-    { k: "L6", ch: 96, f: 1, t: 234, name: "TCN ×5", sub: "96 × 234" },
+    { k: "L6", ch: 96, f: 1, t: 234, name: "TCN ×6", sub: "96 × 234" },
   ];
   let x = 14;
   const col = ["var(--c-det)", "var(--c-multi)", "var(--c-resolve)", "var(--c-sources)", "var(--c-web)", "var(--c-review)", "var(--c-yt)"];
@@ -197,7 +197,7 @@
 
   // ---- TCN receptive field
   const tsvg = document.getElementById("tcn-svg"), tn = document.getElementById("tcn-n");
-  const dil = [1, 2, 4, 8, 16], HALF = 66, CW = 6.6;
+  const dil = [1, 2, 4, 8, 16, 32], HALF = 128, CW = 2.95;
   function tcn() {
     const n = +tn.value;
     document.getElementById("tcn-o").textContent = n;
@@ -214,7 +214,7 @@
     const input = reach;
     const lines = [{ label: "input", set: input }, ...rows.map((r) => ({ label: `layer ${r.l + 1} (dilation ${dil[r.l]})`, set: r.set }))];
     lines.forEach((ln, i) => {
-      const y = 170 - i * 28;
+      const y = 198 - i * 28;
       tsvg.append(svgEl("text", { x: 4, y: y + 13, "font-size": 11, class: "muted" }, ln.label));
       for (let o = -HALF; o <= HALF; o++) {
         const on = ln.set.has(o);

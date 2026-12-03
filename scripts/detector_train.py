@@ -50,7 +50,8 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside music (as sections_to_labels)
 
 # Phase 1 variants (docs/DETECTOR_ROADMAP.md §5), each a flag, so they run back to back and each
-# change's effect shows on the same held-out videos. The defaults are the recipe that's live.
+# change's effect shows on the same held-out videos. The defaults are the November 2026 recipe; a run
+# without recipe flags trains the LIVE model's recipe instead (see main: train_options).
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
                          id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
                          enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head")
@@ -1129,6 +1130,8 @@ def main() -> None:
                     help="splice hand-marked song sections in as pieces, this share of picks (e.g. 0.3)")
     ap.add_argument("--id-branch", choices=("head", "tcn", "proj"), default="head",
                     help="fingerprint: on the shared TCN (head), its own TCN, or its own projection + TCN")
+    ap.add_argument("--fresh-recipe", action="store_true",
+                    help="use the flag defaults even when no recipe flag is given (normally: the live model's recipe)")
     args = ap.parse_args()
     POS_WEIGHT = args.pos_weight
     if args.db:
@@ -1141,6 +1144,26 @@ def main() -> None:
     OPT.id_weight = ID_WEIGHT
     OPT.id_detach = args.id_detach
     OPT.tcn_layers, OPT.sec_share, OPT.id_branch = args.tcn_layers, args.section_pieces, args.id_branch
+    # No network-recipe flag given (the /train Retrain button, a plain rerun): train the live model's
+    # recipe, not the bare defaults, or a retrain would silently undo how the live network was made
+    # (2026-12-04: the live network uses clean pieces, real gaps, 6 time layers, section pieces).
+    # Read from meta.json's train_options, else the live metrics.json's options. --fresh-recipe opts out.
+    recipe_flags = ("--pieces", "--clean-sources", "--real-gaps", "--gap-policy", "--nomusic-head", "--identity-head",
+                    "--crop-labels", "--width", "--enc-extra", "--proj2", "--tcn-layers", "--section-pieces",
+                    "--id-branch", "--id-weight", "--id-detach")
+    if not args.fresh_recipe and not any(a.split("=")[0] in recipe_flags for a in sys.argv[1:]):
+        live_opts = None
+        for f, key in ((MODEL_DIR / "meta.json", "train_options"), (MODEL_DIR / "metrics.json", "options")):
+            if f.exists():
+                live_opts = json.loads(f.read_text(encoding="utf-8")).get(key)
+                if live_opts:
+                    break
+        if live_opts:
+            for k, v in live_opts.items():
+                if k != "seed_offset" and hasattr(OPT, k):
+                    setattr(OPT, k, v)
+            ID_WEIGHT = OPT.id_weight
+            print("network recipe like the live one (no recipe flags given; --fresh-recipe for the defaults)", flush=True)
     if OPT.policy == "divider" and not OPT.nm_head:
         raise SystemExit("--gap-policy divider needs --nomusic-head: dividers are read as song changes "
                          "only where there's music on both sides")
@@ -1466,6 +1489,7 @@ def main() -> None:
         "stack": stack_meta,
         "step_s": STEP_S, "step_frames": STEP_FRAMES,
         "chunk_frames": CHUNK_FRAMES, "chunk_hop": CHUNK_HOP,
+        "train_options": {k: v for k, v in vars(OPT).items() if k != "seed_offset"},  # the next plain retrain repeats it
     }
     if MODEL_DIR.resolve() == live_dir.resolve():
         install_caption(caption_version)

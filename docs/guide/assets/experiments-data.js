@@ -7,15 +7,15 @@ window.EXP = (function () {
   const R = [
     // ------------------------------------------------------------ the starting point
     { k: "app", grid: "base", runs: ["base", "noise", "base-seed3"], round: 0,
-      name: "The app's current network",
-      desc: "How the network the app runs today was trained (on 2026-11-05): made-up clips from pieces of single-song videos (a piece may contain talk), no real pauses, the old rule at pauses, 96 numbers per moment, sees ±16 s." },
+      name: "The November network (live until 4 Dec)",
+      desc: "How the network the app ran from 5 November to 4 December was trained: made-up clips from pieces of single-song videos (a piece may contain talk), no real pauses, the old rule at pauses, 96 numbers per moment, sees ±16 s." },
     // ------------------------------------------------------------ first round, 1-2 Dec
     { k: "short", grid: "short-pieces", runs: ["v1-short"], round: 1,
       name: "Very short and rapid-fire made-up pieces",
-      desc: "The app's network, but made-up clips use pieces as short as 1 s, and 15% of multi-song clips are rapid-fire runs of 6–20 tiny pieces (0.8–3 s)." },
+      desc: "The November network, but made-up clips use pieces as short as 1 s, and 15% of multi-song clips are rapid-fire runs of 6–20 tiny pieces (0.8–3 s)." },
     { k: "rapid", grid: "rapid-only", runs: ["v1b-rapid"], round: 1,
       name: "Rapid-fire pieces only",
-      desc: "The app's network plus only the rapid-fire clips (normal piece lengths otherwise), to tell which half of the previous test did the damage." },
+      desc: "The November network plus only the rapid-fire clips (normal piece lengths otherwise), to tell which half of the previous test did the damage." },
     { k: "clean", grid: "v2", runs: ["v2-gaps", "v2-seed2", "v2-seed3"], round: 1,
       name: "Clean pieces + real pauses",
       desc: "Made-up clips avoid the talk and silence inside their source pieces (clean pieces), and real talk/silence stretches cut from your marked videos are glued in between and around songs (real pauses). Still the old rule at pauses." },
@@ -48,10 +48,10 @@ window.EXP = (function () {
       desc: "Your divider rule (every pause edge is marked, and the no-music output says which side is music), with clean pieces, real pauses and the no-music output. No fingerprint." },
     // ------------------------------------------------------------ bigger, 2 Dec
     { k: "wide", grid: "w160", runs: ["cap-w160-s0", "cap-w160-s10", "cap-w160-s20"], round: 2,
-      name: "The app's network, wider (160)",
+      name: "The November network, wider (160)",
       desc: "Exactly the app's recipe, but 160 numbers per moment instead of 96 (about twice the learned numbers)." },
     { k: "big", grid: "big", runs: ["cap-big-s0", "cap-big-s10", "cap-big-s20"], round: 2,
-      name: "The app's network, wider + extra encoder layers + two-step projection",
+      name: "The November network, wider + extra encoder layers + two-step projection",
       desc: "160 wide, 2 extra pattern layers in every encoder block, and the projection done in two steps (256 → 256 → 160). Your three size ideas at once." },
     // ------------------------------------------------------------ combining, 2-3 Dec
     { k: "divider_wide", grid: "divider+w160", runs: ["v4dw-s0", "v4dw-s10", "v4dw-s20"], round: 3,
@@ -141,6 +141,8 @@ window.EXP = (function () {
   }
 
   const DICT = [
+    ["The November network", "The network the app ran from 5 November until 4 December 2026, and the reference every test here is compared with.", "Last year's model of a car, kept on the lot to compare the new one against."],
+    ["The live model", "What the app uses right now. Since 4 December: the best network's recipe, trained on all 525 of your labels, with the small neural net as the final formula.", "The car actually in your driveway."],
     ["Score (average precision)", "How tightly the real multi-song videos are packed at the top when all labelled videos are sorted by the detector's number. 1.0 = perfect; about 0.20 = random.", "A teacher sorting exam papers by predicted grade, checked against the real grades."],
     ["Held out", "Scored by a model that never learned from that video.", "Grading a student on questions they haven't seen."],
     ["Training run", "One complete training of a network recipe (5 versions, one per group of videos left out). The same recipe trained again with other dice is another training run.", "Baking the same recipe on a different day."],

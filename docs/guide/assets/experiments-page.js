@@ -78,7 +78,7 @@
     rs.append(S("text", { x: 10, y: 14, "font-size": 11.5, class: "muted" }, "highest number →"));
     rs.append(S("text", { x: 890, y: 14, "font-size": 11.5, class: "muted", "text-anchor": "end" }, "pink = really multi-song · grey = really single-song"));
     const ys = rows.map((r) => r.y), pos = ys.reduce((a, b) => a + b, 0), tp = ys.slice(0, cut).reduce((a, b) => a + b, 0);
-    say.innerHTML = `This is the app's detector as it is now (the small neural net + caption model + length, live since 2 December), each video scored held out with one split into 5 groups. Score of this one list: <b>${apOf(ys).toFixed(3)}</b>. The app flags the ${cut} left of the dashed line: ${tp} of them really multi-song (${G.pct(tp / cut)} right), catching ${tp} of the ${pos} multi-song videos (${G.pct(tp / pos)}). Pink bars far right are multi-song videos it misses; grey ones on the left are false flags.`;
+    say.innerHTML = `This is the app's detector as it is now (the best network's recipe with the small neural net + caption model + length, live since 4 December), each of your ${o.y.length} labelled videos scored held out with one split into 5 groups. Score of this one list: <b>${apOf(ys).toFixed(3)}</b>. The app flags the ${cut} left of the dashed line: ${tp} of them really multi-song (${G.pct(tp / cut)} right), catching ${tp} of the ${pos} multi-song videos (${G.pct(tp / pos)}). Pink bars far right are multi-song videos it misses; grey ones on the left are false flags.`;
   })();
 
   // ------------------------------------------------------------------ how one score is made
@@ -141,7 +141,7 @@
     const Xp = (v) => LW + ((Math.max(LO, Math.min(HI, v)) - LO) / (HI - LO)) * PW;
     if (!opt.noBand) {
       svg.append(S("rect", { x: Xp(BAND[0]), y: top - 6, width: Xp(BAND[1]) - Xp(BAND[0]), height: H - top, fill: "var(--c-det-soft)" }));
-      svg.append(S("text", { x: Xp(BAND[2]), y: 32, "text-anchor": "middle", "font-size": 11.5, fill: "var(--c-det)", "font-weight": 700 }, opt.bandLabel || "app's network, simple formula"));
+      svg.append(S("text", { x: Xp(BAND[2]), y: 32, "text-anchor": "middle", "font-size": 11.5, fill: "var(--c-det)", "font-weight": 700 }, opt.bandLabel || "November network, simple formula"));
     }
     const step = HI - LO > 0.25 ? 0.05 : HI - LO > 0.12 ? 0.02 : 0.01;
     for (let v = Math.ceil(LO / step) * step; v <= HI + 1e-9; v += step) {
@@ -438,7 +438,7 @@
     const sc = ffScore(inputs), rec = RK[FF.net];
     $("ff-info").innerHTML = `<p style="margin:0"><b>${N} inputs</b> (${X.inputsWords(inputs)}) · <b>${model ? model[1] : ""}</b>${learned ? ` · <b>${G.fmt(learned)}</b> learned numbers` : " · learned numbers: depends on the trees grown"}.</p>` +
       (sc ? `<p style="margin:4px 0 0">Tested on <i>${rec.name}</i>: score <b>${f3(sc.ap)}</b> <span class="muted">(training runs: ${(sc.runs || []).map(f3).join(", ")}; ${sc.how})</span>.</p>`
-        : `<p class="muted" style="margin:4px 0 0">This exact combination wasn't tested on <i>${rec.name}</i>${m.startsWith("mlp:") || m === "forest" ? " (the shape search used the app's network and the best one, with caption + length or caption + no-music amount)" : ""}.</p>`);
+        : `<p class="muted" style="margin:4px 0 0">This exact combination wasn't tested on <i>${rec.name}</i>${m.startsWith("mlp:") || m === "forest" ? " (the shape search used the November network and the best one, with caption + length or caption + no-music amount)" : ""}.</p>`);
   }
   ffPreset("live");
   (function () {
