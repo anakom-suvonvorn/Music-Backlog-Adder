@@ -326,3 +326,20 @@ Queue: GPU `run_ideas.sh` after `run_v2combo.sh`; CPU `combo_kind` after the v2 
 
 **Result, idea 1 (link source, `combo_kind.json`, base network, 3 seeds × 5 repeats):** no gain. With vs without K: MLP B+T+L 0.738 → 0.737, B+T 0.733 → 0.730, B+T+N 0.731 → 0.731, B+C+T+L 0.736 → 0.742 (inside the seed spread 0.731–0.760); LR B+T 0.727 → 0.720. Not used. As expected from the data: YT videos are multi as often as reels in the labelled set, and length already carries what source would.
 
+### §12 results (2026-12-03, `compare_all.log`, 3 seeds each unless noted)
+
+| Recipe | plain AP (LR verdict) | best verdict (combo grid) | edge FP |
+|---|---|---|---|
+| v2 | 0.732 +/-0.010 | MLP B+T+N 0.757 | 26 |
+| v2 + `--tcn-layers 6` (idea 3) | **0.736** +/-0.016 | **MLP B+T+N 0.760** (LR B+T+N 0.752 vs v2's 0.738) | 28 |
+| v2 + `--section-pieces 0.3` (idea 5) | **0.735** +/-0.004 | (grid running) | 24 |
+| v2 + `--nomusic-head` | 0.732 +/-0.007 | MLP B+C+T+L+K 0.753 | 23 |
+| v2 + `--width 160` | 0.724 | MLP B+T+L+K 0.751 | 27 |
+| divider (v4d, shared fingerprint off) | 0.707 | (§11) | 5 |
+| divider + fingerprint own TCN, frozen (`v6t`, idea 4 step 1) | 0.701 +/-0.009 | (grid running) | 6 |
+| divider + fingerprint own TCN, joint (`v6tj`, step 2) | 0.686 +/-0.008 | | 6 |
+
+- **Idea 1 (link source, K):** no gain (MLP B+T+L 0.738 vs B+T+L+K 0.737 on base).
+- **Ideas 3 and 5** each move the network a little in the right direction (within the seed spread on their own); combined runs queued: `v2cs` (ctx6 + sections), `v2csn` (+ no-music head), 3 seeds each (`run_winners.sh`).
+- **Idea 4 (fingerprint branch):** no better at its actual job. Same-song halves vs different songs: shared head (v5/v6) AUC 0.69, own TCN frozen 0.61 / 0.62 / 0.67, own TCN joint 0.68 / 0.71 / 0.71; across a gap all ~0.89-0.96 (easy case, as before). Feeding identity inputs to the verdict still loses AP in every run (0.67-0.70 vs base 0.72), and training it jointly costs the detector ~0.015 AP. Next in the owner's order: own projection + TCN, frozen (`v6p`, `run_idproj.sh`, queued after the winners); then a separate model only if that also fails.
+
