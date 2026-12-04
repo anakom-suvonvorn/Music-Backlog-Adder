@@ -12,6 +12,8 @@ Blocks on top of the live 16 inputs (B):
      from the network's no-music head when it has one, else the gap model (held out)
   G  the D31 pause inputs, fed by the same no-music track                     (phase 0/2 "gap")
   L  length: log duration, 2nd and 3rd strongest peak, strong peaks per minute (phase 2 "length")
+  F  the separate fingerprint model's held-out comparisons (2026-12-04, --fp): how unalike the
+     video's moments get, and the music either side of each predicted song change and each pause
 Models: LR as live, MLP (1 hidden layer, tuned), boosted trees (tuned). 5 x 5 splits each,
 the same splits for every row, so rows compare paired. Results are averaged over a recipe's
 seeds. Writes data/detector/phase2/combo.json.
@@ -70,7 +72,8 @@ for _rule in ("div", "ins", "nm"):
             _n = f"{_rule}-{_br}{_v}"
             RECIPES[f"p3-{_n}"] = [f"{_n}-s0", f"{_n}-s10", f"{_n}-s20"]
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
-BLOCKS = "CTNGLK"
+BLOCKS = "CTNGLKF"
+FP: dict = {}  # --fp: {link_id: (fingerprints per window, window centres)}, "win_s"
 KINDS = ("yt_video", "yt_shorts", "ig_post")  # K: where the link came from (an IG reel = all zeros)
 
 
@@ -98,6 +101,51 @@ def gap_model_tracks(real: list[dict]) -> list[np.ndarray]:
     return out
 
 
+def load_fp(path: Path) -> None:
+    z = np.load(path, allow_pickle=True)
+    for i, e, c in zip(z["ids"], z["emb"], z["centres"]):
+        FP[int(i)] = (np.asarray(e, dtype=np.float32), np.asarray(c, dtype=float))
+    res = path.parent / "results.json"
+    FP["win_s"] = json.loads(res.read_text(encoding="utf-8")).get("window_s", 6.0) if res.exists() else 6.0
+    print(f"fingerprints for {len(FP) - 1} videos ({FP['win_s']} s windows) from {path}", flush=True)
+
+
+def fp_features(lid: int, probs: np.ndarray, nm_sec: np.ndarray, dur: float) -> list[float]:
+    """7 numbers from the separate fingerprint model (1 = alike, low = a different song):
+    whole video: 5th and 25th percentile of the likeness of moments 8+ s apart, share of such pairs
+    under 0.5; at predicted song changes (peaks >= 0.5): lowest likeness of the 11 s either side,
+    how many under 0.5; across pauses (no-music >= 3 s with music both sides): the same two."""
+    emb, cen = FP[lid]
+    half = FP["win_s"] / 2
+
+    def stretch(a: float, b: float):
+        inside = (cen - half >= a - 0.5) & (cen + half <= b + 0.5)
+        if not inside.any():
+            if b - a < 2.0:
+                return None
+            inside = np.zeros(len(cen), dtype=bool)
+            inside[int(np.argmin(np.abs(cen - (a + b) / 2)))] = True
+        m = emb[inside].mean(0)
+        return m / (np.linalg.norm(m) + 1e-9)
+
+    def sim(x, y):
+        return None if x is None or y is None else float(x @ y)
+
+    sub = np.arange(0, len(cen), 2)
+    e, c = emb[sub], cen[sub]
+    far = np.abs(c[:, None] - c[None, :]) >= 8
+    s = (e @ e.T)[np.triu(far, 1)]
+    whole = [float(np.percentile(s, 5)), float(np.percentile(s, 25)), float((s < 0.5).mean())] if s.size else [1.0, 1.0, 0.0]
+    cuts = [sim(stretch(t - 12, t - 1), stretch(t + 1, t + 12)) for t in dt.peaks(probs, 0.5)]
+    cuts = [x for x in cuts if x is not None]
+    n = int(min(nm_sec.size, dur))
+    spans = signals.ranges_from(~(nm_sec[:n] < signals.GAP_P), signals.GAP_MIN_S)
+    pauses = [sim(stretch(max(0, a - 12), a), stretch(b, min(dur, b + 12))) for a, b in spans if a >= 3 and b <= dur - 3]
+    pauses = [x for x in pauses if x is not None]
+    return whole + [min(cuts, default=1.0), float(sum(x < 0.5 for x in cuts)),
+                    min(pauses, default=1.0), float(sum(x < 0.5 for x in pauses))]
+
+
 def blocks_for(run: str, real, y, nov, cap, text, gm_tracks, kinds) -> dict:
     cache = np.load(P1 / run / "oof.npz", allow_pickle=True)
     assert [int(i) for i in cache["ids"]] == [c["id"] for c in real] and list(cache["y"]) == list(y)
@@ -112,6 +160,9 @@ def blocks_for(run: str, real, y, nov, cap, text, gm_tracks, kinds) -> dict:
          "G": np.array([signals.gap_features(probs[i], dt.STEP_S, nm_sec[i], c["mel"], 0.5) for i, c in enumerate(real)]),
          "L": np.array([signals.length_features(probs[i], dt.STEP_S, c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)]),
          "K": kinds}
+    if FP:
+        b["F"] = np.array([fp_features(c["id"], probs[i], nm_sec[i], c["mel"].shape[0] * dt.FRAME_S)
+                           for i, c in enumerate(real)])
     if "chunks" in cache.files and cache["chunks"][0] is not None:
         b["C"] = np.array([vl.chunk_features(ch) for ch in cache["chunks"]])
     return b
@@ -171,7 +222,10 @@ def main() -> None:
     ap.add_argument("--out", default="combo.json")
     ap.add_argument("--dir", default=None, help="the runs' folder (default data/detector/phase1); its labels.db is used")
     ap.add_argument("--text", default=None, help="caption scores {ids, logit} covering its labels (e.g. data/detector/caption/oof.json)")
+    ap.add_argument("--fp", default=None, help="the separate fingerprint model's oof.npz: adds input set F")
     args = ap.parse_args()
+    if args.fp:
+        load_fp(Path(args.fp))
     global P1
     if args.dir:
         P1 = Path(args.dir)
