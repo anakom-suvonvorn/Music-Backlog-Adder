@@ -67,7 +67,8 @@ class UF:
 
 
 def build(db: Path):
-    """Clips, training segments [(vid, a_s, b_s, identity)], marked videos, keyed windows."""
+    """Clips, training segments [(vid, a_s, b_s, identity)], marked videos, keyed windows, and every
+    segment of any length (for the held-out groups)."""
     dt.DB = db
     clips = dt.load_clips()
     marked = dr.marked_videos(db)
@@ -110,8 +111,9 @@ def build(db: Path):
             else:
                 for w in good:
                     raw.append((vid, float(w["start"]), min(dur, float(w["start"]) + SHAZAM_S), "k" + w["key"]))
-    segs = [(v, a, b, uf.find(i)) for v, a, b, i in raw if b - a >= MIN_SEG_S]
-    return clips, segs, marked, keyed, uf
+    every = [(v, a, b, uf.find(i)) for v, a, b, i in raw]
+    segs = [s for s in every if s[2] - s[1] >= MIN_SEG_S]
+    return clips, segs, marked, keyed, every
 
 
 def fold_of_videos(segs, vids, folds: int, seed: int = 0) -> dict:
@@ -486,7 +488,7 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    clips, segs, marked, keyed, _uf = build(Path(args.db))
+    clips, segs, marked, keyed, every = build(Path(args.db))
     by = {c["id"]: c for c in clips}
     ids = {s[3] for s in segs}
     cross = defaultdict(set)
@@ -496,7 +498,9 @@ def main() -> None:
           f"({sum(1 for s in cross.values() if len(s) >= 2)} in 2+ videos), {len(marked)} marked videos, "
           f"{len(keyed)} reliable Shazam windows ({time.time() - t0:.0f}s)", flush=True)
     vids = [c["id"] for c in clips]
-    fold = fold_of_videos(segs, vids, args.folds)
+    # Held-out groups from a fixed rule (stretches of 6.5 s+, as the 6 s design), so every variant
+    # (window length included) is tested on the same videos and the same pairs.
+    fold = fold_of_videos([s for s in every if s[2] - s[1] >= 6.5], vids, args.folds)
     rng = random.Random(0)
     pairs_by_fold = {f: eval_pairs(marked, keyed, {v for v in vids if fold[v] == f}, rng) for f in range(args.folds)}
     all_pairs = [p for f in range(args.folds) for p in pairs_by_fold[f]]
