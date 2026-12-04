@@ -73,6 +73,7 @@ for _rule in ("div", "ins", "nm"):
             RECIPES[f"p3-{_n}"] = [f"{_n}-s0", f"{_n}-s10", f"{_n}-s20"]
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
 BLOCKS = "CTNGLKF"
+FP_MUSIC_ONLY = False  # --fp-music-only
 FP: dict = {}  # --fp: {link_id: (fingerprints per window, window centres)}, "win_s"
 KINDS = ("yt_video", "yt_shorts", "ig_post")  # K: where the link came from (an IG reel = all zeros)
 
@@ -117,6 +118,14 @@ def fp_features(lid: int, probs: np.ndarray, nm_sec: np.ndarray, dur: float) -> 
     how many under 0.5; across pauses (no-music >= 3 s with music both sides): the same two."""
     emb, cen = FP[lid]
     half = FP["win_s"] / 2
+    if FP_MUSIC_ONLY:
+        # Only windows that are mostly music: talk sounds unlike any song, so comparing it would
+        # look like a second song (talky singles were flagged more, 2026-12-04).
+        nm = np.asarray(nm_sec, dtype=float)
+        keep = np.array([nm[int(max(0, t - half)):int(t + half) + 1].mean() < signals.GAP_P if nm.size else True
+                         for t in cen])
+        if keep.sum() >= 2:
+            emb, cen = emb[keep], cen[keep]
 
     def stretch(a: float, b: float):
         inside = (cen - half >= a - 0.5) & (cen + half <= b + 0.5)
@@ -223,9 +232,13 @@ def main() -> None:
     ap.add_argument("--dir", default=None, help="the runs' folder (default data/detector/phase1); its labels.db is used")
     ap.add_argument("--text", default=None, help="caption scores {ids, logit} covering its labels (e.g. data/detector/caption/oof.json)")
     ap.add_argument("--fp", default=None, help="the separate fingerprint model's oof.npz: adds input set F")
+    ap.add_argument("--fp-music-only", action="store_true", help="F compares only windows that are mostly music")
     args = ap.parse_args()
+    ap_fp_music = args.fp_music_only
     if args.fp:
         load_fp(Path(args.fp))
+        global FP_MUSIC_ONLY
+        FP_MUSIC_ONLY = ap_fp_music
     global P1
     if args.dir:
         P1 = Path(args.dir)
