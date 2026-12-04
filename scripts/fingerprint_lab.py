@@ -41,6 +41,8 @@ WIN = int(round(WIN_S / FRAME_S))           # 187 frames
 MIN_SEG_S = WIN_S + 0.5                     # a training segment must hold a whole window
 WIDTH = 1.0                                 # --width: channel multiplier (0.5 = a quarter of the numbers)
 AUG = True                                  # --no-aug: train without the sound tweaks
+TILE_P = 0.0                                # --tile-p: share of training windows made from a 2-5 s piece,
+                                            # repeated to fill the window (as short stretches are scored)
 SHAZAM_S = 10.0                             # Shazam probe length (app/multisong/media.py)
 MIN_GAP_S = 3.0                             # as signals.sections_to_labels / identity_report
 TRIM_S = 0.5
@@ -306,6 +308,11 @@ class Sampler:
     def window(self, ident):
         v, a, b = self.rng.choice(self.by_id[ident])
         m = self.mels[v]
+        if TILE_P and self.rng.random() < TILE_P:
+            L = int(self.rng.uniform(2.0, 5.0) / FRAME_S)
+            lo, hi = int(a / FRAME_S), int(b / FRAME_S) - L
+            s = self.rng.randint(lo, hi) if hi > lo else max(0, lo)
+            return np.resize(m[s:s + L], (WIN, m.shape[1])), (v, a, b)
         r = self.rng.uniform(0.92, 1.08) if AUG else 1.0  # time stretch
         L = int(WIN * r)
         lo, hi = int(a / FRAME_S), int(b / FRAME_S) - L
@@ -468,12 +475,13 @@ def main() -> None:
     ap.add_argument("--win-s", type=float, default=6.0, help="seconds of audio per fingerprint")
     ap.add_argument("--width", type=float, default=1.0, help="channel multiplier of the network")
     ap.add_argument("--no-aug", action="store_true", help="train without the sound tweaks")
+    ap.add_argument("--tile-p", type=float, default=0.0, help="share of short repeated pieces in training")
     ap.add_argument("--only-folds", default="", help="e.g. 0 for a quick look")
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "data" / "detector" / "fingerprint"))
     args = ap.parse_args()
-    global WIN_S, WIN, MIN_SEG_S, WIDTH, AUG
-    WIN_S, WIDTH, AUG = args.win_s, args.width, not args.no_aug
+    global WIN_S, WIN, MIN_SEG_S, WIDTH, AUG, TILE_P
+    WIN_S, WIDTH, AUG, TILE_P = args.win_s, args.width, not args.no_aug, args.tile_p
     WIN, MIN_SEG_S = int(round(WIN_S / FRAME_S)), WIN_S + 0.5
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -525,7 +533,7 @@ def main() -> None:
     res["model"] = score(pairs, msim, (bsim,))
     res["baseline on the same pairs"] = score(pairs, bsim, (msim,))
     res["folds_done"] = done
-    res["width"], res["augment"] = WIDTH, AUG
+    res["width"], res["augment"], res["tile_p"] = WIDTH, AUG, TILE_P
     res["steps"] = args.steps
     print("model:   ", json.dumps(res["model"]), flush=True)
     print("baseline:", json.dumps(res["baseline on the same pairs"]), flush=True)
