@@ -34,6 +34,21 @@ def progress(run_id: int) -> dict | None:
     return _PROGRESS.get(run_id)
 
 
+def fail_interrupted() -> int:
+    """At startup: a run still marked "running" can't be (its thread died with the last process),
+    so mark it failed. Left as is, it blocked every automatic run, which go one at a time, for two
+    weeks (B30). Returns how many were marked."""
+    with get_session() as s:
+        rows = s.scalars(select(MultiSongRun).where(MultiSongRun.status == "running")).all()
+        for r in rows:
+            if r.id in _PROGRESS:
+                continue
+            r.status = "failed"
+            r.summary = "interrupted: the app stopped during this run"
+            _log().info("multisong: run %s (link %s) was interrupted by a restart; marked failed", r.id, r.link_id)
+        return sum(1 for r in rows if r.id not in _PROGRESS)
+
+
 def _shazam_pairs(s: Session) -> list[tuple[int, int]]:
     """The configured Shazam sweeps as [(window_s, stride_s), ...]. Reads the JSON
     `ms_shazam_windows` setting; falls back to the legacy single window/stride, then

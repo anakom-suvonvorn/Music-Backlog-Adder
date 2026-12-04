@@ -105,7 +105,9 @@ def _startup() -> None:
             pass
     threading.Thread(target=_warm_ytm, daemon=True).start()
     workers.start()
+    from app.multisong import pipeline as _ms_pipeline
     from app.multisong.detector import screener
+    _ms_pipeline.fail_interrupted()  # before the screener, whose auto-runs wait on "running" ones (B30)
     screener.start()
     _log().info("startup complete; worker running")
 

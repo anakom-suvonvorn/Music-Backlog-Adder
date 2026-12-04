@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-01._
+_Last updated: 2026-12-04._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -210,3 +210,10 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Fix:** `detector_train.link_texts()` fills those rows from `links.metadata_json` the same way `link_text` does (title + caption or description, through `signals.video_text`). 0 blank texts after. The live verdict was retrained with the fixed text on 2026-12-01 (D34; on the real serving path, single-song videos flagged 10.0% -> 8.3%, 2+ songs unchanged).
 - **Also seen:** 55 other videos' training text differs from what the app has stored, mostly YouTube videos whose description the harvest kept but the app hasn't fetched yet; `ensure_description` fetches it before scoring, so serving matches.
 - **Lesson:** every new way a row enters training (here: labels made on a page, not by the harvest) is a new chance for training and serving to disagree. Check the text a model trains on against the text the app would give it, per row.
+
+## B30. Automatic multi-song runs silently stopped for two weeks (a run stuck as "running")
+- **Symptoms:** none visible. Found 2026-12-04 while checking the new detector's flags: 60 flagged, undecided videos qualified for an automatic run, but the last one had started on 2026-11-20.
+- **Root cause:** a pipeline run lives in a daemon thread (`pipeline.start` -> `_process`). Its `finally` marks errors as failed, but if the process itself stops mid-run (server stop/restart, a native crash), nothing ever does: run 149 (link 340) stayed `running` from 2026-11-20. The screener's `_auto_run_next` waits while any run is `running` (one at a time), so it waited forever.
+- **Fix:** `pipeline.fail_interrupted()` runs at startup, before the screener: every `running` row not in this process's `_PROGRESS` is marked `failed` ("interrupted: the app stopped during this run"). Run 149 was marked by hand (targeted by id, so a run the live app might be starting couldn't be touched).
+- **Verification:** on a copy of the DB, the sweep marked 1 row and a second pass 0; on the real DB the screener started automatic runs again within a minute.
+- **Lesson:** a status that only a live thread can move forward needs a reset when that thread can no longer exist. Any "one at a time" gate must not trust a row from a previous process.
