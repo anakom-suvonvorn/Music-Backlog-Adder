@@ -62,6 +62,7 @@ def main() -> None:
     ap.add_argument("--dir", default=str(ROOT / "data" / "detector" / "phase1"))
     ap.add_argument("--runs", default=None)
     ap.add_argument("--repeats", type=int, default=5)
+    ap.add_argument("--base", default="base", help="the run everything is paired against (phase 3: live-s0)")
     args = ap.parse_args()
     base_dir = Path(args.dir)
     dt.DB = base_dir / "labels.db"
@@ -91,9 +92,10 @@ def main() -> None:
             ident = np.array([identity_features(cache["nm"][i], cache["emb"][i], dt.STEP_S) for i in range(len(real))])
         runs[n] = {"X": X, "probs": probs, "ident": ident, "clip": cache["clip"], "nor": cache["nor"],
                    "metrics": json.loads((base_dir / n / "metrics.json").read_text(encoding="utf-8"))}
-    if "base" not in runs:
-        raise SystemExit("no base run to compare against")
-    _, gap_info = dt.gap_feature_rows(real, runs["base"]["probs"], 0.5)
+    if args.base not in runs:
+        raise SystemExit(f"no {args.base} run to compare against")
+    runs = {args.base: runs.pop(args.base), **runs}  # first, so every AP is paired against it
+    _, gap_info = dt.gap_feature_rows(real, runs[args.base]["probs"], 0.5)
     has_gap = np.array([g["has_gap"] for g in gap_info])
     groups = {"singles with no-music parts": (y == 0) & has_gap, "singles without": (y == 0) & ~has_gap,
               "multis with no-music parts": (y == 1) & has_gap}
