@@ -19,7 +19,7 @@ from scripts import detector_train as dt  # noqa: E402
 P1 = ROOT / "data" / "detector" / "phase1"
 OUT = ROOT / "data" / "detector" / "phase2" / "net_parts.json"
 LIVE = {"width": 96, "nm_head": False, "id_dim": 0, "id_detach": False, "enc_extra": False, "proj2": 0,
-        "tcn_layers": 5, "id_branch": "head"}
+        "tcn_layers": 5, "id_branch": "head", "nm_branch": "head", "nm_detach": False}
 
 
 def count(m) -> int:
@@ -28,12 +28,15 @@ def count(m) -> int:
 
 def parts(o: dict) -> dict:
     net = dt.DetectorNet(o["width"], nomusic=o["nm_head"], id_dim=o["id_dim"], id_detach=o["id_detach"],
-                         enc_extra=o["enc_extra"], proj2=o["proj2"], tcn_layers=o["tcn_layers"], id_branch=o["id_branch"])
+                         enc_extra=o["enc_extra"], proj2=o["proj2"], tcn_layers=o["tcn_layers"], id_branch=o["id_branch"],
+                         nm_branch=o["nm_branch"], nm_detach=o["nm_detach"])
     p = {"encoder": count(net.enc), "projection": count(net.proj), "time layers": count(net.tcn),
          "song-change head": count(net.boundary), "multi-song head": count(net.attn) + count(net.clip),
          "no-music head": count(net.nomusic), "fingerprint head": count(net.ident),
          "fingerprint's own time layers": count(getattr(net, "id_tcn", None)),
-         "fingerprint's own projection": count(getattr(net, "id_proj", None))}
+         "fingerprint's own projection": count(getattr(net, "id_proj", None)),
+         "no-music output's own time layers": count(getattr(net, "nm_tcn", None)),
+         "no-music output's own projection": count(getattr(net, "nm_proj", None))}
     p = {k: v for k, v in p.items() if v}
     assert sum(p.values()) == count(net), "a part is missing from the count"
     return {"parts": p, "total": count(net),
