@@ -39,6 +39,8 @@ FRAME_S = dt.FRAME_S
 WIN_S, HOP_S = 6.0, 1.0
 WIN = int(round(WIN_S / FRAME_S))           # 187 frames
 MIN_SEG_S = WIN_S + 0.5                     # a training segment must hold a whole window
+WIDTH = 1.0                                 # --width: channel multiplier (0.5 = a quarter of the numbers)
+AUG = True                                  # --no-aug: train without the sound tweaks
 SHAZAM_S = 10.0                             # Shazam probe length (app/multisong/media.py)
 MIN_GAP_S = 3.0                             # as signals.sections_to_labels / identity_report
 TRIM_S = 0.5
@@ -253,11 +255,12 @@ def make_model(dim: int = 128):
 
         def __init__(self):
             super().__init__()
-            self.enc = nn.Sequential(blk(1, 32, (2, 2)), blk(32, 64, (2, 2)), blk(64, 128, (2, 2)), blk(128, 128, (2, 1)))
-            self.tconv = nn.Sequential(nn.Conv1d(128 * 4, 256, 3, padding=1), nn.BatchNorm1d(256), nn.ReLU(),
-                                       nn.Conv1d(256, 256, 3, padding=2, dilation=2), nn.BatchNorm1d(256), nn.ReLU())
-            self.att = nn.Conv1d(256, 1, 1)
-            self.out = nn.Linear(512, dim)
+            c1, c2, c3, t = (int(round(k * WIDTH)) for k in (32, 64, 128, 256))
+            self.enc = nn.Sequential(blk(1, c1, (2, 2)), blk(c1, c2, (2, 2)), blk(c2, c3, (2, 2)), blk(c3, c3, (2, 1)))
+            self.tconv = nn.Sequential(nn.Conv1d(c3 * 4, t, 3, padding=1), nn.BatchNorm1d(t), nn.ReLU(),
+                                       nn.Conv1d(t, t, 3, padding=2, dilation=2), nn.BatchNorm1d(t), nn.ReLU())
+            self.att = nn.Conv1d(t, 1, 1)
+            self.out = nn.Linear(2 * t, dim)
 
         def forward(self, x):  # x: (B, n_mels, T), standardised per window
             h = self.enc(x.unsqueeze(1))
@@ -303,7 +306,7 @@ class Sampler:
     def window(self, ident):
         v, a, b = self.rng.choice(self.by_id[ident])
         m = self.mels[v]
-        r = self.rng.uniform(0.92, 1.08)  # time stretch
+        r = self.rng.uniform(0.92, 1.08) if AUG else 1.0  # time stretch
         L = int(WIN * r)
         lo, hi = int(a / FRAME_S), int(b / FRAME_S) - L
         if hi <= lo:
@@ -342,6 +345,9 @@ def augment(xs, gapbank, rng: random.Random):
             t = torch.from_numpy(x.T.copy())[None]
             x = F.interpolate(t, size=WIN, mode="linear", align_corners=False)[0].numpy().T
         x = x.copy()
+        if not AUG:
+            out.append(((x - x.mean()) / (x.std() + 1e-6)).T)
+            continue
         if gapbank and rng.random() < 0.5:
             g = rng.choice(gapbank)["mel"]
             reps = int(np.ceil(WIN / len(g)))
@@ -435,10 +441,16 @@ def main() -> None:
     ap.add_argument("--db", default=str(ROOT / "data" / "detector" / "labels-20261204.db"))
     ap.add_argument("--folds", type=int, default=5)
     ap.add_argument("--steps", type=int, default=3000)
+    ap.add_argument("--win-s", type=float, default=6.0, help="seconds of audio per fingerprint")
+    ap.add_argument("--width", type=float, default=1.0, help="channel multiplier of the network")
+    ap.add_argument("--no-aug", action="store_true", help="train without the sound tweaks")
     ap.add_argument("--only-folds", default="", help="e.g. 0 for a quick look")
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--out", default=str(ROOT / "data" / "detector" / "fingerprint"))
     args = ap.parse_args()
+    global WIN_S, WIN, MIN_SEG_S, WIDTH, AUG
+    WIN_S, WIDTH, AUG = args.win_s, args.width, not args.no_aug
+    WIN, MIN_SEG_S = int(round(WIN_S / FRAME_S)), WIN_S + 0.5
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -487,6 +499,7 @@ def main() -> None:
     res["model"] = score(pairs, msim, (bsim,))
     res["baseline on the same pairs"] = score(pairs, bsim, (msim,))
     res["folds_done"] = done
+    res["width"], res["augment"] = WIDTH, AUG
     res["steps"] = args.steps
     print("model:   ", json.dumps(res["model"]), flush=True)
     print("baseline:", json.dumps(res["baseline on the same pairs"]), flush=True)
