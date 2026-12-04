@@ -54,7 +54,8 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 # without recipe flags trains the LIVE model's recipe instead (see main: train_options).
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
                          id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
-                         enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head")
+                         enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head",
+                         nm_branch="head", nm_detach=False)
 NM_WEIGHT = 0.5    # loss weight of the no-music head
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
@@ -692,7 +693,7 @@ class DetectorNet(nn.Module):
 
     def __init__(self, ch: int = 96, drop: float = 0.15, nomusic: bool = False, id_dim: int = 0,
                  id_detach: bool = False, enc_extra: bool = False, proj2: int = 0, tcn_layers: int = 5,
-                 id_branch: str = "head"):
+                 id_branch: str = "head", nm_branch: str = "head", nm_detach: bool = False):
         super().__init__()
         def block(a, b, pool):
             layers = [nn.Conv2d(a, b, 3, padding=1), nn.BatchNorm2d(b), nn.ReLU(),
@@ -733,6 +734,18 @@ class DetectorNet(nn.Module):
             self.id_tcn = nn.Sequential(*[TCNBlock(ch, d, drop) for d in dil])
         if self.id_branch == "proj":
             self.id_proj = nn.Conv1d(flat, ch, 1)
+        # Owner's idea (2026-12-04), as for the fingerprint: if the no-music head drags the other
+        # heads down, give it its own time layers ("tcn") or its own projection too ("proj"), and
+        # optionally a one-way valve (--nm-detach: its loss trains nothing shared). On the plain
+        # head the valve comes with two layers of its own, like the fingerprint's.
+        self.nm_branch = nm_branch if nomusic else "head"
+        self.nm_detach = bool(nomusic and nm_detach)
+        if self.nm_branch in ("tcn", "proj"):
+            self.nm_tcn = nn.Sequential(*[TCNBlock(ch, d, drop) for d in dil])
+        if self.nm_branch == "proj":
+            self.nm_proj = nn.Conv1d(flat, ch, 1)
+        if self.nm_detach and self.nm_branch == "head":
+            self.nomusic = nn.Sequential(nn.Conv1d(ch, 64, 1), nn.ReLU(), nn.Conv1d(64, 1, 1))
 
     def forward(self, x):
         h = self.enc(x)
@@ -745,7 +758,14 @@ class DetectorNet(nn.Module):
         clip = self.clip((h * w).sum(dim=2)).squeeze(1)
         if self.nomusic is None and self.ident is None:
             return boundary, clip  # the live model's two outputs, unchanged
-        nm = self.nomusic(h).squeeze(1) if self.nomusic is not None else None
+        nm = None
+        if self.nomusic is not None:
+            if self.nm_branch == "tcn":
+                nm = self.nomusic(self.nm_tcn(p.detach() if self.nm_detach else p)).squeeze(1)
+            elif self.nm_branch == "proj":
+                nm = self.nomusic(self.nm_tcn(F.relu(self.nm_proj(z.detach() if self.nm_detach else z)))).squeeze(1)
+            else:
+                nm = self.nomusic(h.detach() if self.nm_detach else h).squeeze(1)
         emb = None
         if self.ident is not None:
             if self.id_branch == "tcn":
@@ -822,7 +842,7 @@ def train_model(pool, real_pos, real_neg, steps: int, seed: int, tag: str, bank=
     torch.manual_seed(seed)
     net = DetectorNet(OPT.width, nomusic=OPT.nm_head, id_dim=OPT.id_dim, id_detach=OPT.id_detach,
                       enc_extra=OPT.enc_extra, proj2=OPT.proj2, tcn_layers=OPT.tcn_layers,
-                      id_branch=OPT.id_branch).to(DEVICE)
+                      id_branch=OPT.id_branch, nm_branch=OPT.nm_branch, nm_detach=OPT.nm_detach).to(DEVICE)
     if tag in ("fold0", "final"):
         print(f"  parameters: {sum(p.numel() for p in net.parameters()):,}", flush=True)
     opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -1130,6 +1150,9 @@ def main() -> None:
                     help="splice hand-marked song sections in as pieces, this share of picks (e.g. 0.3)")
     ap.add_argument("--id-branch", choices=("head", "tcn", "proj"), default="head",
                     help="fingerprint: on the shared TCN (head), its own TCN, or its own projection + TCN")
+    ap.add_argument("--nm-branch", choices=("head", "tcn", "proj"), default="head",
+                    help="no-music head: on the shared TCN (head), its own TCN, or its own projection + TCN")
+    ap.add_argument("--nm-detach", action="store_true", help="no-music head behind a one-way valve")
     ap.add_argument("--fresh-recipe", action="store_true",
                     help="use the flag defaults even when no recipe flag is given (normally: the live model's recipe)")
     args = ap.parse_args()
@@ -1144,13 +1167,14 @@ def main() -> None:
     OPT.id_weight = ID_WEIGHT
     OPT.id_detach = args.id_detach
     OPT.tcn_layers, OPT.sec_share, OPT.id_branch = args.tcn_layers, args.section_pieces, args.id_branch
+    OPT.nm_branch, OPT.nm_detach = args.nm_branch, args.nm_detach
     # No network-recipe flag given (the /train Retrain button, a plain rerun): train the live model's
     # recipe, not the bare defaults, or a retrain would silently undo how the live network was made
     # (2026-12-04: the live network uses clean pieces, real gaps, 6 time layers, section pieces).
     # Read from meta.json's train_options, else the live metrics.json's options. --fresh-recipe opts out.
     recipe_flags = ("--pieces", "--clean-sources", "--real-gaps", "--gap-policy", "--nomusic-head", "--identity-head",
                     "--crop-labels", "--width", "--enc-extra", "--proj2", "--tcn-layers", "--section-pieces",
-                    "--id-branch", "--id-weight", "--id-detach")
+                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach")
     if not args.fresh_recipe and not any(a.split("=")[0] in recipe_flags for a in sys.argv[1:]):
         live_opts = None
         for f, key in ((MODEL_DIR / "meta.json", "train_options"), (MODEL_DIR / "metrics.json", "options")):

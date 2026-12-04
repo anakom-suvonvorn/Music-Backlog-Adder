@@ -185,12 +185,21 @@
     return null;
   }
   const netPick = $("net-pick");
+  // The live network (since 4 Dec) = the best network's recipe trained on all 525 labels: same
+  // structure and settings, so its drawing comes from that recipe's runs; scores aren't on this
+  // page's scale (more labels), so it has no grid of its own.
+  RK.live = Object.assign({}, RK.best, { k: "live", name: "The live network (in the app since 4 December)",
+    desc: "The best network's recipe (clean pieces + real pauses + longer context + your marked sections), trained once more on all 525 of your labelled videos (130 multi-song) and switched on in the app on 4 December. Same structure as \"… longer context + your sections\" below." });
+  { const og = h("optgroup", { label: "In the app" });
+    og.append(h("option", { value: "live" }, "The live network (since 4 December)"));
+    og.append(h("option", { value: "app" }, "The November network (live until 4 December)"));
+    netPick.append(og); }
   X.ROUNDS.forEach((rn, ri) => {
     const og = h("optgroup", { label: rn });
     X.R.filter((r) => r.round === ri).forEach((r) => og.append(h("option", { value: r.k }, r.name + (doneRuns(r).length ? "" : " (still training)"))));
     netPick.append(og);
   });
-  let netSel = "app", partSel = "encoder";
+  let netSel = "live", partSel = "encoder";
   const PART_INFO = {
     sound: (o, s) => `<h4>The sound picture</h4><p>The audio, resampled to 16,000 samples a second, becomes a <span class="t" data-t="spectrogram">spectrogram</span>: <b>64 rows of pitch</b> (low at the bottom), one column every 32 ms (about <b>31 columns a second</b>). Bright = loud. The network reads it <b>60 seconds at a time</b> (1,875 columns); longer videos are read in overlapping 60-s pieces and the curves are averaged where pieces overlap. This picture is a real one, from one of your videos.</p>`,
     encoder: (o, s) => `<h4>The encoder: spotting sound patterns</h4><p>Four blocks. Each block has ${o.enc_extra ? "<b>4</b>" : "<b>2</b>"} layers of small pattern detectors, each looking at a 3 × 3 patch (3 pitch rows × 3 columns), followed by a "shrink" step that keeps the strongest value in each 2 × 2 patch. The first block learns 16 simple patterns (a drum hit, a held note), the next 32, then 64 and 64 combinations of those ("a beat with a bass line"). After the four shrinks, 64 pitch rows have become 4, and 8 columns (0.256 s) have become 1: <b>one step = a quarter second</b>, described by 4 × 64 = <b>256 numbers</b>.${o.enc_extra ? " This version has 2 extra pattern layers in every block (your idea), without extra shrinking." : ""}</p><p class="small muted">Learned numbers: ${G.fmt(s && s.parts.encoder)}.</p>`,
@@ -321,7 +330,9 @@
     chip(o.sec_share ? `your marked sections: ${Math.round(o.sec_share * 100)}% of pieces` : "your marked sections ✗", !!o.sec_share, !!o.sec_share);
     chip(`rule at pauses: ${o.policy === "legacy" ? "old" : o.policy === "inside" ? "inside" : "your divider"}`, true, o.policy !== "legacy");
     if (o.id_dim) chip(`fingerprint lesson weight ${o.id_weight}`, true, true);
-    chip(`${doneRuns(rec).length} of ${rec.runs.length} training runs done`, true, false);
+    if (netSel === "live") chip("● live in the app since 4 December", true, false);
+    else if (netSel === "app") chip("live 5 November – 4 December", true, false);
+    chip(netSel === "live" ? "trained on 525 labelled videos (tests: 441)" : `${doneRuns(rec).length} of ${rec.runs.length} training runs done`, true, false);
     $("net-info").innerHTML = `<p style="margin:0 0 6px"><b>${rec.name}.</b> ${rec.desc}</p>` + (PART_INFO[partSel] ? PART_INFO[partSel](o, s) : "");
   }
   netPick.addEventListener("change", () => { netSel = netPick.value; drawNet(); });
@@ -330,7 +341,7 @@
 
   // ------------------------------------------------------------------ the final formula
   const SV = E.shapes_verdict || null;
-  const FF = { groups: new Set(["B", "T", "L"]), model: "mlp16", net: "app" };
+  const FF = { groups: new Set(["B", "T", "L"]), model: "mlp16", net: "best" };
   const FFMODELS = [["simple", "Simple formula (weighted sum)", null], ["mlp16", "Small neural net, 1 layer of 16, penalty 10 (what the app uses)", [16]]];
   [[4], [8], [16], [32], [64], [8, 8], [16, 8], [16, 16], [32, 16], [32, 32], [64, 32], [8, 16, 12], [16, 12, 8], [16, 16, 16], [32, 16, 8], [32, 32, 32], [64, 32, 16], [16, 16, 16, 16], [32, 16, 8, 4], [32, 32, 32, 32], [64, 32, 16, 8]]
     .forEach((s) => FFMODELS.push([`mlp:${s.join("-")}`, `Small neural net, ${s.length} layer${s.length > 1 ? "s" : ""}: ${s.join("-")}`, s]));
@@ -345,13 +356,15 @@
     fg.append(h("label", { for: id, style: "margin-right:12px;white-space:nowrap" }, cb, ` ${gr.name} (${gr.n})`));
   });
   function ffPreset(k) {
-    FF.groups = new Set(k === "live" ? ["B", "T", "L"] : ["B"]); FF.model = k === "live" ? "mlp16" : "simple"; FF.net = "app";
+    FF.groups = new Set(k === "basic" ? ["B"] : ["B", "T", "L"]); FF.model = k === "basic" ? "simple" : "mlp16"; FF.net = k === "now" ? "best" : "app";
+    document.querySelectorAll("#ff-presets button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
     X.GROUPS.forEach((gr) => ($("ffg-" + gr.g).checked = FF.groups.has(gr.g)));
     ffm.value = FF.model; ffn.value = FF.net; drawFF();
   }
   document.querySelectorAll("#ff-presets button").forEach((b) => b.addEventListener("click", () => ffPreset(b.dataset.k)));
-  ffm.addEventListener("change", () => { FF.model = ffm.value; drawFF(); });
-  ffn.addEventListener("change", () => { FF.net = ffn.value; drawFF(); });
+  const noPreset = () => document.querySelectorAll("#ff-presets button").forEach((b) => b.classList.remove("on"));
+  ffm.addEventListener("change", () => { FF.model = ffm.value; noPreset(); drawFF(); });
+  ffn.addEventListener("change", () => { FF.net = ffn.value; noPreset(); drawFF(); });
   function ffScore(inputs) {
     const rec = RK[FF.net], m = FF.model;
     if (m === "simple" || m === "trees") { const c = cell(rec.grid, inputs, m); return c && { ap: c.ap, runs: c.per_run, how: `${MODELW[m]}, 3 training runs × 3 re-splits` }; }
@@ -434,13 +447,28 @@
     svg.append(S("text", { x: 840, y: 261, "font-size": 12, "font-weight": 700 }, "multi-song"));
     svg.append(S("rect", { x: 838, y: 280, width: 150, height: 40, rx: 8, class: "pbox p-review" }));
     svg.append(S("text", { x: 913, y: 298, "text-anchor": "middle", "font-size": 11.5 }, "flag if high enough"));
-    svg.append(S("text", { x: 913, y: 313, "text-anchor": "middle", "font-size": 10.5, class: "muted" }, "(app: 0.35, set at 70% right)"));
+    svg.append(S("text", { x: 913, y: 313, "text-anchor": "middle", "font-size": 10.5, class: "muted" }, "(app: 0.33, set at 70% right)"));
     const sc = ffScore(inputs), rec = RK[FF.net];
     $("ff-info").innerHTML = `<p style="margin:0"><b>${N} inputs</b> (${X.inputsWords(inputs)}) · <b>${model ? model[1] : ""}</b>${learned ? ` · <b>${G.fmt(learned)}</b> learned numbers` : " · learned numbers: depends on the trees grown"}.</p>` +
       (sc ? `<p style="margin:4px 0 0">Tested on <i>${rec.name}</i>: score <b>${f3(sc.ap)}</b> <span class="muted">(training runs: ${(sc.runs || []).map(f3).join(", ")}; ${sc.how})</span>.</p>`
         : `<p class="muted" style="margin:4px 0 0">This exact combination wasn't tested on <i>${rec.name}</i>${m.startsWith("mlp:") || m === "forest" ? " (the shape search used the November network and the best one, with caption + length or caption + no-music amount)" : ""}.</p>`);
+    // The network doesn't change the drawing (same inputs, same formula), only what the inputs carry:
+    // so show this formula + inputs on every network, the chosen one marked.
+    const rows = [];
+    X.ROUNDS.forEach((rn, ri) => {
+      const rs = X.R.filter((r) => r.round === ri && hasGrid(r.grid));
+      const got = rs.map((r) => { const save = FF.net; FF.net = r.k; const v = ffScore(inputs); FF.net = save; return [r, v]; }).filter(([, v]) => v && v.runs && v.runs.length);
+      if (!got.length) return;
+      rows.push({ head: rn });
+      got.forEach(([r, v]) => rows.push({ id: r.k, label: (r.k === FF.net ? "▶ " : "") + r.name + (r.k === "best" ? " (the live recipe)" : ""), aps: v.runs }));
+    });
+    const box = $("ff-nets"); box.innerHTML = "";
+    if (rows.length) {
+      box.append(h("p", { class: "note", style: "margin:8px 0 2px" }, "The network changes the numbers these inputs carry, not the drawing. This formula with these inputs, on every network where it was tested (one dot per training run; ▶ = the one chosen above; click a row to choose it):"));
+      apPlot(box, rows, { noBand: true, labelW: 380, plotW: 420, minW: 760, rowH: 24, onClick: (k) => { FF.net = k; ffn.value = k; noPreset(); drawFF(); } });
+    }
   }
-  ffPreset("live");
+  ffPreset("now");
   (function () {
     const tb = document.querySelector("#inputs-table tbody");
     X.GROUPS.forEach((gr) => gr.items.forEach(([n, d], i) => tb.append(h("tr", {}, h("td", {}, i ? "" : `${gr.name} (${gr.n})`), h("td", {}, n), h("td", {}, d || "")))));

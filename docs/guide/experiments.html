@@ -122,12 +122,12 @@
 <h2 id="detector"><span class="names">scripts/detector_train.py · DetectorNet · app/multisong/detector/</span>The whole detector, part by part</h2>
 <p>The detector has <b>two separate parts</b>, and almost every confusion comes from mixing them up:</p>
 <div class="split">
-  <div class="card"><h4>1. The network</h4><p>A big neural network (about 400,000 learned numbers) that <b>listens to the audio</b> and draws curves: the chance of a song change at every quarter second, a "multi-song?" score, and in some versions a "no music here?" curve and a song fingerprint. Training it takes 25–40 minutes on the graphics card. Everything about <i>how it's trained</i> (the training clips, the rule at pauses, its size, its outputs) belongs to this part.</p></div>
+  <div class="card"><h4>1. The network</h4><p>A big neural network (about 450,000 learned numbers in the live one) that <b>listens to the audio</b> and draws curves: the chance of a song change at every quarter second, a "multi-song?" score, and in some versions a "no music here?" curve and a song fingerprint. Training it takes 25–40 minutes on the graphics card. Everything about <i>how it's trained</i> (the training clips, the rule at pauses, its size, its outputs) belongs to this part.</p></div>
   <div class="card"><h4>2. The final formula</h4><p>A small model that reads <b>a few dozen numbers summarising one video</b> (from the network's curves, the caption, the length) and makes the yes/no call. It learns in seconds. Only <i>its type</i> (simple weighted sum, small neural net, trees) and <i>its inputs</i> change. It never knows how the network was trained; it just reads the numbers.</p></div>
 </div>
 
 <h3 id="net">Part 1: the network</h3>
-<p>Pick any network that was tested. The drawing shows its real structure and the real number of learned numbers in each part (bar at the bottom, to scale). Parts that differ from the November network are outlined <b style="color:var(--warn)">orange (changed)</b> or <b style="color:var(--ok)">green dashed (added)</b>. <b>Click any part</b> for what it does.</p>
+<p>Pick any network: the live one (shown first), the November one it replaced, or any that was tested. The drawing shows its real structure and the real number of learned numbers in each part (bar at the bottom, to scale). Parts that differ from the November network are outlined <b style="color:var(--warn)">orange (changed)</b> or <b style="color:var(--ok)">green dashed (added)</b>. <b>Click any part</b> for what it does.</p>
 <figure class="diagram" id="net-fig">
   <div class="pick"><label>Network: <select id="net-pick"></select></label></div>
   <div class="chips" id="net-train"></div>
@@ -139,9 +139,11 @@
 <p>The network's curves are long (a number every quarter second). The final formula needs the same few numbers for every video, so the curves are summarised. Pick which groups of inputs go in and which kind of formula reads them. The drawing shows every input, every hidden unit and every connection, and counts the learned numbers. Where that exact combination was tested, its score is shown.</p>
 <figure class="diagram" id="ff-fig">
   <div class="pick"><span id="ff-groups"></span></div>
-  <div class="pick"><label>Formula: <select id="ff-model"></select></label> <label>Network: <select id="ff-net"></select></label> <span class="seg" id="ff-presets"><button type="button" data-k="live">Live 2–4 Dec</button><button type="button" data-k="basic">Before 2 Dec</button></span> <span class="note">(both on the November network; for today's live model pick the best network in the menu)</span></div>
+  <div class="pick"><label>Formula: <select id="ff-model"></select></label> <label>Network: <select id="ff-net"></select></label> <span class="seg" id="ff-presets"><button type="button" data-k="now">Live now (since 4 Dec)</button><button type="button" data-k="live">Live 2–4 Dec</button><button type="button" data-k="basic">Before 2 Dec</button></span></div>
   <div class="scroll"><svg id="ff-svg" viewBox="0 0 1000 520" style="min-width:760px" role="img" aria-label="The final formula"></svg></div>
   <div class="info" id="ff-info"></div>
+  <div id="ff-nets"></div>
+  <figcaption>"Live now" shows the live recipe's test scores (441 labels, like every other number here); the live model itself was trained on all 525 of your labels.</figcaption>
 </figure>
 <details class="deeper"><summary>Every input, one by one <small>what each number is and where it comes from</small></summary><div><div class="tablewrap"><table id="inputs-table"><thead><tr><th>Group</th><th>Input</th><th>What it is</th></tr></thead><tbody></tbody></table></div></div></details>
 
