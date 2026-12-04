@@ -57,7 +57,18 @@ RECIPES = {"base": ["base", "noise", "base-seed3"], "divider": ["v4d-divider", "
            "inside+nomusic": ["v4-nomusic", "v4-seed2", "v4-seed3"], "inside+id": ["v5-identity"],
            "inside+id05": ["v5a-id05"], "inside+crop": ["v5b-crop"], "inside+id-detach": ["v5c-detach"],
            "divider+id": ["v6-divider"], "divider+id05": ["v6a-divider-id05"],
-           "w160": ["cap-w160-s0", "cap-w160-s10", "cap-w160-s20"], "big": ["cap-big-s0", "cap-big-s10", "cap-big-s20"]}
+           "w160": ["cap-w160-s0", "cap-w160-s10", "cap-w160-s20"], "big": ["cap-big-s0", "cap-big-s10", "cap-big-s20"],
+           # Phase 3 (2026-12-04, data/detector/phase3, 525 labels; use --dir and --text): on top of the live recipe.
+           "p3-live": ["live-s0", "live-s10", "live-s20"], "p3-div": ["div-s0", "div-s10", "div-s20"],
+           "p3-ins": ["ins-s0", "ins-s10", "ins-s20"], "p3-nm": ["nm-s0", "nm-s10", "nm-s20"]}
+# Phase 3 split-branch runs (no-music head's own branch): p3-<rule>-<branch>[-valve] -> runs <prefix>-s0/10/20
+for _rule in ("div", "ins", "nm"):
+    for _br in ("tcn", "proj", "head"):
+        for _v in ("", "-valve"):
+            if _br == "head" and not _v:
+                continue
+            _n = f"{_rule}-{_br}{_v}"
+            RECIPES[f"p3-{_n}"] = [f"{_n}-s0", f"{_n}-s10", f"{_n}-s20"]
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
 BLOCKS = "CTNGLK"
 KINDS = ("yt_video", "yt_shorts", "ig_post")  # K: where the link came from (an IG reel = all zeros)
@@ -158,7 +169,12 @@ def main() -> None:
     ap.add_argument("--only", default="", help="confirm just these input sets, e.g. B,BT,BTL (default: every subset)")
     ap.add_argument("--models", default="", help="comma list of lr,mlp,trees (default: all)")
     ap.add_argument("--out", default="combo.json")
+    ap.add_argument("--dir", default=None, help="the runs' folder (default data/detector/phase1); its labels.db is used")
+    ap.add_argument("--text", default=None, help="caption scores {ids, logit} covering its labels (e.g. data/detector/caption/oof.json)")
     args = ap.parse_args()
+    global P1
+    if args.dir:
+        P1 = Path(args.dir)
     only = set(filter(None, args.only.split(",")))
     if only:
         only.add("B")  # the live inputs: every row is paired against them
@@ -167,11 +183,13 @@ def main() -> None:
     if MODELS[0] not in use_models:
         use_models = [MODELS[0]] + use_models  # the live formula is the reference every row is paired with
     t0 = time.time()
-    real, y, nov, cap, text, tname, gm, kinds, groups = load_all()
+    real, y, nov, cap, text, tname, gm, kinds, groups = load_all(Path(args.text) if args.text else None)
 
     tasks, runs_of = [], {}
     for rname in args.recipes.split(","):
         runs = [r for r in RECIPES[rname] if (P1 / r / "oof.npz").exists()]
+        if not runs:
+            continue
         runs_of[rname] = runs
         for run in runs:
             b = blocks_for(run, real, y, nov, cap, text, gm, kinds)
