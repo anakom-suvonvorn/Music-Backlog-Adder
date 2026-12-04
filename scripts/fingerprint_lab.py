@@ -412,9 +412,35 @@ def embed_video(net, mel, device):
     return np.concatenate(out), centres
 
 
-def track_sim(tracks):
+def short_embeds(net, mels, pairs, device) -> dict:
+    """Fingerprints of stretches too short to hold a whole window, made from the stretch's own
+    audio only (repeated to fill the window). The window centred on a short stretch would reach
+    into its neighbour, and two different touching songs would then share audio and look alike."""
+    import torch
+    out, xs, keys = {}, [], []
+    for _k, _same, x, y in pairs:
+        for st in (x, y):
+            v, a, b = st
+            if st in out or st in keys or b - a >= WIN_S or v not in mels:
+                continue
+            fa, fb = int((a + TRIM_S) / FRAME_S), min(len(mels[v]), int((b - TRIM_S) / FRAME_S))
+            if (fb - fa) * FRAME_S < 1.5:
+                continue
+            w = np.resize(mels[v][fa:fb].astype(np.float32), (WIN, mels[v].shape[1]))  # repeats the rows
+            xs.append(((w - w.mean()) / (w.std() + 1e-6)).T)
+            keys.append(st)
+    with torch.no_grad():
+        for k in range(0, len(xs), 256):
+            z = net(torch.from_numpy(np.stack(xs[k:k + 256])).to(device)).float().cpu().numpy()
+            out.update(zip(keys[k:k + 256], z))
+    return out
+
+
+def track_sim(tracks, short=None):
     """Similarity of two stretches = cosine of the mean fingerprint of the windows inside each
-    (with 0.5 s slack); a stretch shorter than a window uses the window centred on it."""
+    (with 0.5 s slack); a stretch shorter than a window uses its own audio (short_embeds)."""
+    short = short or {}
+
     def stretch(x):
         v, a, b = x
         t = tracks.get(v)
@@ -423,10 +449,8 @@ def track_sim(tracks):
         emb, cen = t
         inside = (cen - WIN_S / 2 >= a - TRIM_S) & (cen + WIN_S / 2 <= b + TRIM_S)
         if not inside.any():
-            if b - a < 2.5:
-                return None
-            inside = np.zeros(len(cen), dtype=bool)
-            inside[int(np.argmin(np.abs(cen - (a + b) / 2)))] = True
+            m = short.get(x)
+            return None if m is None else m / (np.linalg.norm(m) + 1e-9)
         m = emb[inside].mean(0)
         return m / (np.linalg.norm(m) + 1e-9)
 
@@ -480,7 +504,7 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     mels = {c["id"]: c["mel"] for c in clips}
     gapbank = dt.gap_bank(clips)
-    tracks, done = {}, []
+    tracks, short, done = {}, {}, []
     only = {int(x) for x in args.only_folds.split(",") if x != ""}
     for f in range(args.folds):
         if only and f not in only:
@@ -491,11 +515,13 @@ def main() -> None:
         net = train_fold(tr, {v: m for v, m in mels.items() if v not in held}, gapbank, args.steps, f, device)
         for v in held:
             tracks[v] = embed_video(net, mels[v], device)
-        part = score(pairs_by_fold[f], track_sim(tracks))
+        short.update(short_embeds(net, mels, pairs_by_fold[f], device))
+        torch.save(net.state_dict(), out / f"fold{f}.pt")
+        part = score(pairs_by_fold[f], track_sim(tracks, short))
         print(f"  fold {f}: {json.dumps(part)} ({time.time() - t0:.0f}s)", flush=True)
         done.append(f)
     pairs = [p for f in done for p in pairs_by_fold[f]]
-    msim, bsim = track_sim(tracks), baseline_sim(by)
+    msim, bsim = track_sim(tracks, short), baseline_sim(by)
     res["model"] = score(pairs, msim, (bsim,))
     res["baseline on the same pairs"] = score(pairs, bsim, (msim,))
     res["folds_done"] = done
