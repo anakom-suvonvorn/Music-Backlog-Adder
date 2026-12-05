@@ -63,14 +63,20 @@
 
 <span class="kicker">14 · Multi-song videos and the model</span>
 <h1>The detector experiments, explained</h1>
-<p class="lead">From 1 to 4 December 2026 the multi-song detector was put through a long series of tests: dozens of retrained networks, hundreds of final formulas, and a search over formula shapes. This page explains <b>what the detector is, part by part</b>, <b>how it learns</b>, and <b>every test that was run</b>, with every training run shown. Nothing here uses code names: every run is described by what it is. Every number is drawn from the result files on disk, so it can't drift from them.</p>
-<span class="badge-hand">Hand-written words, checked against the code <span id="checked">2026-12-04</span> · every number generated <span data-gen-date></span> from <code>data/detector/phase1</code> and <code>phase2</code></span>
+<p class="lead">From 1 to 5 December 2026 the multi-song detector was put through a long series of tests: dozens of retrained networks, hundreds of final formulas, a search over formula shapes, and a separate fingerprint model built from scratch. This page explains <b>what the detector is, part by part</b>, <b>how it learns</b>, and <b>every test that was run</b>, with every training run shown. Nothing here uses code names: every run is described by what it is. Every number is drawn from the result files on disk, so it can't drift from them.</p>
+<span class="badge-hand">Hand-written words, checked against the code <span id="checked">2026-12-05</span> · every number generated <span data-gen-date></span> from <code>data/detector/phase1</code>, <code>phase2</code>, <code>phase3</code> and <code>fingerprint</code></span>
 
 <div class="inshort" id="start">
   <b>In short</b>
   <ul id="inshort"></ul>
 </div>
 <div class="status-cards" id="status"></div>
+<div class="callout why"><b>New since your last read (4–5 December)</b>
+  <ul>
+    <li><a href="#fingerprint">The fingerprint, from the ground up</a>: the whole story, rewritten. The first attempt inside the network, then the separate model: <a href="#fp-examples">where its examples come from</a>, <a href="#fp-parts">its parts</a>, <a href="#fp-learn">how it learns</a> (with a toy you can train), <a href="#fp-tweaks">the sound tweaks</a>, <a href="#fp-judge">how it's checked</a>, <a href="#fp-mistakes">the mistakes caught along the way</a>, <a href="#fp-versions">all six versions</a>, <a href="#fp-into">the 7 numbers it gives the final formula</a> and <a href="#fp-helps">whether they help</a>.</li>
+    <li><a href="#round5">The round of 4–5 December</a>: the no-music output, the divider rule and the inside rule on top of the live recipe, 3 training runs each, judged <a href="#r5-measures">on every measure</a>. Then <a href="#r5-branches">the no-music output on its own branch</a>, four ways, and <a href="#r5-formula">every final formula on every network, with and without the fingerprint</a>. It ends with <a href="#r5-means">a proposal waiting for your yes</a>.</li>
+    <li>Fixed on this page: the network drawings now show the live network, and the final-formula drawing's network menu works.</li>
+  </ul></div>
 
 <!-- ======================================================================= -->
 <h2 id="read"><span class="names">how a score is made</span>Before anything else: how every score on this page is made</h2>
@@ -197,7 +203,8 @@
   </ol></div>
 </figure>
 
-<h3 id="fp-train">How the fingerprint is trained, in detail</h3>
+<h3 id="fp-train">How the fingerprint inside the network was trained (the first attempt)</h3>
+<p class="note">This is the first attempt, inside the network. The separate fingerprint model that replaced it has <a href="#fingerprint">its own chapter below</a>.</p>
 <p>The fingerprint is a list of <b>32 numbers for every quarter second</b>. The goal: the same song gives similar lists, different songs give different lists. Then "same song after a pause?" could be answered by comparing the lists on both sides, however long the pause. Step through one training step:</p>
 <figure class="diagram stepfig" id="fp-fig">
   <div class="scroll"><svg id="fp-svg" viewBox="0 0 960 430" style="min-width:680px" role="img" aria-label="How the fingerprint is trained"></svg></div>
@@ -297,13 +304,193 @@
 <div id="peak-say"></div>
 
 <!-- ======================================================================= -->
-<h2 id="fp-results"><span class="names">identity_report · fingerprint</span>The fingerprint, every version</h2>
-<p>Every way the fingerprint was wired, every training run. The first chart is the fingerprint's own job; the second is what it did to the network's main score.</p>
+<h2 id="fingerprint"><span class="names">scripts/fingerprint_lab.py · data/detector/fingerprint/ · combo_lab.py --fp</span>The fingerprint, from the ground up</h2>
+<p>This chapter tells the whole fingerprint story in order. It covers what a fingerprint is for, the first attempt inside the network (1–4 December), and why it was then built again as a model of its own (4–5 December). Then come every part of that new model, how it learns, how it was checked, the mistakes caught along the way, every version tried, how its answers reach the final yes/no, and whether they help.</p>
+
+<h3 id="fp-job">What a fingerprint is for</h3>
+<p>The song-change network answers "does the song change <i>right here</i>?" by comparing the sound just before and just after each moment. Since 4 December it sees about 32 seconds each way. Two common cases are beyond it:</p>
+<ul>
+  <li><b>A pause between songs.</b> Someone talks for 20 seconds, then music starts again. Where the music stops, "the sound changed" is true whether the next song is a new one or the same one coming back, so the edge itself can't tell you which.</li>
+  <li><b>Songs far apart.</b> A song at minute 1 and a song at minute 4 are too far apart for the network to compare directly.</li>
+</ul>
+<p>A <b>fingerprint</b> is a short list of numbers that describes <i>which song</i> a stretch of audio is. It is built so the same song gives similar lists and different songs give different lists, wherever and however the song appears. With one, "is it the same song after the pause?" becomes a comparison of two lists, however far apart they are. This was your idea 4.</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="fpj-seg"><button type="button" data-k="same" class="on">Same song after the pause</button><button type="button" data-k="new">A new song after the pause</button></span></div>
+  <div class="scroll"><svg id="fpj-svg" viewBox="0 0 900 200" style="min-width:600px" role="img" aria-label="What the fingerprint is for"></svg></div>
+  <p id="fpj-say" style="margin:4px 0 0"></p>
+  <figcaption>Teaching example, not a real video. The song-change network sees the music stop and start in both cases. The fingerprint compares the music before the pause with the music after it.</figcaption>
+</figure>
+
+<h3 id="fp-first">First attempt: a fingerprint inside the network (1–4 December)</h3>
+<p>The first idea was to give the existing network one more output: a list of 32 numbers for every quarter second, trained alongside the song-change, multi-song and no-music outputs (step by step in <a href="#fp-train">"How the fingerprint inside the network was trained"</a> above). Nine wirings were tried:</p>
+<ul>
+  <li>sharing every layer, at a strong or a weak lesson weight;</li>
+  <li>behind the one-way valve;</li>
+  <li>with its own time layers;</li>
+  <li>with its own projection and time layers;</li>
+  <li>the last two each with and without the valve.</li>
+</ul>
 <figure class="diagram"><div id="fp-chart"></div>
-  <figcaption>Dots: one per training run. "Halves vs different songs": the first half of a song section against its second half, compared with neighbouring sections of different songs. "Across a pause": only different songs with a pause of 3 s+ between them (easy, because in the made-up clips a pause usually means a new song).</figcaption></figure>
+  <figcaption>Dots: one per training run. "Halves vs different songs": the first half of a song section against its second half, compared with neighbouring sections of different songs. "Across a pause": only different songs with a pause of 3 s+ between them. This case is easy, because in the made-up clips a pause usually means a new song.</figcaption></figure>
 <figure class="diagram"><div id="fp-chart2"></div>
-  <figcaption>Each network's simple-formula score per training run (filled), and with the fingerprint's comparisons added as extra inputs (hollow, from the second check with 5 re-splits).</figcaption></figure>
+  <figcaption>Each network's simple-formula score per training run (filled), and the same score with the fingerprint's comparisons added as extra inputs (hollow, from the second check with 5 re-splits).</figcaption></figure>
 <div id="fp-say"></div>
+
+<h3 id="fp-separate">Second attempt: a model of its own, designed for the job</h3>
+<p>Inside the network, the fingerprint shared its layers and its training clips with jobs that want different things. As a model of its own, everything about it can be chosen for "is this the same song?":</p>
+<div class="tablewrap"><table class="where"><thead><tr><th></th><th>Inside the network (first attempt)</th><th>Its own model (second attempt)</th></tr></thead><tbody>
+  <tr><td><b>What it learns from</b></td><td>Made-up clips. "Same song" mostly meant "same source video", so it could pass by recognising the recording instead of the song.</td><td>Real audio only: your marked sections, single-song videos and Shazam matches. That includes the same song in <b>two different videos</b> (another upload, another edit, another room), which forces it to learn the song itself.</td></tr>
+  <tr><td><b>How much audio per fingerprint</b></td><td>One quarter second (plus what the network's layers carried in).</td><td>6 seconds: enough for a bit of melody, rhythm and the instruments.</td></tr>
+  <tr><td><b>Its design</b></td><td>Whatever the shared layers gave it, plus a small head.</td><td>Built for the job: it keeps pitch information (key and instrument colour live there), and it doesn't care where in the 6 seconds the hook falls.</td></tr>
+  <tr><td><b>Can it hurt the rest?</b></td><td>Yes. Trained together with the network, it lowered the network's own score every time.</td><td>No. It's trained separately, and the network doesn't change at all.</td></tr>
+  <tr><td><b>How it's judged</b></td><td>Halves of song sections, inside the network's tests.</td><td>The same test plus three more (including "same song in another video"). Each is scored against a method with no learning at all, on exactly the same pairs.</td></tr>
+</tbody></table></div>
+<p>Before any of it was written, the plan went into the roadmap (section 14), including the no-learning method it would have to beat. You also said it could be designed from the ground up, and the general shape did stay much like the network: layers of small pattern detectors over the sound picture, then layers across time. The differences are in the details below: how much audio it hears, keeping pitch rows, the attention, the summary into one list, and above all what it learns from.</p>
+
+<h3 id="fp-examples">Where its examples come from: song identities</h3>
+<p>To learn "same song", it needs stretches of audio tagged with which song they are. Three sources give tags:</p>
+<ol>
+  <li><b>Your marked sections.</b> In a video you marked by hand, each section has a song number, and sections with the same number are the same song.</li>
+  <li><b>Single-song videos.</b> A video labelled single-song is one song from start to end (minus 1 second at each end).</li>
+  <li><b>Shazam matches.</b> The app asks Shazam about 10-second slices of many videos. Each answer carries a song code that is the same in any video. It is the only way to know that one song appears in <i>two different</i> videos, the most valuable example of all.</li>
+</ol>
+<p><b>Joining tags into one identity.</b> When a Shazam slice lies inside one of your sections, that section's tag and the song code are joined. If the same code also lies inside another video, that video joins the same identity. It works like a chain: anything linked to any member belongs to the group. An unmarked multi-song video gives only its trusted Shazam slices, each tagged with its song code.</p>
+<p><b>Trusting Shazam carefully.</b> A single Shazam answer is often wrong, because it can latch onto a similar beat. A song code is trusted only if it was heard <b>twice in the same video</b>, or <b>in 2 or more different videos</b> (two independent answers agreeing).</p>
+<figure class="diagram">
+  <div class="scroll"><svg id="fpe-svg" viewBox="0 0 900 290" style="min-width:640px" role="img" aria-label="How song identities are joined"></svg></div>
+  <figcaption>Teaching example. Each coloured outline is one song identity. The grey Shazam slice is heard only once in only one video, so it isn't trusted and links nothing.</figcaption>
+</figure>
+<div id="fpe-say"></div>
+
+<h3 id="fp-parts">What it listens to, and its parts</h3>
+<p>Click a part to read what it does, or step through with the buttons. The sizes in each box are what one 6-second slice looks like at that point.</p>
+<figure class="diagram" id="fpp-fig">
+  <div class="controls"><button class="btn" type="button" id="fpp-prev">◀ Previous part</button> <button class="btn primary" type="button" id="fpp-next">Next part ▶</button></div>
+  <div class="scroll"><svg id="fpp-svg" viewBox="0 0 1000 250" style="min-width:760px" role="img" aria-label="The fingerprint model, part by part"></svg></div>
+  <div class="info" id="fpp-info"></div>
+</figure>
+
+<h3 id="fp-learn">How it learns</h3>
+<p>One training step goes like this:</p>
+<ol>
+  <li><b>Pick 32 songs.</b> Half of them come in pairs from the same multi-song video: two different songs, but the same uploader, room and microphone. That's the hardest case, and the one that matters, so it's in every step. The other half are picked at random, longer songs a little more often.</li>
+  <li><b>Cut 4 slices of each</b> from random places in the song, so verse and chorus both count as "the same song". That's 128 slices.</li>
+  <li><b>Tweak each slice's sound</b> (next section), so it learns the song and not the recording.</li>
+  <li><b>Fingerprint all 128 slices and compare every pair</b>: 128 × 127 likenesses.</li>
+  <li><b>The lesson</b> ("supervised contrastive" in the jargon): for each slice, the 3 other slices of its song should be the most alike of all 127 others. Likenesses are divided by a <b>sharpness</b> of 0.1 before they're compared, which makes the lesson care most about the wrong songs that come closest.</li>
+  <li><b>Nudge every learned number</b> a little in the direction that improves the lesson. The nudge size rises over the first 10% of the steps, then slowly falls to almost nothing, so the end of training only fine-tunes.</li>
+</ol>
+<p>Each model takes 2,000 steps, about 3–13 minutes on the graphics card depending on the version. There are 5 models per version, one per held-out group (see <a href="#fp-judge">how it's checked</a>).</p>
+<p><b>Try the lesson on a toy:</b> 6 songs × 4 slices, drawn as points on a circle (the real ones are points on a ball in 128 directions). Move the slider to train. The number is the real lesson's formula, computed live for these points: lower is better.</p>
+<figure class="diagram">
+  <div class="controls"><label>Training <input type="range" id="fpl-r" min="0" max="100" value="0"><output id="fpl-o"></output></label> <span class="seg" id="fpl-seg"><button type="button" data-k="0.1" class="on">Sharpness 0.1 (used)</button><button type="button" data-k="0.5">0.5</button><button type="button" data-k="1">1.0</button></span> <button class="btn" type="button" id="fpl-hard">Show the hardest wrong pair</button></div>
+  <div class="scroll"><svg id="fpl-svg" viewBox="0 0 900 300" style="min-width:600px" role="img" aria-label="The lesson on a toy"></svg></div>
+  <p id="fpl-say" style="margin:4px 0 0"></p>
+</figure>
+<figure class="diagram"><div id="fpl-curve"></div>
+  <figcaption id="fpl-cap">The real lesson's value while the first design trained, every 250 steps, one line per held-out group.</figcaption></figure>
+
+<h3 id="fp-tweaks">The sound tweaks</h3>
+<p>Before it's fingerprinted, every training slice gets random changes, so the model learns to ignore them. Click each tweak to see what it does to a sound picture:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="fpt-seg"><button type="button" data-k="none" class="on">Original</button><button type="button" data-k="talk">Talk mixed in</button><button type="button" data-k="tilt">Tone tilt</button><button type="button" data-k="pitch">Pitch nudge</button><button type="button" data-k="band">Band blanked</button><button type="button" data-k="tempo">Tempo stretch</button><button type="button" data-k="all">All at once</button></span></div>
+  <div class="scroll"><canvas id="fpt-cv" width="880" height="230" style="min-width:600px;width:100%;max-width:880px"></canvas></div>
+  <p id="fpt-say" style="margin:4px 0 0"></p>
+  <figcaption>A made-up sound picture, not real audio. Low pitches at the bottom, time left to right, brighter = louder.</figcaption>
+</figure>
+<ul>
+  <li><b>Talk or silence mixed in</b> (half the slices): a real talk or silence stretch from your videos is laid on top, from equally loud down to 15 dB quieter. Many reels talk over the music.</li>
+  <li><b>Tone tilt</b> (every slice): bass up and treble down, or the reverse, by up to 6 dB at the extremes. Different phones, speakers and rooms do this.</li>
+  <li><b>Pitch nudge</b> (30%): the whole picture moves one pitch row up or down, like a slightly sped-up or slowed edit.</li>
+  <li><b>A band blanked</b> (30%): 3–7 neighbouring pitch rows are flattened, like a missing instrument or a filter.</li>
+  <li><b>Tempo stretch</b> (every slice): between 0.92 and 1.08 times as long, squeezed back to 6 seconds, like sped-up and slowed edits.</li>
+</ul>
+
+<h3 id="fp-judge">How it's checked, honestly</h3>
+<p><b>Held-out groups.</b> The videos are split into 5 groups. Each model learns from 4 groups and is tested only on the 5th. Videos that share a song (through Shazam or your marks) always land in the same group. Otherwise the model could recognise a song it had learned from another video, and look better than it really is.</p>
+<p><b>Four tests</b>, each made of pairs of stretches from videos the model never learned from:</p>
+<div class="tablewrap"><table class="matrix" id="fpj-tests"></table></div>
+<p><b>The score</b> for each test is the chance that a same-song pair looks more alike than a different-song pair, both picked at random. 0.5 means a coin flip, and 1.0 means perfect.</p>
+<p><b>The no-learning method it has to beat.</b> Each stretch is described by 192 numbers: per pitch row, its average loudness, its spread, and how much it changes from moment to moment. The average description of all stretches is subtracted, and two stretches are compared by how closely their descriptions point the same way. Nothing is trained. Both methods are scored on exactly the same pairs.</p>
+
+<h3 id="fp-mistakes">Mistakes caught along the way</h3>
+<p>The first full results looked promising, and checking them carefully turned up four problems in the checking itself. Each was fixed before anything was compared:</p>
+<div id="fpm-list"></div>
+
+<h3 id="fp-versions">Every version, side by side</h3>
+<p>After the first design, five variations were trained, each changing one thing. All of them were checked on exactly the same videos and pairs:</p>
+<div class="tablewrap"><table class="matrix heat" id="fpv-table"></table></div>
+<figure class="diagram"><div id="fpv-chart"></div>
+  <figcaption>Each dot is one version's score on that test; the black tick is the no-learning method. The bottom two tests have very few same-song pairs (see the counts above), so one stretch more or less can move them a lot.</figcaption></figure>
+<div id="fpv-say"></div>
+
+<h3 id="fp-into">From fingerprints to the yes/no: 7 numbers per video</h3>
+<p>The model fingerprints a 6-second slice every second along the video. The final formula can't read 128 numbers per second, so each video's fingerprints are boiled down to <b>7 numbers</b>:</p>
+<ol>
+  <li><b>Whole video, 3 numbers.</b> Every pair of slices at least 8 seconds apart is compared (every 2nd slice, to save time). The numbers are the likeness at the bottom 5% and at the bottom 25%, and the share of pairs below 0.5. One song stays alike with itself; two songs make a block of low likenesses.</li>
+  <li><b>At predicted song changes, 2 numbers.</b> For each peak of 0.5 or more on the song-change curve, the 11 seconds before are compared with the 11 seconds after (skipping 1 second each side). The numbers are the lowest likeness and how many fall below 0.5. A real change comes out low; a false spike inside one song comes out high.</li>
+  <li><b>Across pauses, 2 numbers.</b> For each stretch of 3+ seconds without music that has music on both sides, up to 12 seconds before are compared with up to 12 seconds after. The numbers are again the lowest likeness and how many fall below 0.5. This is the "same song after the pause?" question.</li>
+</ol>
+<p><b>Mostly-music slices only</b> (added 4 December, after the first check). Talk sounds unlike any song, so a single-song video with a lot of talk got low likenesses and looked like two songs. The first check showed it: talky single-song videos were flagged more often. Now only slices whose 6 seconds are mostly music are compared. "Mostly music" comes from the network's no-music output, or from the separate no-music model when the network has none. Try it:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="fpi-seg"><button type="button" data-k="talky" class="on">One song with talk in the middle</button><button type="button" data-k="pause">Two songs with a pause</button><button type="button" data-k="back">Song A, talk, song A again</button><button type="button" data-k="touch">Two songs, no pause</button></span> <label><input type="checkbox" id="fpi-music" checked> compare mostly-music slices only</label></div>
+  <div class="scroll"><canvas id="fpi-cv" width="880" height="330" style="min-width:600px;width:100%;max-width:880px"></canvas></div>
+  <div id="fpi-say"></div>
+  <figcaption>Made-up likenesses for teaching, not a real video. The square shows every slice compared with every other slice: bright = alike, dark = unlike. The 7 numbers below it are computed live from the square with the same rules as above.</figcaption>
+</figure>
+
+<h3 id="fp-helps">Does it help the final yes/no?</h3>
+<div id="fph-out"></div>
+
+<!-- ======================================================================= -->
+<h2 id="round5"><span class="names">data/detector/phase3/ · phase1_compare.py · combo_lab.py</span>The round of 4–5 December: building on the live model</h2>
+<p>You asked for these on 4 December:</p>
+<ol>
+  <li>On top of the live model's recipe, try the no-music output again, with your divider rule and with the inside rule.</li>
+  <li>Judge them on every measure, not just the final score.</li>
+  <li>If the no-music output drags the rest down, try giving it its own branch, like the fingerprint wirings.</li>
+  <li>Build the separate fingerprint model (previous chapter).</li>
+</ol>
+<div class="callout warn"><b>These numbers can't be compared with the tables higher up</b><p>This round uses your labels as of 4 December: <b>525 videos, 130 of them multi-song</b>. Everything above used the 441 videos copied on 1 December. More multi-song videos make the score easier to raise, so the live recipe scores higher here than it did above, with no change to it. Compare networks <i>within</i> this chapter only.</p></div>
+
+<h3 id="r5-what">The networks</h3>
+<p>Every network here starts from the live recipe (clean pieces, real pauses, longer context of ±32 s, your marked sections) and was trained 3 separate times, so 24 networks in all. The first four:</p>
+<div id="r5-list"></div>
+
+<h3 id="r5-measures">Every measure, every training run</h3>
+<p>Each network's song-change curve and no-music output measured directly, plus the decision score. To compare networks fairly, the decision score here always uses the <b>simple formula over the 16 basic inputs</b>, the same quick check as the scoreboard higher up. The live final formula comes in <a href="#r5-formula">a later section</a>.</p>
+<div class="pick"><label><input type="checkbox" id="r5m-runs"> show each training run</label></div>
+<div class="tablewrap"><table class="matrix" id="r5m-table"></table></div>
+<div id="r5m-say"></div>
+
+<h3 id="r5-branches">The no-music output on its own branch</h3>
+<p>On its own, the no-music output cost the network a little. So, as you suggested, it was moved onto its own branch, the same way the fingerprint wirings were tried. Four ways, each trained 3 times. Pick one to see where it branches off:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="r5b-seg"></span></div>
+  <div class="scroll"><svg id="r5b-svg" viewBox="0 0 960 260" style="min-width:680px" role="img" aria-label="Where the no-music output branches off"></svg></div>
+  <p id="r5b-say" style="margin:4px 0 0"></p>
+</figure>
+<div class="tablewrap"><table class="matrix" id="r5b-table"></table></div>
+<div id="r5b-out"></div>
+
+<h3 id="r5-formula">Every final formula on every network</h3>
+<p>Each network's curves go into the final formula, as in the live model. Each cell below is a decision score: 5 groups × 3 re-splits, averaged over the 3 training runs. Pick a formula and a fingerprint version. The input sets are the ones that mattered before: the 16 basic inputs, plus the caption model, plus length (the live model uses all three), each without and with the 7 fingerprint numbers.</p>
+<figure class="diagram">
+  <div class="pick"><label>Formula: <select id="r5f-model"><option value="mlp">small neural net (1 layer of 16, as live)</option><option value="simple">simple formula</option></select></label> <label>Fingerprint version: <select id="r5f-fp"></select></label></div>
+  <div class="tablewrap"><table class="matrix heat" id="r5f-table"></table></div>
+  <p class="note" id="r5f-note"></p>
+</figure>
+<div id="r5f-say"></div>
+
+<h3 id="r5-means">What it all means</h3>
+<div id="r5-means-box"></div>
+
+<h3 id="r5-other">Other things done in this round</h3>
+<ul>
+  <li><b>This page's network drawings:</b> both drawings showed only the November network, and the network menu of the final-formula drawing changed nothing. Both now show the live network by default, and the menu works.</li>
+  <li><b>Automatic multi-song runs had silently stopped for two weeks.</b> One run had been left marked "still running" when the app stopped on 20 November. The app runs one at a time, so it waited for that run forever. The stuck run was marked failed, and automatic runs started again within a minute. The app now clears such leftovers itself every time it starts (this takes effect at the next restart of the app).</li>
+  <li><b>Re-scoring your videos with the new live model:</b> the app re-scores its stored videos in the background with the model that went live on 4 December. Checking which videos it now flags is still to do.</li>
+</ul>
 
 <!-- ======================================================================= -->
 <h2 id="where"><span class="names">live model · next steps</span>Where it all ends up</h2>
@@ -322,7 +509,8 @@
   <li><code>scripts/formula_shapes_lab.py</code>, <code>scripts/caption_shapes_lab.py</code>, <code>scripts/peak_test.py</code>: the shape searches and the 1st-peak test (4 December).</li>
   <li><code>scripts/phase1_compare.py</code>: the song-change, no-music and fingerprint measures of every training run (<code>phase1/compare.json</code>). <code>scripts/net_parts.py</code>: the learned numbers per network part.</li>
   <li><code>scripts/build_guide_data.py</code> → <code>docs/guide/data/experiments.js</code>: every number on this page. Words: this file and <code>assets/experiments-page.js</code>.</li>
-  <li>Written records: <code>docs/DETECTOR_ROADMAP.md</code> (sections 6–13), <code>docs/DETECTOR_WORK_EXPLAINED.md</code> (the same story as text).</li>
+  <li><code>scripts/fingerprint_lab.py</code>: the separate fingerprint model (<code>--win-s</code> slice length, <code>--width</code>, <code>--no-aug</code> no sound tweaks, <code>--tile-p</code> short repeated pieces); results in <code>data/detector/fingerprint/&lt;version&gt;/</code>. <code>combo_lab.py --fp … --fp-music-only</code>: its 7 numbers in the final formula. <code>detector_train.py --nm-branch head|tcn|proj --nm-detach</code>: the no-music output's own branch and valve. The 4–5 December networks: <code>data/detector/phase3/</code>.</li>
+  <li>Written records: <code>docs/DETECTOR_ROADMAP.md</code> (sections 6–14), <code>docs/DETECTOR_WORK_EXPLAINED.md</code> (the same story as text).</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
   <li><b>Train → label videos</b>, sorted by score: the long single-song videos near the top are the length problem in person. Tick "show detector curves" to see the song-change and no-music curves under the timeline.</li>
@@ -340,5 +528,6 @@
 <script src="assets/experiments-data.js"></script>
 <script src="assets/experiments-page.js"></script>
 <script src="assets/experiments-page2.js"></script>
+<script src="assets/experiments-page3.js"></script>
 </body>
 </html>

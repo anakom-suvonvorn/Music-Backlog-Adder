@@ -349,12 +349,8 @@ def detector() -> dict:
 
 # ---------------------------------------------------------------------------------- picker pool
 
-def experiments() -> dict:
-    """Every detector experiment's numbers for experiments.html, straight from the result files, so
-    the page can't drift from them (owner, 2026-12-03 night: "doubly and triply check everything").
-    Numbers only: run names, settings and scores; the page holds the plain-words descriptions."""
-    p1, p2 = DET / "phase1", DET / "phase2"
-    comp = _read_json(p1 / "compare.json") or {}
+def _exp_runs(comp: dict) -> dict:
+    """One training run's measures from a phase1_compare.py compare.json (phase 1 and phase 3)."""
     runs = {}
     for name, r in comp.items():
         if name.startswith("_") or not isinstance(r, dict):
@@ -382,6 +378,15 @@ def experiments() -> dict:
                             if isinstance(r.get("with_identity_inputs"), dict) else r.get("with_identity_inputs")}
             if ident else None,
             "options": r.get("options")}
+    return runs
+
+
+def experiments() -> dict:
+    """Every detector experiment's numbers for experiments.html, straight from the result files, so
+    the page can't drift from them (owner, 2026-12-03 night: "doubly and triply check everything").
+    Numbers only: run names, settings and scores; the page holds the plain-words descriptions."""
+    p1, p2 = DET / "phase1", DET / "phase2"
+    runs = _exp_runs(_read_json(p1 / "compare.json") or {})
     grid = []
     for f in sorted(p2.glob("combo_*.json")):
         d = _read_json(f) or {}
@@ -392,8 +397,29 @@ def experiments() -> dict:
             grid.append({"file": f.stem, "resplits": resplits, "recipe": r["recipe"], "inputs": r["inputs"],
                          "model": "simple" if r["model"].startswith("LR") else "mlp" if r["model"].startswith("MLP") else "trees",
                          "ap": r["ap"], "per_run": r["ap_per_seed"], "auc": r["auc"],
-                         "talk_flagged": (r.get("flagged") or {}).get("singles with talk")})
+                         "talk_flagged": (r.get("flagged") or {}).get("singles with talk"),
+                         "recall": (r.get("flagged") or {}).get("recall")})
+    # The round of 4-5 December (docs/DETECTOR_ROADMAP.md section 14): networks on top of the live
+    # recipe (phase3/compare.json, every run) and the separate fingerprint model (one folder per version).
+    fpd = DET / "fingerprint"
+    fp_model = {}
+    for d in sorted(p for p in fpd.glob("*") if (p / "results.json").exists()):
+        r = _read_json(d / "results.json") or {}
+        log = fpd / f"{d.name}.log"
+        txt = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        m = re.match(r"(\d+) videos, (\d+) training segments, (\d+) songs \((\d+) in 2\+ videos\), (\d+) marked videos, "
+                     r"(\d+) reliable Shazam windows", txt)
+        # the training loss every 250 steps, fold by fold (lower = same-song windows closer together)
+        losses = [float(x) for x in re.findall(r"step \d+/\d+ loss ([\d.]+)", txt)]
+        fp_model[d.name] = {"model": r.get("model"), "baseline": r.get("baseline on the same pairs"),
+                            "baseline_all": r.get("baseline (no learning)"),
+                            "window_s": r.get("window_s"), "width": r.get("width", 1.0), "augment": r.get("augment", True),
+                            "tile_p": r.get("tile_p", 0.0), "steps": r.get("steps"), "folds_done": r.get("folds_done"),
+                            "data": dict(zip(("videos", "segments", "songs", "songs_multi_video", "marked", "shazam_windows"),
+                                             map(int, m.groups()))) if m else None,
+                            "loss_curve": losses}
     return {"runs": runs, "grid": grid,
+            "p3_runs": _exp_runs(_read_json(DET / "phase3" / "compare.json") or {}), "fp_model": fp_model,
             "shapes_verdict": _read_json(p2 / "shapes_verdict.json"), "shapes_caption": _read_json(p2 / "shapes_caption.json"),
             "peak_test": _read_json(p2 / "peak_test.json"), "net_parts": _read_json(p2 / "net_parts.json"),
             "live_formula": (_read_json(DET / "model" / "meta.json") or {}).get("stack", {}).get("params")}

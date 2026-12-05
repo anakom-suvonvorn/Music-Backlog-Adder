@@ -142,7 +142,7 @@ window.EXP = (function () {
 
   const DICT = [
     ["The November network", "The network the app ran from 5 November until 4 December 2026, and the reference every test here is compared with.", "Last year's model of a car, kept on the lot to compare the new one against."],
-    ["The live model", "What the app uses right now. Since 4 December: the best network's recipe, trained on all 525 of your labels, with the small neural net as the final formula.", "The car actually in your driveway."],
+    ["The live model", "What the app uses right now. Since 4 December: the best network's recipe, trained on all 525 of your labels, with the small neural net as the final formula. No fingerprint yet.", "The car actually in your driveway."],
     ["Score (average precision)", "How tightly the real multi-song videos are packed at the top when all labelled videos are sorted by the detector's number. 1.0 = perfect; about 0.20 = random.", "A teacher sorting exam papers by predicted grade, checked against the real grades."],
     ["Held out", "Scored by a model that never learned from that video.", "Grading a student on questions they haven't seen."],
     ["Training run", "One complete training of a network recipe (5 versions, one per group of videos left out). The same recipe trained again with other dice is another training run.", "Baking the same recipe on a different day."],
@@ -167,6 +167,16 @@ window.EXP = (function () {
     ["Rule at pauses", "Where the \"a song changes here\" marks go when talk or silence is between songs: old rule, inside rule, or your divider rule.", "The marking scheme."],
     ["Weak labels", "Links the app resolved: 2+ songs kept = multi, 1 = single. Not checked by hand, so they count 0.3 each.", "Hearsay: useful, but weighed lightly."],
     ["Sentence model", "A ready-made language model that turns a text into 384 numbers capturing its meaning.", "A translator into a universal meaning-code."],
+    ["Separate fingerprint model", "A model of its own (not part of the network) that turns 6 seconds of audio into 128 numbers, so the same song gives similar lists. Built 4–5 December.", "A face-recognition app, but for songs."],
+    ["Slice", "The piece of audio one fingerprint is made from: 6 seconds in the main design (3 or 10 in two versions), one every second along a video.", "One photo out of a burst."],
+    ["Likeness", "How closely two fingerprints point the same way: 1 = identical, 0 = unrelated. Below 0.5 is treated as \"probably a different song\".", "How similar two faces look."],
+    ["Song identity", "All the stretches of audio known to be one song: joined from your section marks, single-song videos and trusted Shazam matches, across videos.", "One person's photo album, collected from several friends' phones."],
+    ["Trusted Shazam match", "A Shazam song code heard twice in one video, or in 2+ different videos. One-off answers are often wrong, so they're not used.", "A rumour you only believe once two people tell it."],
+    ["Lesson (contrastive)", "How the fingerprint learns: in a batch of 32 songs × 4 slices, each slice should find its own song's slices the most alike of all.", "Sorting a pile of mixed photos into one pile per person."],
+    ["Sharpness (temperature)", "A number (0.1 here) that the likenesses are divided by in the lesson. Small = the lesson cares most about the wrong songs that come closest.", "A strict examiner who only looks at your worst mistakes."],
+    ["Sound tweaks", "Random changes to training slices (talk mixed in, tone tilt, pitch nudge, a band blanked, tempo stretch), so the model learns the song and not the recording.", "Practising to recognise a friend in a hat, in the dark, from far away."],
+    ["Mostly-music slices", "Only slices whose 6 seconds are mostly music (by the no-music output) are compared for the 7 numbers, because talk is unlike any song.", "Not judging two singers while someone's talking over them."],
+    ["Valve reader", "The no-music output behind a one-way valve: it reads the network but can't change it, so the network stays exactly as it would be without it.", "A visitor taking notes at a meeting without saying a word."],
     ["Fair pick (nested check)", "Choosing a formula's shape using only the training videos, then scoring on held-out ones, so the choice itself can't peek.", "Choosing the team before seeing the match."],
   ];
   return { R, ROUNDS, GROUPS, GNAME, inputsWords, DICT };

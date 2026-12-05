@@ -530,17 +530,24 @@
     const fpH = FPK.flatMap((k) => fpOf(k, "halves_auc")), fpX = FPK.flatMap((k) => fpOf(k, "across_gap_auc"));
     const lo = Math.min(...fpH), hi = Math.max(...fpH);
     const avgFp = (k) => f3(mean(fpOf(k, "halves_auc")));
+    // the 4-5 December round (phase 3): the live final formula with and without the separate fingerprint
+    const g3 = (rec, inp, file) => (GRID.find((r) => r.file === file && r.recipe === rec && r.inputs === inp && r.model === "mlp") || {}).ap;
+    const p3live = g3("p3-live", "BTL", "combo_p3_nofp"), p3valve = g3("p3-nm-head-valve", "BTLF", "combo_p3s2_fp_tile"), p3liveFp = g3("p3-live", "BTLF", "combo_p3_fp_tile");
+    const FM = E.fp_model || {}, fpHalves = Object.entries(FM).filter(([k, v]) => v.model && k !== "smoke" && k !== "v1").map(([, v]) => v.model["halves vs different neighbours"]);
 
     // status cards
     const st = $("status"); st.innerHTML = "";
     [["var(--ok)", "Live since 4 December", f3(best), "The best network's recipe (clean pieces, real pauses, longer context, your marked sections) with the small neural net over the basic inputs, caption model and length. Test score of the recipe.", "#where"],
      ["var(--c-det)", "Live 2–4 December", f3(live), `The November network with the same final formula. Before 2 December (simple formula): ${f3(before)}.`, "#stories"],
      ["var(--c-multi)", "Networks trained", String(nNet), "Every one shown as a dot on the scoreboard; most ideas trained 3 times.", "#scoreboard"],
-     ["var(--c-review)", "Final formulas scored", nForm.toLocaleString("en"), "Every formula × input combination × network, plus the two shape searches.", "#all"]]
+     ["var(--c-review)", "Final formulas scored", nForm.toLocaleString("en"), "Every formula × input combination × network, plus the two shape searches.", "#all"],
+     ["var(--ok)", "Proposed (needs your yes)", f3(p3valve), `The live network + a no-music reader behind a valve + the separate fingerprint model. On the 4 December labels, against ${f3(p3live)} for what's live now.`, "#r5-means"]]
       .forEach(([c, t, n, txt, href]) => { const a = h("a", { class: "card", href, style: `--part:${c}` }); a.innerHTML = `<h4>${t}</h4><div class="big-num">${n}</div><p class="what">${txt}</p>`; st.append(a); });
 
     // in short
     $("inshort").innerHTML = [
+      `<b>New since 4 December: the separate fingerprint model</b> (<a href="#fingerprint">its chapter</a>). Built from scratch for one job, "is this the same song?". It learns from real audio, including the same song found by Shazam in two different videos. At telling two halves of one song from two different songs it scores ${f3(Math.min(...fpHalves))}–${f3(Math.max(...fpHalves))} in every version, where the fingerprint inside the network managed ${f3(lo)}–${f3(hi)}.`,
+      `<b>New since 4 December: the next round on top of the live model</b> (<a href="#round5">its chapter</a>). Added to the final formula, the fingerprint is the biggest gain of the round: the live formula on the live recipe goes from ${f3(p3live)} to ${f3(p3liveFp)}. The no-music output costs the network a little unless it sits behind a valve; with a valve it adds a no-music reader for free. The best combination scores ${f3(p3valve)}. Nothing has changed in the app: it's a proposal waiting for your yes.`,
       `<b>What is live</b> (since 4 December, with your yes): the best network found here, trained on clean pieces, real pauses, longer context and your marked sections, with a small neural net (1 hidden layer of 16) as the final formula over the 16 basic inputs + the caption model + length. Its recipe scores <b>${f3(best)}</b> in the tests, against ${f3(live)} for the model live from 2 to 4 December and ${f3(before)} before that. It was trained on all 525 of your labelled videos and checked on the app's own videos before the switch (see "The next model goes live").`,
       `<b>Your questions from 3 December, answered by tests:</b> 2–4 hidden layers and other kinds of formula (forests, boosted trees and more) were no better than the live one-layer net; the caption model's formula is not the bottleneck; the 1st peak adds nothing; the divider rule on the best network gives cleaner marks but a lower score.`,
       `<b>The fingerprint</b> (your idea 4) was tried in every wiring inside one network. At telling two halves of one song from two different songs it scored ${f3(lo)} to ${f3(hi)} (0.5 = guessing, 1 = perfect): too weak to rely on.`,
@@ -551,17 +558,17 @@
     const pjIn = mean(fpOf("fp_pj", "with_inputs_ap")), pjAp = avgRuns(RK.fp_pj, (r) => r.ap);
     $("fp-say").innerHTML = `<p><b>What it shows.</b> At the real job, telling the two halves of one song from two different songs, every wiring and every run scored between <b>${f3(lo)}</b> and <b>${f3(hi)}</b>, where 0.5 is guessing. The easy case, two different songs with a pause between them, scored ${f3(Math.min(...fpX))} to ${f3(Math.max(...fpX))}, but in the made-up clips a pause usually means a new song, so that case can be passed by noticing the pause rather than the music.</p>
 <p>Giving the fingerprint more layers of its own did not help it while it sat behind the valve (own time layers ${avgFp("fp_tv")}, own projection too ${avgFp("fp_pv")}). Training it together with the rest helped it a little (${avgFp("fp_tj")} and ${avgFp("fp_pj")}), and lowered the network's own score each time (second chart). The one bright spot: with its own projection and trained together, its comparisons helped the final formula for the first time (${f3(pjAp)} → ${f3(pjIn)}). That is still well below the best network without any fingerprint (${f3(meas("best").ap5)}).</p>
-<p><b>Conclusion.</b> Inside one network, trained on made-up clips, the fingerprint doesn't get good enough to answer "is this the same song after the pause?". The last step in your order is a separate fingerprint model trained on real examples where you marked one song continuing after a pause. It has not been started.</p>`;
+<p><b>Conclusion of the first attempt.</b> Inside one network, trained on made-up clips, the fingerprint doesn't get good enough to answer "is this the same song after the pause?". So the last step of your idea 4 was taken: a separate model, next.</p>`;
 
     // where it ends up
     $("where-box").innerHTML = `<div class="tablewrap"><table class="where"><thead><tr><th>What</th><th>Status</th><th>Why</th></tr></thead><tbody>
 <tr><td>Clean pieces + real pauses + longer context + your sections, with the small neural net (1 layer of 16) over basic inputs, caption model and length</td><td><b>Live</b> since 4 December</td><td>${f3(best)} in the tests, the best of every network. Trained on all 525 of your labels, checked on the app's stored videos first (the story "The next model goes live"). The shape search confirmed the final formula: nothing deeper or different scored higher.</td></tr>
 <tr><td>The November network with the same final formula</td><td>Live 2–4 December, backed up</td><td>${f3(live)} in the tests. Can be put back in seconds if the new one disappoints.</td></tr>
-<tr><td>Divider rule + no-music output</td><td>Kept for later</td><td>By far the fewest false marks at music edges and the best no-music output, but a lower main score, on every network it was tried on. Worth it if exact song-change marks start to matter (for example, cutting a video into its songs).</td></tr>
-<tr><td>A separate fingerprint model</td><td>Not started</td><td>The last step of your idea 4. Needs real "same song after a pause" examples; these could come from your section marks, where one song has sections on both sides of a pause.</td></tr>
+<tr><td>The separate fingerprint model, its 7 numbers in the final formula, and a no-music reader behind a valve on the live network</td><td><b>Proposed</b>, waiting for your yes</td><td>${f3(p3valve)} against ${f3(p3live)} for what's live, on the 4 December labels, with song-change finding unchanged. Needs building into the app first (<a href="#r5-means">what it would take</a>).</td></tr>
+<tr><td>Divider rule + no-music output, now with the fingerprint</td><td>The alternative</td><td>With the fingerprint it scores about the same as the proposal, with by far the cleanest marks, but finds fewer song changes (<a href="#r5-means">the comparison</a>).</td></tr>
 <tr><td>Rapid-fire clips, bigger and wider networks, a shared fingerprint, labels per 60-s crop, the link source, the 1st peak, deeper final formulas, trees and other formula kinds</td><td>Dropped</td><td>Each scored the same or lower; details in its story above.</td></tr>
 </tbody></table></div>
-<p class="note">The tests on this page didn't change the app. The live model changed once, on 4 December, after your yes.</p>`;
+<p class="note">The tests on this page didn't change the app. The live model changed once, on 4 December, after your yes. "A shared fingerprint" under "Dropped" is the first attempt, inside the network.</p>`;
   };
 
   drawMatrix(); drawBoard(); drawStory(); window.EXPPAGE.render2(); window.EXPPAGE.render3();
