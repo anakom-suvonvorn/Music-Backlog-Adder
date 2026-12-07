@@ -166,6 +166,7 @@
       m.append(S("path", { d: "M0 0L10 5L0 10z", fill: "var(--line-strong)" })); defs.append(m); svg.prepend(defs);
       svg.append(S("text", { x: 10, y: 236, "font-size": 11.5, class: "muted" }, "Sizes: detectors × pitch rows × moments, for one 6-second slice."));
       $("fpp-info").innerHTML = `<h4>Part ${sel + 1} of ${PARTS.length}: ${PARTS[sel].t}</h4><p style="margin:0">${PARTS[sel].info}</p>`;
+      document.dispatchEvent(new CustomEvent("fpp-sel", { detail: sel }));  // experiments-page4.js draws the real picture
     }
     $("fpp-prev").onclick = () => { sel = Math.max(0, sel - 1); draw(); };
     $("fpp-next").onclick = () => { sel = Math.min(PARTS.length - 1, sel + 1); draw(); };
@@ -331,7 +332,7 @@
         `The first full run scored only <b>${f3(touch(v1.model).auc)}</b> on the touching test, far below the no-learning method (${f3(touch(v1.baseline).auc)}). The cause: a stretch shorter than 6 s has no slice fully inside it, so the slice centred on it was used, and that slice reached into the next song. Two different touching songs then shared audio and looked alike. <b>Fix:</b> a short stretch is fingerprinted from its own audio only, repeated to fill the slice. Touching rose to <b>${f3(touch(v1b.model).auc)}</b>, and the halves test rose from ${f3(halves(v1.model))} to ${f3(halves(v1b.model))}, because its different-song side includes those touching neighbours. Touching is still its weakest test: the two same-song pairs it gets wrong there are 3–5 s stretches of one video.`],
       ["The slice length changed which videos were held out",
         "Videos that share a song are grouped by their stretches long enough to hold a slice. With 3-second slices, more short stretches counted, so the groups came out differently, and the 3 s and 10 s versions were checked on other videos and pairs than the first design. Their first results looked better than the first design's, but that was partly a different test. <b>Fix:</b> the groups are always made from stretches of 6.5 s or more, whatever the slice length. Both versions were thrown away and trained again; only the re-runs are shown."]];
-    box.innerHTML = "<ol>" + items.map(([t, d]) => `<li><b>${t}.</b> ${d}</li>`).join("") + "</ol>";
+    box.innerHTML = "<ol>" + items.map(([t, d], i) => `<li><b>${t}.</b> ${d}<div class="scroll"><svg id="fpm-d${i}" viewBox="0 0 900 170" style="min-width:600px;margin-top:6px" role="img" aria-label="Drawing of mistake ${i + 1}"></svg></div></li>`).join("") + "</ol>";
   })();
 
   // ------------------------------------------------------------------ every version

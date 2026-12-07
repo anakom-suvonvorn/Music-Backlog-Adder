@@ -64,14 +64,23 @@
 <span class="kicker">14 · Multi-song videos and the model</span>
 <h1>The detector experiments, explained</h1>
 <p class="lead">From 1 to 5 December 2026 the multi-song detector was put through a long series of tests: dozens of retrained networks, hundreds of final formulas, a search over formula shapes, and a separate fingerprint model built from scratch. This page explains <b>what the detector is, part by part</b>, <b>how it learns</b>, and <b>every test that was run</b>, with every training run shown. Nothing here uses code names: every run is described by what it is. Every number is drawn from the result files on disk, so it can't drift from them.</p>
-<span class="badge-hand">Hand-written words, checked against the code <span id="checked">2026-12-05</span> · every number generated <span data-gen-date></span> from <code>data/detector/phase1</code>, <code>phase2</code>, <code>phase3</code> and <code>fingerprint</code></span>
+<span class="badge-hand">Hand-written words, checked against the code <span id="checked">2026-12-07</span> · every number generated <span data-gen-date></span> from <code>data/detector/phase1</code>, <code>phase2</code>, <code>phase3</code> and <code>fingerprint</code></span>
 
 <div class="inshort" id="start">
   <b>In short</b>
   <ul id="inshort"></ul>
 </div>
 <div class="status-cards" id="status"></div>
-<div class="callout why"><b>New since your last read (4–5 December)</b>
+<div class="callout why"><b>New on 7 December: your questions, drawn</b>
+  <ul>
+    <li><a href="#fp-attn">Attention, drawn</a>: how a model decides which moments count, as a toy you can push around, then the real weights inside the live network's multi-song output and inside the fingerprint model, on one of your videos.</li>
+    <li><a href="#fp-parts">The fingerprint's parts</a> now show what each part really makes of a real 6-second slice: the pattern pictures, the time layers, the attention, the average and spread, the fingerprint itself.</li>
+    <li><a href="#fp-judge">How it's checked</a>, drawn step by step: the held-out groups, the four tests (and why "pause" and "touching" are separate when the comparison is the same), the score as a contest you can run, and the no-learning method. <a href="#fp-mistakes">The four mistakes</a> each have a drawing too.</li>
+    <li><a href="#fp-into">The 7 numbers</a>, worked through on one of your real videos: a slice every second, the likeness square, the 11 seconds either side of each predicted change, the pauses. Then <a href="#fp-short">what happens when a video is shorter than a set length</a>, for every set length.</li>
+    <li><a href="#r5-thr">Your threshold idea</a>: changes found against false marks at every setting from 0.15 to 0.85, for every network. Done, and it matters.</li>
+    <li><a href="#round6">Running now</a>: your other ideas (a lighter no-music lesson, the missing branch, a separate no-music model, the 2nd and 3rd lowest likeness, a lower setting inside the final formula). Results get added there as they finish.</li>
+  </ul></div>
+<div class="callout"><b>Earlier: new on 4–5 December</b>
   <ul>
     <li><a href="#fingerprint">The fingerprint, from the ground up</a>: the whole story, rewritten. The first attempt inside the network, then the separate model: <a href="#fp-examples">where its examples come from</a>, <a href="#fp-parts">its parts</a>, <a href="#fp-learn">how it learns</a> (with a toy you can train), <a href="#fp-tweaks">the sound tweaks</a>, <a href="#fp-judge">how it's checked</a>, <a href="#fp-mistakes">the mistakes caught along the way</a>, <a href="#fp-versions">all six versions</a>, <a href="#fp-into">the 7 numbers it gives the final formula</a> and <a href="#fp-helps">whether they help</a>.</li>
     <li><a href="#round5">The round of 4–5 December</a>: the no-music output, the divider rule and the inside rule on top of the live recipe, 3 training runs each, judged <a href="#r5-measures">on every measure</a>. Then <a href="#r5-branches">the no-music output on its own branch</a>, four ways, and <a href="#r5-formula">every final formula on every network, with and without the fingerprint</a>. It ends with <a href="#r5-means">a proposal waiting for your yes</a>.</li>
@@ -362,12 +371,43 @@
 </figure>
 <div id="fpe-say"></div>
 
+<h3 id="fp-attn">Attention, drawn: how a model decides which moments count</h3>
+<p>Both the live network's multi-song output and the fingerprint model have to turn <b>many moments</b> into <b>one answer</b>. A plain average would let every moment count the same, including silence and talk. <b>Attention</b> lets the model choose. It works in four steps:</p>
+<ol>
+  <li><b>A score per moment.</b> A tiny learned layer looks at each moment's description and gives it one number: "how much should this moment count?".</li>
+  <li><b>Scores become weights.</b> Each score is turned into e<sup>score</sup> (always positive, and a score 1 higher counts about 2.7 times as much), then all are divided by their total, so the weights add up to 1 (100%).</li>
+  <li><b>The weighted average</b> of the moments' descriptions: moments with big weights pull it towards them.</li>
+  <li><b>The fingerprint also keeps the weighted spread</b>: how far the weighted moments sit from that average. The multi-song output keeps only the average.</li>
+</ol>
+<p>Try it. Each moment's description is drawn as a dot (the real ones are 96 or 256 numbers per moment; 2 fit on a screen). Raise or lower a moment's score with ▲ ▼:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="att-seg"><button type="button" data-k="even" class="on">All scores equal</button><button type="button" data-k="one">One moment stands out</button><button type="button" data-k="music">Music counts, talk doesn't</button></span></div>
+  <div class="scroll"><svg id="att-svg" viewBox="0 0 900 330" style="min-width:680px" role="img" aria-label="Attention on a toy"></svg></div>
+  <p id="att-say" style="margin:4px 0 0"></p>
+  <figcaption>Teaching toy, not real numbers. Left: each moment's score, its e<sup>score</sup> and its weight. Right: each moment's description as a dot (bigger = more weight), the weighted average (✕) and, for the fingerprint, the weighted spread (the dashed box).</figcaption>
+</figure>
+<p><b>The real thing, in the live network's multi-song output.</b> The network cuts a video into 60-second pieces, 45 seconds apart. In each piece every quarter second gets a weight, and the weighted average becomes that piece's "multi-song?" chance. The app keeps the highest piece. Here are the real weights on one of your hand-marked videos (7 songs with talk between them, 106 seconds):</p>
+<figure class="diagram">
+  <div class="scroll"><svg id="attc-svg" viewBox="0 0 900 300" style="min-width:680px" role="img" aria-label="The multi-song output's attention on a real video"></svg></div>
+  <div id="attc-say"></div>
+  <figcaption>Real weights from the live network (which learned from all your labelled videos, this one included). Coloured bands: your marked songs; grey: no music. Each bar is one quarter second's weight in that piece; an even split would give every quarter second 0.4%.</figcaption>
+</figure>
+<p><b>The real thing, in the fingerprint model.</b> A 6-second slice ends up as 23 moments of about a quarter second each, and each gets a weight. Two real slices from the same video, through the fingerprint model that never learned from that video:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="attf-seg"><button type="button" data-k="music" class="on">A slice inside a song</button><button type="button" data-k="edge">A slice where a song stops</button></span></div>
+  <div class="scroll"><canvas id="attf-cv" width="880" height="300" style="min-width:600px;width:100%;max-width:880px"></canvas></div>
+  <div id="attf-say"></div>
+</figure>
+
 <h3 id="fp-parts">What it listens to, and its parts</h3>
-<p>Click a part to read what it does, or step through with the buttons. The sizes in each box are what one 6-second slice looks like at that point.</p>
+<p>Click a part to read what it does, or step through with the buttons. The sizes in each box are what one 6-second slice looks like at that point, and the picture underneath shows what that part actually makes of a real slice.</p>
 <figure class="diagram" id="fpp-fig">
   <div class="controls"><button class="btn" type="button" id="fpp-prev">◀ Previous part</button> <button class="btn primary" type="button" id="fpp-next">Next part ▶</button></div>
   <div class="scroll"><svg id="fpp-svg" viewBox="0 0 1000 250" style="min-width:760px" role="img" aria-label="The fingerprint model, part by part"></svg></div>
   <div class="info" id="fpp-info"></div>
+  <div class="scroll"><canvas id="fpp-cv" width="900" height="330" style="min-width:640px;width:100%;max-width:900px"></canvas></div>
+  <p id="fpp-real" class="small" style="margin:4px 0 0"></p>
+  <figcaption>The picture under the boxes is real: one 6-second slice from inside a song in one of your videos, through the fingerprint model that never learned from that video. Brighter = a bigger number.</figcaption>
 </figure>
 
 <h3 id="fp-learn">How it learns</h3>
@@ -413,6 +453,14 @@
 <p><b>The score</b> for each test is the chance that a same-song pair looks more alike than a different-song pair, both picked at random. 0.5 means a coin flip, and 1.0 means perfect.</p>
 <p><b>The no-learning method it has to beat.</b> Each stretch is described by 192 numbers: per pitch row, its average loudness, its spread, and how much it changes from moment to moment. The average description of all stretches is subtracted, and two stretches are compared by how closely their descriptions point the same way. Nothing is trained. Both methods are scored on exactly the same pairs.</p>
 
+<p><b>All of it, drawn.</b> Step through:</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="fjv-seg"><button type="button" data-k="groups" class="on">1. Held-out groups</button><button type="button" data-k="tests">2. The four tests</button><button type="button" data-k="score">3. The score</button><button type="button" data-k="base">4. The no-learning method</button></span></div>
+  <div id="fjv-ctl" class="controls"></div>
+  <div class="scroll"><svg id="fjv-svg" viewBox="0 0 900 340" style="min-width:680px" role="img" aria-label="How the fingerprint is checked"></svg></div>
+  <div id="fjv-say"></div>
+</figure>
+
 <h3 id="fp-mistakes">Mistakes caught along the way</h3>
 <p>The first full results looked promising, and checking them carefully turned up four problems in the checking itself. Each was fixed before anything was compared:</p>
 <div id="fpm-list"></div>
@@ -438,6 +486,32 @@
   <div id="fpi-say"></div>
   <figcaption>Made-up likenesses for teaching, not a real video. The square shows every slice compared with every other slice: bright = alike, dark = unlike. The 7 numbers below it are computed live from the square with the same rules as above.</figcaption>
 </figure>
+
+<p><b>The same, on one of your real videos</b> (the 106-second one with 7 songs from the attention section). Everything below is real: your marks, the song-change curve and the no-music curve from training runs that never learned from this video, and the fingerprints from the model that never learned from it.</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="fpx-seg"><button type="button" data-k="slices" class="on">1. A slice every second</button><button type="button" data-k="square">2. The whole video</button><button type="button" data-k="cuts">3. At predicted changes</button><button type="button" data-k="pauses">4. Across pauses</button></span> <label><input type="checkbox" id="fpx-music" checked> mostly-music slices only</label></div>
+  <div class="scroll"><canvas id="fpx-cv" width="900" height="420" style="min-width:680px;width:100%;max-width:900px"></canvas></div>
+  <div id="fpx-say"></div>
+</figure>
+<p><b>Why a slice every second, and not just the network's sections?</b> The fingerprint's numbers are there to <i>check</i> the network. If the network misses a song change, it gives no section for it, so fingerprints built only from its sections would never see that song. Slices every second cover the whole video, so the whole-video numbers still catch a change the network missed. The network's predicted changes are still used, for the 2 numbers "at predicted changes", and each side of a change is built from the slices that fit inside it.</p>
+<p><b>Why only the lowest likeness at each change and pause?</b> That was a choice, not a test, and you asked about it on 7 December. Your idea (the lowest, 2nd lowest and 3rd lowest, with "alike" filled in when there are fewer) is <a href="#round6">being tried now</a>.</p>
+
+<h3 id="fp-short">Shorter than a set length: what happens, everywhere</h3>
+<p>Many steps use a set length. Here is every one, and what happens when a video or a stretch is shorter:</p>
+<div class="tablewrap"><table class="where"><thead><tr><th>Where</th><th>The set length</th><th>When there's less</th></tr></thead><tbody>
+  <tr><td><b>Network: reading a video</b></td><td>60-second pieces, a new one every 45 s; the last piece is lined up with the video's end</td><td>A video under 60 s is read as one piece of its own length. A piece under about 1 s is skipped, so a video that short gets no song-change curve and a multi-song chance of 0.</td></tr>
+  <tr><td><b>Network: marks</b></td><td>A mark needs a peak above the setting, at least 3 s from the next mark</td><td>Of two peaks closer than 3 s, only the stronger becomes a mark.</td></tr>
+  <tr><td><b>No-music stretches</b></td><td>3 s or more counts as a pause</td><td>Shorter quiet bits don't count as pauses anywhere (training rules, checks, the 2 "across pauses" numbers).</td></tr>
+  <tr><td><b>Fingerprint: learning</b></td><td>6-second slices, taken anywhere inside a stretch of 6.5 s or more</td><td>Shorter stretches aren't learned from in the first design. A long song gives many different slices; a 7-second one gives almost the same slice every time. The "short repeated pieces" version also learns from 2–5 s pieces repeated to fill 6 s.</td></tr>
+  <tr><td><b>Fingerprint: held-out groups</b></td><td>Videos that share a song through a stretch of 6.5 s or more stay in the same group</td><td>Shorter shared stretches don't tie videos together (mistake 4 below explains why the length is fixed).</td></tr>
+  <tr><td><b>Fingerprint: a stretch's fingerprint</b></td><td>The average of the slices that fit fully inside it</td><td>No slice fits (under 6 s): its own audio, minus 0.5 s at each end, repeated to fill 6 s. Under 1.5 s left after that: not judged at all.</td></tr>
+  <tr><td><b>Checks: "halves" test</b></td><td>Sections of 16 s or more are cut in half</td><td>Shorter sections aren't in the halves test (they still are in "pause" and "touching").</td></tr>
+  <tr><td><b>No-learning method</b></td><td>At least 2 s of audio after trimming 0.5 s each end</td><td>Shorter stretches can't be judged by it; the pair is left out for <i>both</i> methods, so they meet the same pairs.</td></tr>
+  <tr><td><b>The 7 numbers: whole video</b></td><td>Pairs of slices at least 8 s apart</td><td>A video too short to have any such pair (under about 14 s) gets "all alike": 5% and 25% likeness = 1, share below 0.5 = 0.</td></tr>
+  <tr><td><b>The 7 numbers: at changes</b></td><td>11 s each side (from 12 s to 1 s before, and 1 s to 12 s after)</td><td>Near the video's start or end, fewer slices fit, and the side uses those. If none fits, the slice nearest the middle of that side is used. Until now that slice could reach across the change and hold both songs; your question found it, and the fix (only slices on their own side) <a href="#round6">is being checked now</a>. No predicted changes at all: lowest = 1, count = 0.</td></tr>
+  <tr><td><b>The 7 numbers: across pauses</b></td><td>Up to 12 s each side of a pause</td><td>Pauses within 3 s of the video's start or end are skipped (nothing to compare on one side). No pauses: lowest = 1, count = 0.</td></tr>
+  <tr><td><b>Mostly-music slices</b></td><td>A slice counts if its 6 s are mostly music</td><td>If fewer than 2 slices of a video are mostly music, all its slices are used.</td></tr>
+</tbody></table></div>
 
 <h3 id="fp-helps">Does it help the final yes/no?</h3>
 <div id="fph-out"></div>
@@ -482,6 +556,16 @@
 </figure>
 <div id="r5f-say"></div>
 
+<h3 id="r5-thr">Your threshold idea: every setting, every network</h3>
+<p>The counts of "changes found" and "false marks" above all come from <b>one setting</b>: a mark wherever the song-change curve peaks above <b>0.5</b>. The decision score doesn't depend on a setting, but those two counts do. A lower setting gives more marks: more real changes found, and more false ones. So, as you suggested, every network's saved curves were re-counted at every setting from 0.15 to 0.85. Nothing was retrained.</p>
+<figure class="diagram">
+  <div class="controls"><span class="seg" id="thr-seg"><button type="button" data-k="all" class="on">Against all false marks</button><button type="button" data-k="edge">Against false marks at pause edges</button></span> <label><input type="checkbox" id="thr-runs"> show each training run</label></div>
+  <div class="scroll"><svg id="thr-svg" viewBox="0 0 900 400" style="min-width:680px" role="img" aria-label="Changes found against false marks at every setting"></svg></div>
+  <figcaption>Each line is one network (the average of its 3 training runs), each dot one setting; the ringed dot is 0.5, the setting used everywhere else. Up = more of the 627 song changes inside music found; right = more false marks. Better lines run higher and further left.</figcaption>
+</figure>
+<div class="tablewrap"><table class="matrix" id="thr-table"></table></div>
+<div id="thr-say"></div>
+
 <h3 id="r5-means">What it all means</h3>
 <div id="r5-means-box"></div>
 
@@ -491,6 +575,11 @@
   <li><b>Automatic multi-song runs had silently stopped for two weeks.</b> One run had been left marked "still running" when the app stopped on 20 November. The app runs one at a time, so it waited for that run forever. The stuck run was marked failed, and automatic runs started again within a minute. The app now clears such leftovers itself every time it starts (this takes effect at the next restart of the app).</li>
   <li><b>Re-scoring your videos with the new live model:</b> the app re-scores its stored videos in the background with the model that went live on 4 December. Checking which videos it now flags is still to do.</li>
 </ul>
+
+<!-- ======================================================================= -->
+<h2 id="round6"><span class="names">data/detector/phase3/ (stage 3) · combo_p4_*</span>Running now: your ideas of 7 December</h2>
+<p>These started on 7 December. The page fills in each result as it finishes; anything still running says so.</p>
+<div id="r6-box"></div>
 
 <!-- ======================================================================= -->
 <h2 id="where"><span class="names">live model · next steps</span>Where it all ends up</h2>
@@ -529,5 +618,7 @@
 <script src="assets/experiments-page.js"></script>
 <script src="assets/experiments-page2.js"></script>
 <script src="assets/experiments-page3.js"></script>
+<script src="data/fp_examples.js"></script>
+<script src="assets/experiments-page4.js"></script>
 </body>
 </html>

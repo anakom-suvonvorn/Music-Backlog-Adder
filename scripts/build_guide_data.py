@@ -418,7 +418,23 @@ def experiments() -> dict:
                             "data": dict(zip(("videos", "segments", "songs", "songs_multi_video", "marked", "shazam_windows"),
                                              map(int, m.groups()))) if m else None,
                             "loss_curve": losses}
-    return {"runs": runs, "grid": grid,
+    # 7 December (owner's notes): marks at every setting (scripts/threshold_sweep.py), and which of the
+    # running queues' jobs are done (stage 3 trainings, the formula runs), so the page can say what's pending.
+    def queue(log: Path, start: str | None = None) -> list[dict]:
+        txt = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        if start and start in txt:
+            txt = txt[txt.index(start):]
+        jobs = []
+        for line in txt.splitlines():
+            m = re.match(r"=== (\S+?)(?::| \()", line)
+            if m:
+                jobs.append({"name": m.group(1), "done": False})
+            elif line.strip().startswith("exit") and jobs:
+                jobs[-1]["done"] = line.strip().startswith("exit 0")
+        return jobs
+    p3 = DET / "phase3"
+    return {"runs": runs, "grid": grid, "thr_sweep": _read_json(p3 / "threshold_sweep.json"),
+            "queues": {"stage3": queue(p3 / "queue.log", "=== nm-w25-s0"), "formula": queue(p3 / "queue_b.log")},
             "p3_runs": _exp_runs(_read_json(DET / "phase3" / "compare.json") or {}), "fp_model": fp_model,
             "shapes_verdict": _read_json(p2 / "shapes_verdict.json"), "shapes_caption": _read_json(p2 / "shapes_caption.json"),
             "peak_test": _read_json(p2 / "peak_test.json"), "net_parts": _read_json(p2 / "net_parts.json"),
