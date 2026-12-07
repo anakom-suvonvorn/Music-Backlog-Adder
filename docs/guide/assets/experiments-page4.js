@@ -257,31 +257,31 @@
         svg.append(T(20, 330, "Each model learns from 4 groups and is tested on the 5th. A song never sits on both sides, so the model can't pass a test by remembering a song it learned from another video.", { size: 11 }));
         say = `<p>${GR.videos} videos in all. Most stand alone; ${GR.together} share a song with at least one other video and are bundled (the biggest bundle has ${GR.biggest[0]} videos). Without bundling, a song could be learned from video 1 and then "recognised" in video 2 during the test, which would flatter the model.</p>`;
       } else if (step === "tests") {
-        const x0 = 40, sc = 13, tx = (t) => x0 + t * sc;
+        const x0 = 74, sc = 12.4, tx = (t) => x0 + t * sc;
         const v1 = [["A", 0, 22, 1], ["B", 22, 26, 2], ["", 26, 32, 0], ["B", 32, 44, 2], ["C", 44, 64, 3]];
-        svg.append(T(10, 22, "Teaching example (not a real video). Video 1:", { b: true, size: 11.5 }));
-        v1.forEach(([l, a, b, k]) => { svg.append(S("rect", { x: tx(a), y: 34, width: tx(b) - tx(a), height: 24, fill: k ? `var(${SONGV[k - 1]})` : "var(--line)" })); svg.append(T((tx(a) + tx(b)) / 2, 51, l || "talk", { al: "middle", size: 11, b: !!l, c: l ? "#fff" : null })); });
-        svg.append(T(10, 92, "Video 2:", { b: true, size: 11.5 }));
-        [["D", 0, 8, 5], ["A", 8, 30, 1], ["E", 30, 50, 6]].forEach(([l, a, b, k]) => { svg.append(S("rect", { x: tx(a), y: 100, width: tx(b) - tx(a), height: 24, fill: `var(${SONGV[k - 1]})` })); svg.append(T((tx(a) + tx(b)) / 2, 117, l, { al: "middle", size: 11, b: true, c: "#fff" })); });
+        svg.append(T(10, 14, "Teaching example (not a real video).", { b: true, size: 11.5 })); svg.append(T(10, 66, "Video 1", { b: true, size: 11.5 }));
+        v1.forEach(([l, a, b, k]) => { svg.append(S("rect", { x: tx(a), y: 50, width: tx(b) - tx(a), height: 24, fill: k ? `var(${SONGV[k - 1]})` : "var(--line)" })); svg.append(T((tx(a) + tx(b)) / 2, 67, l || "talk", { al: "middle", size: 11, b: !!l, c: l ? "#fff" : null })); });
+        svg.append(T(10, 136, "Video 2", { b: true, size: 11.5 }));
+        [["D", 0, 8, 5], ["A", 8, 30, 1], ["E", 30, 50, 6]].forEach(([l, a, b, k]) => { svg.append(S("rect", { x: tx(a), y: 120, width: tx(b) - tx(a), height: 24, fill: `var(${SONGV[k - 1]})` })); svg.append(T((tx(a) + tx(b)) / 2, 137, l, { al: "middle", size: 11, b: true, c: "#fff" })); });
         const arc = (a, b, y, same, label, up = true) => {
           const xa = tx(a), xb = tx(b), my = up ? y - 18 : y + 18;
           svg.append(S("path", { d: `M${xa} ${y}Q${(xa + xb) / 2} ${my} ${xb} ${y}`, fill: "none", stroke: same ? "var(--ok)" : "var(--bad)", "stroke-width": 2.5 }));
           svg.append(T((xa + xb) / 2, up ? my - 2 : my + 12, label, { al: "middle", size: 10.5, c: same ? "var(--ok)" : "var(--bad)", b: true }));
         };
-        arc(5.5, 16.5, 34, true, "halves (same)"); arc(24, 38, 34, true, "across a pause (same)"); arc(38, 54, 34, false, "touching (different)", true);
-        arc(11, 15, 58, false, "", false);
-        svg.append(T(tx(16), 80, "A | B touching (different)", { size: 10.5, c: "var(--bad)", b: true }));
-        svg.append(S("path", { d: `M${tx(12)} 60C${tx(12)} 80 ${tx(19)} 84 ${tx(19)} 100`, fill: "none", stroke: "var(--ok)", "stroke-width": 2.5, "stroke-dasharray": "6 3" }));
-        svg.append(T(tx(26), 140, "other video (same): a trusted Shazam slice of A in each video", { size: 10.5, c: "var(--ok)", b: true }));
+        arc(5.5, 16.5, 50, true, "halves (same)"); arc(24, 38, 50, true, "across a pause (same)"); arc(38, 54, 50, false, "touching (different)", true);
+        arc(20, 24, 74, false, "", false);
+        svg.append(T(tx(25), 98, "A | B touching (different)", { size: 10.5, c: "var(--bad)", b: true }));
+        svg.append(S("path", { d: `M${tx(12)} 76C${tx(12)} 100 ${tx(19)} 104 ${tx(19)} 120`, fill: "none", stroke: "var(--ok)", "stroke-width": 2.5, "stroke-dasharray": "6 3" }));
+        svg.append(T(tx(26), 160, "other video (same): a trusted Shazam slice of A in each video", { size: 10.5, c: "var(--ok)", b: true }));
         // the user's question: a-pause-b vs a-b
-        svg.append(T(10, 178, "Your question: A–pause–B and A–B compare exactly the same two stretches. So why two tests?", { b: true }));
-        const y2 = 196, x2 = 40, s2 = 11, t2 = (t) => x2 + t * s2;
-        svg.append(T(x2, y2 + 10, "Across a pause:", { size: 11 }));
-        [["B", 4, 16, 2], ["", 16, 22, 0], ["C", 22, 36, 3]].forEach(([l, a, b, k]) => svg.append(S("rect", { x: t2(a) + 110, y: y2, width: (b - a) * s2, height: 16, fill: k ? `var(${SONGV[k - 1]})` : "var(--line)" })));
-        svg.append(T(x2, y2 + 52, "Touching:", { size: 11 }));
-        [["A", 4, 16, 1], ["B", 16, 20, 2], ["C", 20, 36, 3]].forEach(([l, a, b, k]) => svg.append(S("rect", { x: t2(a) + 110, y: y2 + 40, width: (b - a) * s2, height: 16, fill: `var(${SONGV[k - 1]})` })));
-        svg.append(S("rect", { x: t2(15) + 110, y: y2 + 60, width: 6 * s2, height: 10, fill: "none", stroke: "var(--bad)", "stroke-width": 2 }));
-        svg.append(T(t2(15) + 110, y2 + 84, "a 6-s slice centred on a 4-s stretch reaches into both neighbours", { size: 10.5, c: "var(--bad)" }));
+        svg.append(T(10, 186, "Your question: A–pause–B and A–B compare exactly the same two stretches. So why two tests?", { b: true }));
+        const y2 = 208, x2 = 40, s2 = 10, t2 = (t) => 70 + t * s2;
+        svg.append(T(x2 - 30, y2 - 4, "Across a pause:", { size: 11 }));
+        [["B", 4, 16, 2], ["", 16, 22, 0], ["C", 22, 36, 3]].forEach(([l, a, b, k]) => svg.append(S("rect", { x: t2(a), y: y2, width: (b - a) * s2, height: 16, fill: k ? `var(${SONGV[k - 1]})` : "var(--line)" })));
+        svg.append(T(x2 - 30, y2 + 36, "Touching:", { size: 11 }));
+        [["A", 4, 16, 1], ["B", 16, 20, 2], ["C", 20, 36, 3]].forEach(([l, a, b, k]) => svg.append(S("rect", { x: t2(a), y: y2 + 40, width: (b - a) * s2, height: 16, fill: `var(${SONGV[k - 1]})` })));
+        svg.append(S("rect", { x: t2(15), y: y2 + 60, width: 6 * s2, height: 10, fill: "none", stroke: "var(--bad)", "stroke-width": 2 }));
+        svg.append(T(t2(4), y2 + 84, "a 6-s slice centred on a 4-s stretch reaches into both neighbours", { size: 10.5, c: "var(--bad)" }));
         svg.append(T(520, y2 + 10, "The comparison is identical. What differs is", { size: 11.5 }));
         svg.append(T(520, y2 + 26, "where these pairs come from in your marks:", { size: 11.5 }));
         svg.append(T(520, y2 + 46, "• touching sections are mostly short, quick edits", { size: 11.5 }));
@@ -473,7 +473,7 @@
         const low = (i) => (sims[i] == null ? "1 (none)" : sims[i].toFixed(2));
         say = step === "cuts"
           ? `<p>At each predicted change (a peak of 0.5 or more), the slices fully inside the 11 seconds before (from 12 s to 1 s before) are averaged into one fingerprint, and the same after. A real change should come out <b>low</b> (different songs), a false mark <b>high</b>. The 2 numbers: the lowest likeness, <b>${low(0)}</b>, and how many are below 0.5: <b>${sims.filter((v) => v < 0.5).length}</b>. Your idea would add the 2nd and 3rd lowest: <b>${low(1)}</b> and <b>${low(2)}</b>.</p>
-             <p>Look at the 53 s change (song 3 → 4, touching): both songs are under 6 s, so the "before" side is mostly slices of the talk before song 3. That's the short-stretch weakness again.</p>`
+             ${(() => { const c53 = V.cuts.find((x) => Math.abs(x.t - 53) < 1.5); return c53 ? `<p>Look at the 53 s change (song 3 → 4, touching): both songs are under 6 s, so few slices fit. With all slices, the "before" side is mostly the talk before song 3, and the likeness comes out ${c53.all.sim.toFixed(2)}: looks like the same song, wrong. With mostly-music slices only it drops to ${c53.music.sim.toFixed(2)}. That's the short-stretch weakness again.</p>` : ""; })()}`
           : `<p>For each pause of 3 s or more (from the no-music curve) with music on both sides, up to 12 s before and after are compared. Same song coming back → high, a new song → low. The 2 numbers: lowest <b>${low(0)}</b>, below 0.5: <b>${sims.filter((v) => v < 0.5).length}</b>.</p>`;
         const s7 = mo ? V.seven_music : V.seven_all;
         say += `<p><b>All 7 numbers for this video</b> (${mo ? "mostly-music slices only" : "all slices"}, with the fixed fallback): whole video ${s7.slice(0, 3).map((v) => v.toFixed(2)).join(", ")}; at predicted changes ${s7[3].toFixed(2)} and ${s7[4]}; across pauses ${s7[5].toFixed(2)} and ${s7[6]}.</p>`;
@@ -534,9 +534,9 @@
     recs.forEach((rec) => {
       const rows = avgRows(rec), m = rows.reduce((b, r) => (Math.abs(r.peaks - L.peaks) < Math.abs(b.peaks - L.peaks) ? r : b));
       match[rec] = m;
-      [m].concat(rec === "live" ? [] : rows.filter((r) => r.thr === 0.5)).forEach((r, j) => {
+      [m].concat(rec === "live" || m.thr === 0.5 ? [] : rows.filter((r) => r.thr === 0.5)).forEach((r, j) => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${j ? "" : `<b>${NAMES[rec]}</b>`}</td><td>${r.thr.toFixed(2)}${j ? " (as used so far)" : rec === "live" ? " (as used so far)" : " (≈ same marks as live)"}</td><td>${r.peaks.toFixed(0)}</td><td>${r.found.toFixed(0)}</td><td>${(r.peaks - r.found).toFixed(0)}</td><td>${r.edge.toFixed(0)}</td><td>${pc(r.found / r.peaks)}</td>`;
+        tr.innerHTML = `<td>${j ? "" : `<b>${NAMES[rec]}</b>`}</td><td>${r.thr.toFixed(2)}${j || r.thr === 0.5 ? " (as used so far)" : " (≈ same marks as live)"}</td><td>${r.peaks.toFixed(0)}</td><td>${r.found.toFixed(0)}</td><td>${(r.peaks - r.found).toFixed(0)}</td><td>${r.edge.toFixed(0)}</td><td>${pc(r.found / r.peaks)}</td>`;
         tb.append(tr);
       });
     });
