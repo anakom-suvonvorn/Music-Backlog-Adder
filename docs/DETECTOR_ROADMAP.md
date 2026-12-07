@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-07._
+_Last updated: 2026-12-08._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -394,3 +394,20 @@ Means of 3 training runs, `data/detector/phase3` + `phase2/combo_p4*`, final for
 - **Own projection + time layers + valve** (`--nm-branch proj --nm-detach`): 69% caught, fp 0.830 (valve on the head: 47%, 0.829).
 - **Separate no-music model** (`--nm-only`, same design, only the no-music lesson): 81% caught (AUC 0.974); live network + its curve (`combo_lab --nm-from nm-only`) + fp: **0.832** (runs 0.820/0.836/0.838), best so far.
 - **Updated proposal (needs the owner's yes):** (1) live network + separate no-music model + fingerprint + live formula with 7 numbers (0.832; costs a second network run per video); or (2) divider network at setting 0.45 + fingerprint (0.822; ~6 edge false marks instead of ~85).
+
+## 16. Owner's question of 2026-12-08: a fair divider (results, nothing live)
+
+The owner: the divider network should differ from the live one ONLY by the rule; it shouldn't carry the shared no-music lesson when a separate no-music model is better. Right: the divider was built in phase 1 with the shared output (its reading rule "a change only with music on both sides", `detector_train.song_change_probs`, needs a no-music curve) and never rebuilt. Two tests, means of 3 runs, `data/detector/phase3`, `phase2/combo_p5_*.json`, final formula = MLP BTLF, tile fingerprint, music-only, strict sides:
+- **Re-read, no training** (`scripts/reread_divider.py` -> `div-readnm-s*`): the old divider curves read with the separate no-music model's curve.
+- **Fair divider** (`detector_train.py --gap-policy divider --nm-from phase3/nm-only-sN`, no no-music output or lesson; queue `phase3/run_stage4.sh`, log `queue4.log`) -> `div-sepnm-s*`. Its no-music = the separate model (81%).
+
+| | live (0.5) | old divider (0.5 / 0.45) | re-read (0.5 / 0.45) | fair divider (0.5 / 0.45 / 0.4) |
+|---|---|---|---|---|
+| changes found of 627 | 309 | 285 / 312 | 299 / 327 | **309 / 341 / 374** |
+| marks | 647 | 520 / 616 | 567 / 667 | 576 / 676 / 800 |
+| false at pause edges | 85 | 4 / 6 | 9 / 14 | 12 / 15 / 21 |
+| precision | 0.48 | 0.55 / 0.51 | 0.53 / 0.49 | 0.54 / 0.50 / 0.47 |
+| network alone (simple formula) | 0.784 | 0.755 | 0.756 | 0.761 |
+| final formula + fingerprint | 0.814 (+ separate no-music: 0.832; at 0.45: **0.835**, at 0.4: 0.835) | 0.819 / 0.822 | 0.821 / 0.822 | 0.816 / 0.819 / 0.813 |
+
+Conclusions: removing the shared lesson fixed the divider's marks (as many changes as live at 0.5 with 12 instead of 85 pause-edge false marks; at 0.45 more changes than live at 0.5 with similar marks) but NOT its decision score (0.816-0.819, = old divider; option 1 0.832-0.835, higher in every seed). Likely why (measured on seed 0): the live network marks 43% of pause edges where a different song follows the pause (126 edges), which is evidence for "several songs"; the divider rule deliberately reads none of them (2%), and the fingerprint's across-pause numbers don't fully replace that. Spacing 3 s vs 1 s (`boundary_1s`): +1 to +4 changes, not the limit.
