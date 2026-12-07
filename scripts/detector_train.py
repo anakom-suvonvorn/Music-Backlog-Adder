@@ -55,7 +55,7 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
                          id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
                          enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head",
-                         nm_branch="head", nm_detach=False, nm_weight=0.5, nm_only=False)
+                         nm_branch="head", nm_detach=False, nm_weight=0.5, nm_only=False, nm_from=None)
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
 ID_PER_ITEM = 24   # steps sampled per clip for the identity loss
@@ -1158,6 +1158,11 @@ def main() -> None:
     # whole network of the same design that learns ONLY no-music (its cut outputs are untrained: ignore them).
     ap.add_argument("--nm-weight", type=float, default=0.5, help="loss weight of the no-music head")
     ap.add_argument("--nm-only", action="store_true", help="train only the no-music output (a separate no-music model)")
+    # Owner 2026-12-08: a fair divider network = the live network with only the divider rule; its marks
+    # are read with a separate no-music model's curve, so no no-music lesson pulls on its layers.
+    ap.add_argument("--nm-from", default=None,
+                    help="run dir whose held-out no-music curve (oof.npz 'nm', same labels) replaces this "
+                         "network's own: the divider rule reads with it; experiments only (needs --no-final)")
     ap.add_argument("--fresh-recipe", action="store_true",
                     help="use the flag defaults even when no recipe flag is given (normally: the live model's recipe)")
     args = ap.parse_args()
@@ -1174,13 +1179,14 @@ def main() -> None:
     OPT.tcn_layers, OPT.sec_share, OPT.id_branch = args.tcn_layers, args.section_pieces, args.id_branch
     OPT.nm_branch, OPT.nm_detach = args.nm_branch, args.nm_detach
     OPT.nm_weight, OPT.nm_only = args.nm_weight, args.nm_only
+    OPT.nm_from = args.nm_from
     # No network-recipe flag given (the /train Retrain button, a plain rerun): train the live model's
     # recipe, not the bare defaults, or a retrain would silently undo how the live network was made
     # (2026-12-04: the live network uses clean pieces, real gaps, 6 time layers, section pieces).
     # Read from meta.json's train_options, else the live metrics.json's options. --fresh-recipe opts out.
     recipe_flags = ("--pieces", "--clean-sources", "--real-gaps", "--gap-policy", "--nomusic-head", "--identity-head",
                     "--crop-labels", "--width", "--enc-extra", "--proj2", "--tcn-layers", "--section-pieces",
-                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach", "--nm-weight", "--nm-only")
+                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach", "--nm-weight", "--nm-only", "--nm-from")
     if not args.fresh_recipe and not any(a.split("=")[0] in recipe_flags for a in sys.argv[1:]):
         live_opts = None
         for f, key in ((MODEL_DIR / "meta.json", "train_options"), (MODEL_DIR / "metrics.json", "options")):
@@ -1196,7 +1202,9 @@ def main() -> None:
             print("network recipe like the live one (no recipe flags given; --fresh-recipe for the defaults)", flush=True)
     if OPT.nm_only and not OPT.nm_head:
         raise SystemExit("--nm-only needs --nomusic-head")
-    if OPT.policy == "divider" and not OPT.nm_head:
+    if OPT.nm_from and not args.no_final:
+        raise SystemExit("--nm-from is for experiments (--no-final): the app has no separate no-music model yet")
+    if OPT.policy == "divider" and not OPT.nm_head and not OPT.nm_from:
         raise SystemExit("--gap-policy divider needs --nomusic-head: dividers are read as song changes "
                          "only where there's music on both sides")
     print(f"options: {vars(OPT)}", flush=True)
@@ -1216,6 +1224,12 @@ def main() -> None:
     pos, neg, pool = split_labelled(clips)
     real = pos + neg
     y = np.array([1 if c["label"] == "multi" else 0 for c in real])
+    nm_ext = None
+    if OPT.nm_from:  # the separate no-music model's held-out curve, video by video (same folds: same labels)
+        ext = np.load(Path(OPT.nm_from) / "oof.npz", allow_pickle=True)
+        if [int(i) for i in ext["ids"]] != [c["id"] for c in real]:
+            raise SystemExit(f"{OPT.nm_from} was trained on other labels: its no-music curves don't line up")
+        nm_ext = list(ext["nm"])
     print(f"device={DEVICE} clips={len(clips)} positives={len(pos)} "
           f"(tagged {sum(c['origin'] == 'tag' for c in pos)}, fingerprint-relabelled "
           f"{sum(c['origin'] == 'fingerprint' for c in pos)}) negatives={len(neg)} pool={len(pool)}", flush=True)
@@ -1263,6 +1277,8 @@ def main() -> None:
                           sections=tr_sec)
         for i in va:
             res = predict_clip(net, real[i]["mel"])
+            if nm_ext is not None:
+                res["nm"] = nm_ext[i].astype(np.float32)
             oof_nm[i], oof_emb[i] = res.get("nm"), res.get("emb")
             if OPT.policy == "divider":
                 oof_raw[i] = res["probs"]
@@ -1360,7 +1376,7 @@ def main() -> None:
           f"precision {boundary_1s['precision']}, by spacing "
           f"{ {k: v['share'] for k, v in boundary_1s['changes_found_by_spacing'].items()} }", flush=True)
     heads = {}
-    if OPT.nm_head:
+    if OPT.nm_head or OPT.nm_from:
         g_labels, g_clips, g_with, _m, g_hits, g_weak = gap_train.load_data(DB, BASE / "features", quiet=True)
         g_held = gap_train.held_out(g_labels, g_clips, g_with, g_hits, g_weak)
         heads["no_music"] = detector_report.nomusic_report([c["id"] for c in real], oof_nm, STEP_S, marked, g_held)
