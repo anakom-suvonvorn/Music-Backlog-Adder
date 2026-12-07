@@ -488,7 +488,7 @@
   // ------------------------------------------------------------------ threshold sweep
   const NAMES = { live: "Live recipe", nm: "+ no-music output", div: "+ divider rule", ins: "+ inside rule", "nm-head-valve": "no-music behind a valve",
     "nm-tcn": "no-music, own time layers", "nm-tcn-valve": "no-music, own time layers + valve", "nm-proj": "no-music, own projection + time layers",
-    "nm-w25": "no-music, lesson weight 0.25", "nm-w10": "no-music, lesson weight 0.1", "nm-proj-valve": "no-music, own projection + time layers + valve" };
+    "nm-w25": "no-music, lesson weight 0.25", "nm-w10": "no-music, lesson weight 0.1", "nm-proj-valve": "no-music, own projection + time layers + valve", "nm-only": "the separate no-music model" };
   const COLS = { live: "--fg", nm: "--c-web", div: "--c-det", ins: "--c-review", "nm-head-valve": "--c-multi", "nm-tcn": "--c-sources", "nm-tcn-valve": "--c-resolve", "nm-proj": "--c-yt", "nm-w25": "--warn", "nm-w10": "--c-db", "nm-proj-valve": "--accent" };
   (function () {
     const svg = $("thr-svg"), SW = E.thr_sweep; if (!svg || !SW) return;
@@ -561,13 +561,16 @@
       ["A separate no-music model, built like the network", "The network's whole design (pattern blocks, projection, 6 time layers), trained from scratch on the no-music lesson only. The live network stays untouched, and its no-music curve comes from this model instead. To beat: the valve reader catches 47% of no-music time, the joint outputs about 80%, the gap model 28%, each at 2% of music wrongly flagged.", ["nm-only"]]];
     let html = "<ol>";
     ITEMS.forEach(([t, d, recs]) => {
-      html += `<li><b>${t}.</b> ${d}<br>${recs.map((r) => { const s = status(r); let res = ""; const rs = s.runs.filter((x) => P3[x]); if (rs.length) { const m = (f) => mean(rs.map((x) => f(P3[x])).filter((v) => v != null)); res = ` Decision score (simple formula) ${f3(m((x) => x.ap))}, changes found ${m((x) => x.cuts && x.cuts.found).toFixed(0)}, edge false marks ${m((x) => x.cuts && x.cuts.edge_fp).toFixed(0)}, no-music caught ${pc(m((x) => x.nomusic && x.nomusic.head_caught))}.`; } return `<i>${NAMES[r] || r}</i>: ${stTxt(s)}.${res}`; }).join("<br>")}</li>`;
+      html += `<li><b>${t}.</b> ${d}<br>${recs.map((r) => { const s = status(r); let res = ""; const rs = s.runs.filter((x) => P3[x]); if (rs.length) { const m = (f) => mean(rs.map((x) => f(P3[x])).filter((v) => v != null)); const fr = r === "nm-only" ? row("p3-live", "BTLF", "combo_p4_nmonly_fp_tile") : row(`p3-${r}`, "BTLF", "combo_p4s3_fp_tile");
+          res = r === "nm-only"
+            ? ` No-music caught: <b>${pc(m((x) => x.nomusic && x.nomusic.head_caught))}</b> (at 2% of music wrongly flagged). Its song-change outputs were never trained, so only its no-music curve is used: <b>the live network + this model's no-music curve + the fingerprint</b> scores ${f3(fr && fr.ap)} with the live final formula (training runs ${fr ? fr.per_run.map(f3).join(", ") : "–"}).`
+            : ` Network alone (simple formula): ${f3(m((x) => x.ap))}; changes found ${m((x) => x.cuts && x.cuts.found).toFixed(0)}; edge false marks ${m((x) => x.cuts && x.cuts.edge_fp).toFixed(0)}; no-music caught ${pc(m((x) => x.nomusic && x.nomusic.head_caught))}. With the live final formula and the fingerprint: ${f3(fr && fr.ap)}.`; } return `<i>${NAMES[r] || r}</i>: ${stTxt(s)}.${res}`; }).join("<br>")}</li>`;
     });
     const fpFiles = [["tile", "short repeated pieces"], ["v1b", "first design"]];
     html += `<li><b>The fingerprint numbers: the fixed fallback, and the 2nd and 3rd lowest.</b> First the 7 numbers again with the fix your question found (the fallback slice now stays on its own side of the change), then 11 numbers: the same plus the 2nd and 3rd lowest likeness at predicted changes and across pauses ("alike" = 1 when there are fewer). Final formula as live (small neural net), mean of 3 training runs:<br>`;
     fpFiles.forEach(([v, name]) => {
       const fs = `combo_p4_fp_${v}_strict`, fe = `combo_p4_fp_${v}_extra`;
-      html += `<i>Fingerprint version "${name}"</i>: ${fdone(fs) ? "" : "running or queued. "}${["p3-live", "p3-div", "p3-nm-head-valve", "p3-nm"].map((rec) => { const o = row(rec, "BTLF", `combo_p3_fp_${v}`), a = row(rec, "BTLF", fs), b = row(rec, "BTLF", fe); return a || b ? `${({ "p3-live": "live", "p3-div": "divider", "p3-nm-head-valve": "valve", "p3-nm": "no-music" })[rec]} ${f3(o && o.ap)} → fixed ${f3(a && a.ap)} → 11 numbers ${f3(b && b.ap)}` : null; }).filter(Boolean).join("; ") || ""}<br>`;
+      html += `<i>Fingerprint version "${name}"</i>: ${fdone(fs) ? "" : "running or queued. "}${["p3-live", "p3-div", "p3-nm-head-valve", "p3-nm"].map((rec) => { const o = row(rec, "BTLF", `combo_p3_fp_${v}`) || row(rec, "BTLF", `combo_p3s2_fp_${v}`), a = row(rec, "BTLF", fs), b = row(rec, "BTLF", fe); return a || b ? `${({ "p3-live": "live", "p3-div": "divider", "p3-nm-head-valve": "valve", "p3-nm": "no-music" })[rec]} ${f3(o && o.ap)} → fixed ${f3(a && a.ap)} → 11 numbers ${f3(b && b.ap)}` : null; }).filter(Boolean).join("; ") || ""}<br>`;
     });
     html += "</li>";
     html += `<li><b>A lower setting inside the final formula.</b> The final formula's mark count and the fingerprint numbers at marks use the setting too. Re-scored at 0.45, 0.4 and 0.35 for the live, divider and inside networks, without and with the fingerprint:<br>`;
@@ -578,6 +581,22 @@
       html += `<i>Setting ${t}</i>: ${cells.length ? cells.join("; ") + " (without / with fingerprint)" : fdone(ff) ? "done" : "queued"}<br>`;
     });
     html += "</li></ol>";
+    const R = (rec, file) => row(rec, "BTLF", file), ap = (x) => (x ? x.ap : null);
+    const nmo = R("p3-live", "combo_p4_nmonly_fp_tile"), val = R("p3-nm-head-valve", "combo_p4_fp_tile_strict"), pv = R("p3-nm-proj-valve", "combo_p4s3_fp_tile");
+    const dv = R("p3-div", "combo_p4_fp_tile_strict"), dv45 = R("p3-div", "combo_p4_thr0.45_fp");
+    const nmoC = mean([0, 10, 20].map((s) => P3[`nm-only-s${s}`]).filter(Boolean).map((x) => x.nomusic.head_caught));
+    if (nmo) html += `<h3 id="r6-means">What these results mean</h3><ul>
+      <li><b>A lighter no-music lesson</b> didn't solve it. At 0.1 the network's song-change measures come back to the live network's level, but the no-music output then catches less, and the decision score is no better than the valve version's. Lighter lessons trade one for the other.</li>
+      <li><b>The missing branch</b> (own projection + time layers + valve) scores ${f3(ap(pv))} with the fingerprint, level with the valve version (${f3(ap(val))}), and catches more no-music time. Because of the valve, its song-change part is a plain live-recipe network; the small differences in its measures are training-run wobble.</li>
+      <li><b>The separate no-music model</b> is the best no-music detector so far: it catches ${pc(nmoC)} of no-music time, about as much as the outputs that share the network, without touching the network at all. With it, the live network and the fingerprint score <b>${f3(ap(nmo))}</b>, the highest of everything on this page (all within the wobble of the valve version, though).</li>
+      <li><b>The 2nd and 3rd lowest likeness</b> made every network slightly worse (by 0.002 to 0.009). The lowest one already carries the information, and 4 more inputs give the small formula more to overfit on 525 videos. Not kept.</li>
+      <li><b>The fixed fallback</b> (no slice reaching across a change) changed the scores by at most 0.003: right in principle, no measurable effect. It will be kept, because it's correct.</li>
+      <li><b>A lower setting inside the final formula</b> made no difference to any decision score (the divider network: ${f3(ap(dv))} at 0.5, ${f3(ap(dv45))} at 0.45). So the setting only matters for the marks themselves, where the <a href="#r5-thr">sweep above</a> showed the divider network at 0.45 is the cleanest.</li></ul>
+      <h3 id="r6-proposal">The proposal, updated</h3>
+      <p>Two options now stand out, and both need your yes:</p>
+      <ol><li><b>Best score:</b> the live network unchanged + the separate no-music model + the separate fingerprint model (mostly-music slices) + the live final formula with the 7 fingerprint numbers: ${f3(ap(nmo))}. It catches the most no-music time, which also helps later uses (skipping pauses when asking Shazam). Cost: the app runs a second network of the same size on every video, so detection takes roughly twice as long. The valve version (${f3(ap(val))}) is nearly as good and cheaper (one network), but catches only about half the no-music time.</li>
+      <li><b>Cleanest marks:</b> the divider network at a setting of 0.45 + the fingerprint: ${f3(ap(dv45))}, within the wobble of option 1, with about 6 false marks at pause edges instead of about 85 and as many changes found. The marks are what you see on the labelling page and what the app asks Shazam about.</li></ol>
+      <p>Either way, going live means: train the final models on all your labels, export the fingerprint model (and the no-music model, for option 1) for the app, compute the 7 numbers in the app, retrain the final formula, and replay it on your stored videos before switching.</p>`;
     const last = st3.filter((j) => j.done).length;
     html += `<p class="small muted">Training runs finished: ${last} of 12. Formula runs finished: ${fq.filter((j) => j.done).length} of 10. Each training run takes about 25 minutes, so the training queue finishes about 5 hours after it started.</p>`;
     box.innerHTML = html;

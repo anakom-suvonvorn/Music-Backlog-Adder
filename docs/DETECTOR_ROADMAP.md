@@ -1,6 +1,6 @@
 # Detector roadmap: the owner's notes of 2026-12-01 and the plan from them
 
-_Last updated: 2026-12-05._
+_Last updated: 2026-12-07._
 
 The owner read the guide's model pages (`docs/guide/detector.html`, `training.html`) and sent notes, questions and three model ideas. This file holds the plan that came out of them, so it survives compaction. The answers to the questions themselves are in the chat of 2026-12-01; the facts found while answering are below.
 
@@ -383,3 +383,14 @@ Owner's asks: deeper final formula + other formula kinds, the caption model's fo
 **Final formula with fingerprint inputs** (1x16 neural, caption + length + 7 fingerprint numbers from mostly-music windows, `--fp-music-only`; AP mean of 3 seeds; first design / short pieces): live 0.815/0.817, no-music 0.820/0.825, valve readout 0.824/**0.828** (seeds 0.827-0.829), own time layers 0.821/0.823, own time layers + valve 0.824/0.827, own projection 0.827/0.822, divider 0.821/0.820, inside 0.807/0.801. Without fingerprint the same formula: 0.792 live. Other variants (half width lowest) in `combo_p3_fp_*.json`. The no-music output helps the fingerprint inputs even when it cannot touch the network (valve readout 0.828 vs live 0.817 with the same network): it picks better music-only windows than the gap model.
 
 **Conclusion (proposal, needs the owner's yes):** fingerprint inputs are the real gain (+0.025 to +0.065); once they are in, live / no-music / divider / valve are tied within seed noise. Recommended: the live network unchanged + a no-music readout behind a valve + the separate fingerprint model (music-only windows) + the 1x16 final formula over live inputs + caption + length + fingerprint: highest and steadiest score, cut-finding identical to live. Alternative if clean edges matter more: divider network + fingerprint (same score, 4 vs ~85 edge false marks, ~25 fewer changes found). Going live needs: final fingerprint model on all data, ONNX export + per-video window fingerprints in the app, the 7 fingerprint numbers in app code, retrain + replay check.
+
+
+## 15. Owner's notes of 2026-12-07: results (nothing live)
+
+Means of 3 training runs, `data/detector/phase3` + `phase2/combo_p4*`, final formula = MLP BTLF with the tile fingerprint, music-only, strict sides.
+- **Threshold sweep** (`scripts/threshold_sweep.py`, `phase3/threshold_sweep.json`): at matched marks the divider network wins; divider @0.45: 312 found / 616 marks / 6 edge false; live @0.5: 309 / 647 / 85. A lower setting inside the final formula (`--peak-thr` 0.45/0.4/0.35) changes no decision score (divider 0.819 -> 0.822/0.819/0.822; live 0.814 -> 0.812/0.811/0.813).
+- **Fingerprint fallback fix** (`--fp-strict-sides`): <= 0.003 change; keep (correct). **2nd + 3rd lowest** (`--fp-extra`, 11 numbers): -0.002 to -0.009 everywhere; dropped.
+- **No-music lesson weight** (`--nm-weight`): 0.25 -> simple-formula AP 0.768, 300 found, 98 edge, 79% caught, with fp 0.821; 0.1 -> 0.773, 312, 88, 71%, fp 0.824 (0.5: 0.770, 298, 106, 81%, fp 0.824). Trade-off, no gain.
+- **Own projection + time layers + valve** (`--nm-branch proj --nm-detach`): 69% caught, fp 0.830 (valve on the head: 47%, 0.829).
+- **Separate no-music model** (`--nm-only`, same design, only the no-music lesson): 81% caught (AUC 0.974); live network + its curve (`combo_lab --nm-from nm-only`) + fp: **0.832** (runs 0.820/0.836/0.838), best so far.
+- **Updated proposal (needs the owner's yes):** (1) live network + separate no-music model + fingerprint + live formula with 7 numbers (0.832; costs a second network run per video); or (2) divider network at setting 0.45 + fingerprint (0.822; ~6 edge false marks instead of ~85).
