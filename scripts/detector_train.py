@@ -55,8 +55,7 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
                          id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
                          enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head",
-                         nm_branch="head", nm_detach=False)
-NM_WEIGHT = 0.5    # loss weight of the no-music head
+                         nm_branch="head", nm_detach=False, nm_weight=0.5, nm_only=False)
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
 ID_PER_ITEM = 24   # steps sampled per clip for the identity loss
@@ -822,11 +821,13 @@ def supcon(emb: torch.Tensor, ident) -> torch.Tensor:
 def loss_all(out, batch) -> torch.Tensor:
     boundary, clip = out[0], out[1]
     loss = loss_fn(boundary, clip, batch["target"], batch["weight"], batch["regions"], batch["ys"])
+    if OPT.nm_only:  # a separate no-music model built like the network: only the no-music lesson trains it
+        loss = loss * 0.0
     if len(out) > 2 and out[2] is not None:
         n = min(out[2].shape[1], batch["nm_t"].shape[1])
         w = batch["nm_w"][:, :n]
         per = F.binary_cross_entropy_with_logits(out[2][:, :n].float(), batch["nm_t"][:, :n], reduction="none")
-        loss = loss + NM_WEIGHT * (per * w).sum() / w.sum().clamp(min=1.0)
+        loss = loss + (1.0 if OPT.nm_only else OPT.nm_weight) * (per * w).sum() / w.sum().clamp(min=1.0)
     if len(out) > 3 and out[3] is not None and batch["id"] is not None:
         with torch.autocast(DEVICE, enabled=False):  # fp16 would turn the -1e9 mask into -inf, then NaN
             loss = loss + ID_WEIGHT * supcon(out[3], batch["id"])
@@ -1153,6 +1154,10 @@ def main() -> None:
     ap.add_argument("--nm-branch", choices=("head", "tcn", "proj"), default="head",
                     help="no-music head: on the shared TCN (head), its own TCN, or its own projection + TCN")
     ap.add_argument("--nm-detach", action="store_true", help="no-music head behind a one-way valve")
+    # Owner's ideas 2026-12-07: a lighter no-music lesson (does it still pull the cuts down?), and a
+    # whole network of the same design that learns ONLY no-music (its cut outputs are untrained: ignore them).
+    ap.add_argument("--nm-weight", type=float, default=0.5, help="loss weight of the no-music head")
+    ap.add_argument("--nm-only", action="store_true", help="train only the no-music output (a separate no-music model)")
     ap.add_argument("--fresh-recipe", action="store_true",
                     help="use the flag defaults even when no recipe flag is given (normally: the live model's recipe)")
     args = ap.parse_args()
@@ -1168,13 +1173,14 @@ def main() -> None:
     OPT.id_detach = args.id_detach
     OPT.tcn_layers, OPT.sec_share, OPT.id_branch = args.tcn_layers, args.section_pieces, args.id_branch
     OPT.nm_branch, OPT.nm_detach = args.nm_branch, args.nm_detach
+    OPT.nm_weight, OPT.nm_only = args.nm_weight, args.nm_only
     # No network-recipe flag given (the /train Retrain button, a plain rerun): train the live model's
     # recipe, not the bare defaults, or a retrain would silently undo how the live network was made
     # (2026-12-04: the live network uses clean pieces, real gaps, 6 time layers, section pieces).
     # Read from meta.json's train_options, else the live metrics.json's options. --fresh-recipe opts out.
     recipe_flags = ("--pieces", "--clean-sources", "--real-gaps", "--gap-policy", "--nomusic-head", "--identity-head",
                     "--crop-labels", "--width", "--enc-extra", "--proj2", "--tcn-layers", "--section-pieces",
-                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach")
+                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach", "--nm-weight", "--nm-only")
     if not args.fresh_recipe and not any(a.split("=")[0] in recipe_flags for a in sys.argv[1:]):
         live_opts = None
         for f, key in ((MODEL_DIR / "meta.json", "train_options"), (MODEL_DIR / "metrics.json", "options")):
@@ -1188,6 +1194,8 @@ def main() -> None:
                     setattr(OPT, k, v)
             ID_WEIGHT = OPT.id_weight
             print("network recipe like the live one (no recipe flags given; --fresh-recipe for the defaults)", flush=True)
+    if OPT.nm_only and not OPT.nm_head:
+        raise SystemExit("--nm-only needs --nomusic-head")
     if OPT.policy == "divider" and not OPT.nm_head:
         raise SystemExit("--gap-policy divider needs --nomusic-head: dividers are read as song changes "
                          "only where there's music on both sides")

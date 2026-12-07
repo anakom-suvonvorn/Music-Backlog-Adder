@@ -71,9 +71,17 @@ for _rule in ("div", "ins", "nm"):
                 continue
             _n = f"{_rule}-{_br}{_v}"
             RECIPES[f"p3-{_n}"] = [f"{_n}-s0", f"{_n}-s10", f"{_n}-s20"]
+for _n in ("nm-w25", "nm-w10"):  # stage 3 (2026-12-07): a lighter no-music lesson
+    RECIPES[f"p3-{_n}"] = [f"{_n}-s0", f"{_n}-s10", f"{_n}-s20"]
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
 BLOCKS = "CTNGLKF"
 FP_MUSIC_ONLY = False  # --fp-music-only
+# Owner's notes 2026-12-07: also the 2nd and 3rd lowest likeness at changes and across pauses (missing = 1),
+# a fallback that never reaches across the change, and the mark setting (threshold) as a choice.
+FP_EXTRA = False         # --fp-extra
+FP_STRICT_SIDES = False  # --fp-strict-sides
+PEAK_THR = 0.5           # --peak-thr
+NM_FROM = None  # --nm-from
 FP: dict = {}  # --fp: {link_id: (fingerprints per window, window centres)}, "win_s"
 KINDS = ("yt_video", "yt_shorts", "ig_post")  # K: where the link came from (an IG reel = all zeros)
 
@@ -127,13 +135,19 @@ def fp_features(lid: int, probs: np.ndarray, nm_sec: np.ndarray, dur: float) -> 
         if keep.sum() >= 2:
             emb, cen = emb[keep], cen[keep]
 
-    def stretch(a: float, b: float):
+    def stretch(a: float, b: float, lo: float = -np.inf, hi: float = np.inf):
         inside = (cen - half >= a - 0.5) & (cen + half <= b + 0.5)
         if not inside.any():
             if b - a < 2.0:
                 return None
+            # No slice fits (near the video's start or end): the nearest one. With --fp-strict-sides it must
+            # stay on its side of the change [lo, hi], or a slice holding both songs would be compared.
+            ok = (cen - half >= lo - 0.5) & (cen + half <= hi + 0.5) if FP_STRICT_SIDES else np.ones(len(cen), bool)
+            if not ok.any():
+                return None
+            idx = np.flatnonzero(ok)
             inside = np.zeros(len(cen), dtype=bool)
-            inside[int(np.argmin(np.abs(cen - (a + b) / 2)))] = True
+            inside[idx[int(np.argmin(np.abs(cen[idx] - (a + b) / 2)))]] = True
         m = emb[inside].mean(0)
         return m / (np.linalg.norm(m) + 1e-9)
 
@@ -145,28 +159,37 @@ def fp_features(lid: int, probs: np.ndarray, nm_sec: np.ndarray, dur: float) -> 
     far = np.abs(c[:, None] - c[None, :]) >= 8
     s = (e @ e.T)[np.triu(far, 1)]
     whole = [float(np.percentile(s, 5)), float(np.percentile(s, 25)), float((s < 0.5).mean())] if s.size else [1.0, 1.0, 0.0]
-    cuts = [sim(stretch(t - 12, t - 1), stretch(t + 1, t + 12)) for t in dt.peaks(probs, 0.5)]
+    cuts = [sim(stretch(t - 12, t - 1, hi=t), stretch(t + 1, t + 12, lo=t)) for t in dt.peaks(probs, PEAK_THR)]
     cuts = [x for x in cuts if x is not None]
     n = int(min(nm_sec.size, dur))
     spans = signals.ranges_from(~(nm_sec[:n] < signals.GAP_P), signals.GAP_MIN_S)
-    pauses = [sim(stretch(max(0, a - 12), a), stretch(b, min(dur, b + 12))) for a, b in spans if a >= 3 and b <= dur - 3]
+    pauses = [sim(stretch(max(0, a - 12), a, hi=a), stretch(b, min(dur, b + 12), lo=b))
+              for a, b in spans if a >= 3 and b <= dur - 3]
     pauses = [x for x in pauses if x is not None]
-    return whole + [min(cuts, default=1.0), float(sum(x < 0.5 for x in cuts)),
-                    min(pauses, default=1.0), float(sum(x < 0.5 for x in pauses))]
+    out = whole + [min(cuts, default=1.0), float(sum(x < 0.5 for x in cuts)),
+                   min(pauses, default=1.0), float(sum(x < 0.5 for x in pauses))]
+    if FP_EXTRA:
+        low3 = lambda v: (sorted(v) + [1.0, 1.0, 1.0])[1:3]  # 2nd and 3rd lowest, 1 (= alike) when missing
+        out += low3(cuts) + low3(pauses)
+    return out
 
 
 def blocks_for(run: str, real, y, nov, cap, text, gm_tracks, kinds) -> dict:
     cache = np.load(P1 / run / "oof.npz", allow_pickle=True)
     assert [int(i) for i in cache["ids"]] == [c["id"] for c in real] and list(cache["y"]) == list(y)
     probs = list(cache["probs"])
-    has_nm = "nm" in cache.files and cache["nm"][0] is not None
-    nm_sec = ([gaps.no_music_track(c["mel"], dr.per_second(np.asarray(cache["nm"][i], dtype=float), dt.STEP_S))
+    nmc = cache
+    if NM_FROM:  # the no-music track from a separate no-music model trained with the same seed
+        nmc = np.load(P1 / f"{NM_FROM}-s{run.rsplit('-s', 1)[1]}" / "oof.npz", allow_pickle=True)
+        assert [int(i) for i in nmc["ids"]] == [c["id"] for c in real]
+    has_nm = "nm" in nmc.files and nmc["nm"][0] is not None
+    nm_sec = ([gaps.no_music_track(c["mel"], dr.per_second(np.asarray(nmc["nm"][i], dtype=float), dt.STEP_S))
                for i, c in enumerate(real)] if has_nm else gm_tracks)
-    b = {"B": np.array([signals.stack_features(cache["clip"][i], cache["nor"][i], len(dt.peaks(probs[i], 0.5)),
+    b = {"B": np.array([signals.stack_features(cache["clip"][i], cache["nor"][i], len(dt.peaks(probs[i], PEAK_THR)),
                                                list(nov[i]), list(cap[i])) for i in range(len(real))]),
          "T": text,
          "N": np.array([nm_basic(s) for s in nm_sec]),
-         "G": np.array([signals.gap_features(probs[i], dt.STEP_S, nm_sec[i], c["mel"], 0.5) for i, c in enumerate(real)]),
+         "G": np.array([signals.gap_features(probs[i], dt.STEP_S, nm_sec[i], c["mel"], PEAK_THR) for i, c in enumerate(real)]),
          "L": np.array([signals.length_features(probs[i], dt.STEP_S, c["mel"].shape[0] * dt.FRAME_S) for i, c in enumerate(real)]),
          "K": kinds}
     if FP:
@@ -233,8 +256,15 @@ def main() -> None:
     ap.add_argument("--text", default=None, help="caption scores {ids, logit} covering its labels (e.g. data/detector/caption/oof.json)")
     ap.add_argument("--fp", default=None, help="the separate fingerprint model's oof.npz: adds input set F")
     ap.add_argument("--fp-music-only", action="store_true", help="F compares only windows that are mostly music")
+    ap.add_argument("--fp-extra", action="store_true", help="F also gets the 2nd and 3rd lowest at changes and pauses")
+    ap.add_argument("--fp-strict-sides", action="store_true", help="F's fallback slice never reaches across the change")
+    ap.add_argument("--peak-thr", type=float, default=0.5, help="the mark setting: peaks above this count as changes")
+    ap.add_argument("--nm-from", default=None, help="take the no-music track from these runs' folder prefix "
+                    "(e.g. nm-only: run X-sN reads nm-only-sN/oof.npz), for a separate no-music model")
     args = ap.parse_args()
     ap_fp_music = args.fp_music_only
+    global FP_EXTRA, FP_STRICT_SIDES, PEAK_THR, NM_FROM
+    FP_EXTRA, FP_STRICT_SIDES, PEAK_THR, NM_FROM = args.fp_extra, args.fp_strict_sides, args.peak_thr, args.nm_from
     if args.fp:
         load_fp(Path(args.fp))
         global FP_MUSIC_ONLY
