@@ -74,7 +74,9 @@ for _rule in ("div", "ins", "nm"):
 for _n in ("nm-w25", "nm-w10",  # stage 3 (2026-12-07): a lighter no-music lesson
            # stage 4 (2026-12-08, owner): the divider read with the separate no-music model, re-read
            # (no training) and trained fair (divider rule only, no no-music lesson)
-           "div-readnm", "div-sepnm", "div-sepnm3"):
+           "div-readnm", "div-sepnm", "div-sepnm3",
+           # stage 5: re-read with the short-pause no-music models (edge allowance 0.125 / 0 s; m15 = pauses from 1.5 s)
+           "div-sep-p012", "div-sep-p0", "div-sep-p012-m15", "div-sep-p0-m15"):
     RECIPES[f"p3-{_n}"] = [f"{_n}-s0", f"{_n}-s10", f"{_n}-s20"]
 MODELS = ["LR as live (C=1)", "MLP (1 hidden layer)", "boosted trees"]
 BLOCKS = "CTNGLKF"

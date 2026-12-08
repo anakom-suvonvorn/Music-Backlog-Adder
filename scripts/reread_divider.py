@@ -34,12 +34,13 @@ def main() -> None:
     ap.add_argument("--seeds", default="0,10,20")
     ap.add_argument("--src", default="div", help="the divider runs to re-read (<src>-sN)")
     ap.add_argument("--name", default="div-readnm", help="output runs <name>-sN")
+    ap.add_argument("--nm", default="nm-only", help="the separate no-music model's runs (<nm>-sN)")
     ap.add_argument("--min-pause", type=float, default=0.0, help="no-music stretches shorter than this (s) count as music")
     args = ap.parse_args()
     base = Path(args.dir)
     for s in args.seeds.split(","):
         div = np.load(base / f"{args.src}-s{s}" / "oof.npz", allow_pickle=True)
-        nmo = np.load(base / f"nm-only-s{s}" / "oof.npz", allow_pickle=True)
+        nmo = np.load(base / f"{args.nm}-s{s}" / "oof.npz", allow_pickle=True)
         assert list(div["ids"]) == list(nmo["ids"]), "different videos"
         nm = [np.asarray(v, dtype=np.float32) for v in nmo["nm"]]
         read = [short_pauses_as_music(n, args.min_pause) for n in nm] if args.min_pause else nm
@@ -48,13 +49,13 @@ def main() -> None:
         out = base / f"{args.name}-s{s}"
         out.mkdir(exist_ok=True)
         opts = json.loads(str(div["options"]))
-        opts["nm_from"] = str(base / f"nm-only-s{s}") + " (re-read, no training)"
+        opts["nm_from"] = str(base / f"{args.nm}-s{s}") + " (re-read, no training)"
         opts["read_min_pause_s"] = args.min_pause
         keep = {k: div[k] for k in div.files if k not in ("probs", "nor", "nm", "options")}
         np.savez(out / "oof.npz", probs=np.array(probs + [None], dtype=object)[:-1], nor=nor,
                  nm=np.array(nm + [None], dtype=object)[:-1], options=json.dumps(opts), **keep)
         m = json.loads((base / f"{args.src}-s{s}" / "metrics.json").read_text(encoding="utf-8"))
-        m_nm = json.loads((base / f"nm-only-s{s}" / "metrics.json").read_text(encoding="utf-8"))
+        m_nm = json.loads((base / f"{args.nm}-s{s}" / "metrics.json").read_text(encoding="utf-8"))
         for k in ("boundary_report", "boundary_report_1s"):  # training-time reports: of the old reading, drop
             m.pop(k, None)
         m["heads"] = m_nm.get("heads", {})

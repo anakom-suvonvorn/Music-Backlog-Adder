@@ -22,6 +22,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", default=str(ROOT / "data" / "detector" / "phase3"))
     ap.add_argument("--nets", default="live,div-sepnm")
+    ap.add_argument("--nm", default="nm-only", help="the separate no-music model's runs (<nm>-sN)")
+    ap.add_argument("--out", default="pause_check.json")
     args = ap.parse_args()
     base = Path(args.dir)
     db = sqlite3.connect(f"file:{base / 'labels.db'}?mode=ro", uri=True)
@@ -39,7 +41,7 @@ def main() -> None:
     step = dt.STEP_S
     out = {"pauses": len(pauses), "videos": len({p[0] for p in pauses}), "buckets": []}
     curves = {}
-    for net in ["nm-only"] + args.nets.split(","):
+    for net in [args.nm] + args.nets.split(","):
         for s in (0, 10, 20):
             z = np.load(base / f"{net}-s{s}" / "oof.npz", allow_pickle=True)
             curves[(net, s)] = ({int(i): k for k, i in enumerate(z["ids"])}, z)
@@ -49,7 +51,7 @@ def main() -> None:
                "videos": len({p[0] for p in m}), "in_fast_videos": sum(p[5] < 20 for p in m)}
         det, share = [], []
         for s in (0, 10, 20):
-            idx, z = curves[("nm-only", s)]
+            idx, z = curves[(args.nm, s)]
             v = []
             for lid, a, b, *_ in m:
                 if lid in idx:
@@ -87,7 +89,7 @@ def main() -> None:
         out["nets"][net] = {"found_within_3s": round(float(np.mean(found)), 1), "median_offset_s": round(float(np.median(off)), 2),
                             "mark_inside_pause": round(float(np.mean(inside)), 3),
                             "found_before_reading": round(float(np.mean(raw_found)), 1) if raw_found else None}
-    (base / "pause_check.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    (base / args.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(json.dumps(out, indent=1))
 
 

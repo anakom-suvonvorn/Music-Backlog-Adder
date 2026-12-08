@@ -58,6 +58,7 @@ def main() -> None:
     ap.add_argument("--thr", type=float, default=0.5, help="mark setting (live model's probe_threshold)")
     ap.add_argument("--max-gap", type=float, default=15.0, help="live model's probe_max_gap")
     ap.add_argument("--out", default="probe_sim.json")
+    ap.add_argument("--div", default="div-sepnm3", help="option 2's marks (<div>-sN)")
     args = ap.parse_args()
     base = Path(args.dir)
     db = sqlite3.connect(f"file:{base / 'labels.db'}?mode=ro", uri=True)
@@ -86,7 +87,7 @@ def main() -> None:
         t2 = float(np.quantile(mus, 0.98))
         nm_ranges = {m: {l: [tuple(r) for r in dgaps.ranges_from(persec[l] >= t2, m)] for l in vids} for m in (5, 3)}
         marks = {}
-        for name, run in (("live", f"live-s{seed}"), ("div", f"div-sepnm3-s{seed}")):
+        for name, run in (("live", f"live-s{seed}"), ("div", f"{args.div}-s{seed}")):
             i, z = load(run)
             marks[name] = {l: signals.peaks(np.asarray(z["probs"][i[l]], float), args.thr, step) for l in vids}
         edges = {l: pause_edges(labs[l]) for l in vids}
