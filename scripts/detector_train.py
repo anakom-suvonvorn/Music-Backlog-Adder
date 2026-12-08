@@ -55,7 +55,7 @@ MIN_GAP_S = 3.0                  # no music shorter than this is a pause inside 
 OPT = argparse.Namespace(pieces="legacy", clean=False, real_gaps=False, policy="legacy", nm_head=False,
                          id_dim=0, crop_labels=False, width=96, seed_offset=0, id_weight=0.3, id_detach=False,
                          enc_extra=False, proj2=0, tcn_layers=5, sec_share=0.0, id_branch="head",
-                         nm_branch="head", nm_detach=False, nm_weight=0.5, nm_only=False, nm_from=None)
+                         nm_branch="head", nm_detach=False, nm_weight=0.5, nm_only=False, nm_from=None, nm_pad=None)
 ID_WEIGHT = 0.3    # loss weight of the song-identity head
 ID_TEMP = 0.1      # contrastive temperature
 ID_PER_ITEM = 24   # steps sampled per clip for the identity loss
@@ -281,6 +281,9 @@ def prepare_nomusic(clips: list[dict]) -> None:
                 for e in (a, b):
                     tgt[max(0, int(e) - 1):int(e) + 1] = np.nan
         c["nm_s"], c["nm_t"] = nm, tgt
+        if OPT.nm_pad is not None and c["sections"]:  # the same target per frame, from the exact mark times
+            segs = sorted([(x["start"], x["end"], x["song"]) for x in lab["sections"]] + [(a, b, None) for a, b in lab["gaps"]])
+            c["nm_tf"] = frames_from_segs(segs, c["mel"].shape[0], lambda s: s)[0]
     print(f"no-music track for {len(clips)} clips ({time.time() - t0:.0f}s)", flush=True)
 
 
@@ -363,12 +366,15 @@ def frames_from_segs(segs, n: int, sid_of) -> tuple[np.ndarray, np.ndarray]:
     nm = np.full(n, np.nan, dtype=np.float32)
     sid = np.full(n, -1, dtype=np.int64)
     pad = int(0.5 / FRAME_S)
+    # --nm-edge-pad (owner 2026-12-08: the marks are precise, so a short pause shouldn't vanish into
+    # the edge allowance): the no-music target's allowance at each edge; song ids keep 0.5 s.
+    npad = pad if OPT.nm_pad is None else int(round(OPT.nm_pad / FRAME_S))
     for a, b, s in segs:
         fa, fb = int(a / FRAME_S), min(n, int(b / FRAME_S))
         if s is None:
-            nm[fa + pad:fb - pad] = 1.0
+            nm[fa + npad:fb - npad] = 1.0
         else:
-            nm[fa + pad:fb - pad] = 0.0
+            nm[fa + npad:fb - npad] = 0.0
             sid[fa + 2 * pad:fb - 2 * pad] = sid_of(s)
     return nm, sid
 
@@ -539,8 +545,11 @@ def splice2(rng: np.random.Generator, pool: list[dict], want_multi: bool, bank: 
     for at, n, clip, src_st in pieces:
         if "nm_t" not in clip:
             continue
-        sec = np.clip(((np.arange(n) + src_st) * FRAME_S).astype(int), 0, clip["nm_t"].size - 1)
-        t = clip["nm_t"][sec]
+        if "nm_tf" in clip:  # --nm-edge-pad: per frame, exact
+            t = clip["nm_tf"][np.clip(np.arange(n) + src_st, 0, clip["nm_tf"].size - 1)]
+        else:
+            sec = np.clip(((np.arange(n) + src_st) * FRAME_S).astype(int), 0, clip["nm_t"].size - 1)
+            t = clip["nm_t"][sec]
         lo, hi = max(0, at), min(mel.shape[0], at + n)
         t = t[lo - at:hi - at]
         unknown, talk = np.isnan(t), t > 0.5
@@ -1163,6 +1172,9 @@ def main() -> None:
     ap.add_argument("--nm-from", default=None,
                     help="run dir whose held-out no-music curve (oof.npz 'nm', same labels) replaces this "
                          "network's own: the divider rule reads with it; experiments only (needs --no-final)")
+    ap.add_argument("--nm-edge-pad", type=float, default=None,
+                    help="seconds left out of the no-music target at each marked edge, per frame from the exact "
+                         "mark times (default: 0.5 s for whole marked videos, ~1 s whole seconds for pieces of them)")
     ap.add_argument("--fresh-recipe", action="store_true",
                     help="use the flag defaults even when no recipe flag is given (normally: the live model's recipe)")
     args = ap.parse_args()
@@ -1180,13 +1192,14 @@ def main() -> None:
     OPT.nm_branch, OPT.nm_detach = args.nm_branch, args.nm_detach
     OPT.nm_weight, OPT.nm_only = args.nm_weight, args.nm_only
     OPT.nm_from = args.nm_from
+    OPT.nm_pad = args.nm_edge_pad
     # No network-recipe flag given (the /train Retrain button, a plain rerun): train the live model's
     # recipe, not the bare defaults, or a retrain would silently undo how the live network was made
     # (2026-12-04: the live network uses clean pieces, real gaps, 6 time layers, section pieces).
     # Read from meta.json's train_options, else the live metrics.json's options. --fresh-recipe opts out.
     recipe_flags = ("--pieces", "--clean-sources", "--real-gaps", "--gap-policy", "--nomusic-head", "--identity-head",
                     "--crop-labels", "--width", "--enc-extra", "--proj2", "--tcn-layers", "--section-pieces",
-                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach", "--nm-weight", "--nm-only", "--nm-from")
+                    "--id-branch", "--id-weight", "--id-detach", "--nm-branch", "--nm-detach", "--nm-weight", "--nm-only", "--nm-from", "--nm-edge-pad")
     if not args.fresh_recipe and not any(a.split("=")[0] in recipe_flags for a in sys.argv[1:]):
         live_opts = None
         for f, key in ((MODEL_DIR / "meta.json", "train_options"), (MODEL_DIR / "metrics.json", "options")):
