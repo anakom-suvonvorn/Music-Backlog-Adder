@@ -144,8 +144,10 @@ def fold_of_videos(segs, vids, folds: int, seed: int = 0) -> dict:
 
 
 # ------------------------------------------------------------------ what gets scored
-def eval_pairs(marked, keyed, vids: set, rng: random.Random):
-    """Pairs of stretches [(kind, same?, (vid, a, b), (vid, a, b))] among held-out videos."""
+def eval_pairs(marked, keyed, vids: set, rng: random.Random, half_min_s: float = 16.0):
+    """Pairs of stretches [(kind, same?, (vid, a, b), (vid, a, b))] among held-out videos.
+    half_min_s: a section this long is split into two halves (same song); 16 s as the in-network test
+    (8 s windows); 13 s = two 6.5 s halves, the least this model's 6 s slices need (owner, 2026-12-08)."""
     pairs = []
     for vid in vids:
         lab = marked.get(vid)
@@ -157,7 +159,7 @@ def eval_pairs(marked, keyed, vids: set, rng: random.Random):
             kind = "across a pause" if gap >= MIN_GAP_S else "touching"
             pairs.append((kind, s1["song"] == s2["song"], (vid, s1["start"], s1["end"]), (vid, s2["start"], s2["end"])))
         for s in secs:
-            if s["end"] - s["start"] >= 16:
+            if s["end"] - s["start"] >= half_min_s:
                 mid = (s["start"] + s["end"]) / 2
                 pairs.append(("halves", True, (vid, s["start"], mid), (vid, mid, s["end"])))
     kw = [(v, t, k) for v, t, k in keyed if v in vids]

@@ -367,7 +367,9 @@ def _exp_runs(comp: dict) -> dict:
             "cuts": {"found": b.get("changes_found"), "of": b.get("changes"), "precision": b.get("precision"),
                      "edge_fp": (b.get("false_peaks_at") or {}).get("music edge"),
                      "music_fp": (b.get("false_peaks_at") or {}).get("inside music"),
-                     "by_spacing": {k: v.get("share") for k, v in (b.get("changes_found_by_spacing") or {}).items()}},
+                     "by_spacing": {k: v.get("share") for k, v in (b.get("changes_found_by_spacing") or {}).items()},
+                     # share of pause edges marked (curve over 0.5): a different song follows / talk or the same song
+                     "edge_marked": {k: v.get("share_over_0.5") for k, v in (b.get("curve_at_music_edges") or {}).items()}},
             "nomusic": {"head_auc": (nm.get("head") or {}).get("auc"),
                         "head_caught": (nm.get("head") or {}).get("caught_at_2%_music_flagged"),
                         "gap_caught": (nm.get("gap model") or {}).get("caught_at_2%_music_flagged")} if nm else None,
@@ -434,7 +436,11 @@ def experiments() -> dict:
         return jobs
     p3 = DET / "phase3"
     return {"runs": runs, "grid": grid, "thr_sweep": _read_json(p3 / "threshold_sweep.json"),
-            "queues": {"stage3": queue(p3 / "queue.log", "=== nm-w25-s0"), "formula": queue(p3 / "queue_b.log")},
+            "queues": {"stage3": queue(p3 / "queue.log", "=== nm-w25-s0"), "formula": queue(p3 / "queue_b.log"),
+                       "stage4": queue(p3 / "queue4.log")},
+            # 8 December (owner's questions): marks at 3/2/1.5/1 s spacing, short pauses, the 13 s halves test
+            "spacing": _read_json(p3 / "spacing_sweep.json"), "pauses": _read_json(p3 / "pause_check.json"),
+            "fp_halves13": _read_json(DET / "fingerprint" / "halves13.json"),
             "p3_runs": _exp_runs(_read_json(DET / "phase3" / "compare.json") or {}), "fp_model": fp_model,
             "shapes_verdict": _read_json(p2 / "shapes_verdict.json"), "shapes_caption": _read_json(p2 / "shapes_caption.json"),
             "peak_test": _read_json(p2 / "peak_test.json"), "net_parts": _read_json(p2 / "net_parts.json"),
