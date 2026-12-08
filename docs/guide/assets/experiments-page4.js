@@ -488,15 +488,16 @@
   // ------------------------------------------------------------------ threshold sweep
   const NAMES = { live: "Live recipe", nm: "+ no-music output", div: "+ divider rule", ins: "+ inside rule", "nm-head-valve": "no-music behind a valve",
     "nm-tcn": "no-music, own time layers", "nm-tcn-valve": "no-music, own time layers + valve", "nm-proj": "no-music, own projection + time layers",
-    "nm-w25": "no-music, lesson weight 0.25", "nm-w10": "no-music, lesson weight 0.1", "nm-proj-valve": "no-music, own projection + time layers + valve", "nm-only": "the separate no-music model" };
-  const COLS = { live: "--fg", nm: "--c-web", div: "--c-det", ins: "--c-review", "nm-head-valve": "--c-multi", "nm-tcn": "--c-sources", "nm-tcn-valve": "--c-resolve", "nm-proj": "--c-yt", "nm-w25": "--warn", "nm-w10": "--c-db", "nm-proj-valve": "--accent" };
+    "nm-w25": "no-music, lesson weight 0.25", "nm-w10": "no-music, lesson weight 0.1", "nm-proj-valve": "no-music, own projection + time layers + valve", "nm-only": "the separate no-music model",
+    "div-readnm": "divider, read with the separate no-music model", "div-sepnm": "fair divider (no no-music inside)", "div-sepnm3": "fair divider, short pauses read as music" };
+  const COLS = { live: "--fg", nm: "--c-web", div: "--c-det", ins: "--c-review", "nm-head-valve": "--c-multi", "nm-tcn": "--c-sources", "nm-tcn-valve": "--c-resolve", "nm-proj": "--c-yt", "nm-w25": "--warn", "nm-w10": "--c-db", "nm-proj-valve": "--accent", "div-readnm": "--muted", "div-sepnm": "--ok", "div-sepnm3": "--bad" };
   (function () {
     const svg = $("thr-svg"), SW = E.thr_sweep; if (!svg || !SW) return;
     const byRec = {};
     Object.entries(SW).forEach(([run, rows]) => { const rec = run.replace(/-s\d+$/, ""); (byRec[rec] = byRec[rec] || []).push({ run, rows }); });
     const recs = Object.keys(NAMES).filter((r) => byRec[r]);
     const avgRows = (rec) => byRec[rec][0].rows.map((r0, i) => { const g = (k) => mean(byRec[rec].map((x) => x.rows[i][k])); return { thr: r0.thr, found: g("found"), peaks: g("peaks"), edge: g("edge"), of: r0.of }; });
-    let mode = "all", show = new Set(["live", "div", "ins", "nm", "nm-head-valve"]);
+    let mode = "all", show = new Set(["live", "div", "div-sepnm", "div-sepnm3", "nm"]);
     function draw() {
       svg.innerHTML = "";
       const runs = $("thr-runs").checked, fx = (r) => (mode === "all" ? r.peaks - r.found : r.edge);

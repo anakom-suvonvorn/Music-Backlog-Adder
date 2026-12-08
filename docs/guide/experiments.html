@@ -64,14 +64,21 @@
 <span class="kicker">14 · Multi-song videos and the model</span>
 <h1>The detector experiments, explained</h1>
 <p class="lead">From 1 to 5 December 2026 the multi-song detector was put through a long series of tests: dozens of retrained networks, hundreds of final formulas, a search over formula shapes, and a separate fingerprint model built from scratch. This page explains <b>what the detector is, part by part</b>, <b>how it learns</b>, and <b>every test that was run</b>, with every training run shown. Nothing here uses code names: every run is described by what it is. Every number is drawn from the result files on disk, so it can't drift from them.</p>
-<span class="badge-hand">Hand-written words, checked against the code <span id="checked">2026-12-07</span> · every number generated <span data-gen-date></span> from <code>data/detector/phase1</code>, <code>phase2</code>, <code>phase3</code> and <code>fingerprint</code></span>
+<span class="badge-hand">Hand-written words, checked against the code <span id="checked">2026-12-08</span> · every number generated <span data-gen-date></span> from <code>data/detector/phase1</code>, <code>phase2</code>, <code>phase3</code> and <code>fingerprint</code></span>
 
 <div class="inshort" id="start">
   <b>In short</b>
   <ul id="inshort"></ul>
 </div>
 <div class="status-cards" id="status"></div>
-<div class="callout why"><b>New on 7 December: your questions, drawn</b>
+<div class="callout why"><b>New on 8 December: your questions about the divider, pauses and spacing</b>
+  <ul>
+    <li><a href="#r7-why">A fair divider network</a>: the live network with only the divider rule, no no-music lesson inside, its marks read with the separate no-music model. <a href="#r7-marks">Its marks</a>, <a href="#r7-score">its decision score</a>, and <a href="#r7-whynot">why the one improved and the other didn't</a>.</li>
+    <li><a href="#r7-pauses">Short pauses (under 3 s)</a>: how many you marked, what the no-music model makes of them, and what the 3-second rule does everywhere it's used. It found a real problem in reading the divider's marks, now fixed.</li>
+    <li><a href="#r7-spacing">Marks closer than 3 s</a> and <a href="#r7-halves">the halves test with 13-second sections</a>.</li>
+    <li><a href="#r7-options">The two options side by side</a>, every part and every measure, and <a href="#r7-proposal">the proposal, updated again</a>.</li>
+  </ul></div>
+<div class="callout"><b>Earlier: new on 7 December: your questions, drawn</b>
   <ul>
     <li><a href="#fp-attn">Attention, drawn</a>: how a model decides which moments count, as a toy you can push around, then the real weights inside the live network's multi-song output and inside the fingerprint model, on one of your videos.</li>
     <li><a href="#fp-parts">The fingerprint's parts</a> now show what each part really makes of a real 6-second slice: the pattern pictures, the time layers, the attention, the average and spread, the fingerprint itself.</li>
@@ -581,6 +588,12 @@
 <h2 id="round6"><span class="names">data/detector/phase3/ (stage 3) · combo_p4_*</span>Your ideas of 7 December: the results</h2>
 <p>These ran on 7 December (training 14:41–21:15, scoring until 21:55). All finished; every number below comes from the result files.</p>
 <div id="r6-box"></div>
+<p class="note"><b>Updated on 8 December:</b> the divider option above was not a fair comparison (it carried its own no-music output). See <a href="#round7">the fair version</a> and <a href="#r7-proposal">the proposal as it stands now</a>.</p>
+
+<!-- ======================================================================= -->
+<h2 id="round7"><span class="names">data/detector/phase3/ (stage 4) · combo_p5_* · pause_check · spacing_sweep · halves13</span>Your questions of 8 December: a fair divider, short pauses, spacing, shorter halves</h2>
+<p>Training ran on 8 December 02:08–03:37 (3 runs), everything else without training. Every number below comes from the result files.</p>
+<div id="r7-box"></div>
 
 <!-- ======================================================================= -->
 <h2 id="where"><span class="names">live model · next steps</span>Where it all ends up</h2>
@@ -621,5 +634,6 @@
 <script src="assets/experiments-page3.js"></script>
 <script src="data/fp_examples.js"></script>
 <script src="assets/experiments-page4.js"></script>
+<script src="assets/experiments-page5.js"></script>
 </body>
 </html>

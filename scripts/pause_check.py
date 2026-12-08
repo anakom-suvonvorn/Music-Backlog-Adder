@@ -66,10 +66,13 @@ def main() -> None:
     out["changes_across_short_pauses"] = len(short)
     out["nets"] = {}
     for net in args.nets.split(","):
-        found, inside, off = [], [], []
+        found, inside, off, raw_found = [], [], [], []
         for s in (0, 10, 20):
             idx, z = curves[(net, s)]
             f = 0
+            if "raw" in z.files and z["raw"][0] is not None:  # divider: marks before the "music both sides" check
+                raw_found.append(sum(any(abs(t - (a + b) / 2) <= 3 for t in signals.peaks(np.asarray(z["raw"][idx[lid]], dtype=float), 0.5, step))
+                                     for lid, a, b, *_ in short if lid in idx))
             for lid, a, b, *_ in short:
                 if lid not in idx:
                     continue
@@ -82,7 +85,8 @@ def main() -> None:
                     inside.append(a - 0.5 <= (a + b) / 2 + d <= b + 0.5)
             found.append(f)
         out["nets"][net] = {"found_within_3s": round(float(np.mean(found)), 1), "median_offset_s": round(float(np.median(off)), 2),
-                            "mark_inside_pause": round(float(np.mean(inside)), 3)}
+                            "mark_inside_pause": round(float(np.mean(inside)), 3),
+                            "found_before_reading": round(float(np.mean(raw_found)), 1) if raw_found else None}
     (base / "pause_check.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(json.dumps(out, indent=1))
 
