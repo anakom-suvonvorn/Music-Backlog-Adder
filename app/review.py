@@ -128,6 +128,10 @@ def build_card(s: Session, link: Link) -> dict:
             role_label = "🎬 Version from the video (remix/cover)"
         else:
             role_label = "Detected"
+        # One "already saved" list for the page: found there by the playlist sync
+        # (already_present) OR put there through this app earlier (added/confirmed). They mean
+        # the same thing to the user; two separate messages with different buttons confused.
+        saved_ids = already_ids | done_ids
         songs_out.append(
             {
                 "song": song,
@@ -135,6 +139,7 @@ def build_card(s: Session, link: Link) -> dict:
                 "ranked_playlists": ranked,
                 "already_present": [s.get(Playlist, pid) for pid in already_ids],
                 "done_in": [s.get(Playlist, pid) for pid in done_ids],
+                "saved_in": sorted((s.get(Playlist, pid) for pid in saved_ids), key=lambda p: p.name.lower()),
                 "liked": lm_id is not None and lm_id in (already_ids | done_ids),
                 "yt_embed_id": song.ytmusic_video_id,
             }
@@ -380,6 +385,15 @@ def _has_already_present(s: Session, song_id: int) -> bool:
         SongPlaylist.status == "already_present").limit(1)) is not None
 
 
+def is_saved_somewhere(s: Session, song_id: int) -> bool:
+    """In some playlist already: found by the sync OR added/confirmed through the app. Then
+    submitting with nothing ticked is a valid "keep it where it is", never a mistake."""
+    return s.scalar(select(SongPlaylist.id).where(
+        SongPlaylist.song_id == song_id,
+        SongPlaylist.status.in_(("already_present", "added", "auto_added", "confirmed"))
+    ).limit(1)) is not None
+
+
 def new_outcome() -> dict:
     """Accumulates what really happened during one submit, for the feedback banner."""
     return {"added": [], "failed": [], "confirmed": [], "discarded": []}
@@ -473,7 +487,7 @@ def resolve_item(s: Session, link_id: int, form, op: str | None = None) -> dict:
             collect_like(out, song, res)
             liked = bool(res.get("ok"))
         playlist_ids = [int(p) for p in form.getlist(f"add_{sid}") if str(p).isdigit()]
-        wants_confirm = bool(form.get(f"shown_{sid}")) and _has_already_present(s, sid)
+        wants_confirm = bool(form.get(f"shown_{sid}")) and is_saved_somewhere(s, sid)
         if note:
             song.user_note = note
         if playlist_ids or wants_confirm:

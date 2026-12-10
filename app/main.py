@@ -368,7 +368,7 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
             review.close_do_later_if_done(s, link_id)
             return _after_add(source_id, link_id, out)
 
-        already = review._has_already_present(s, song_id)
+        already = review.is_saved_somewhere(s, song_id)
         if not playlist_ids and not already:
             # An accidental empty submit: don't decide/advance and lose the item, keep the
             # user here with a nudge (belt to the client-side check).

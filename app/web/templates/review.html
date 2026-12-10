@@ -153,12 +153,9 @@
     <p class="muted">No YouTube Music match yet (connect YT Music in Setup to enable playback + dedup).</p>
   {% endif %}
 
-  {% if item.already_present %}
-    <p style="color:var(--good)">✓ Already in (will be kept):
-      {% for pl in item.already_present %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
-  {% endif %}
-  {% if item.done_in %}
-    <p class="muted">Saved earlier in: {% for pl in item.done_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
+  {% if item.saved_in %}
+    <p style="color:var(--good)">✓ Already saved in (will be kept):
+      {% for pl in item.saved_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
   {% endif %}
   {% if 'do_later' in card.bins %}
     <p class="muted">🕒 This item is in your Do-later bin: adding, liking, confirming or rejecting it here also takes it out of the bin.</p>
@@ -167,11 +164,11 @@
   {% if not have_playlists %}
     <p style="color:var(--warn)">Select playlists in <a href="/setup">Setup</a> to enable adding.</p>
   {% elif ytm_ok %}
-  <form method="post" action="/review/add" class="add-form"{% if not item.already_present %} data-require-pick="1"{% endif %}>
+  <form method="post" action="/review/add" class="add-form"{% if not item.saved_in %} data-require-pick="1"{% endif %}>
     <input type="hidden" name="op_id" value="">
     <input type="hidden" name="song_id" value="{{ song.id }}">
     <input type="hidden" name="source_id" value="{{ source_id or '' }}">
-    <p class="muted">{% if item.already_present %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
+    <p class="muted">{% if item.saved_in %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
     <div style="max-height:220px;overflow:auto">
       {% for pl, score in item.ranked_playlists %}
         <label class="chk"><input type="checkbox" name="playlist_ids" value="{{ pl.id }}">
@@ -180,7 +177,7 @@
     </div>
     <div class="row" style="margin-top:10px">
       <button class="good" type="submit" name="action" value="add" data-add-btn="1">
-        {% if item.already_present %}✓ Confirm (keep where it is, + add any ticked){% else %}✓ Add to selected{% endif %}
+        {% if item.saved_in %}✓ Confirm (keep where it is, + add any ticked){% else %}✓ Add to selected{% endif %}
       </button>
       {% if item.liked %}
         <span class="liked-badge">♥ Already liked</span>
@@ -192,7 +189,7 @@
       {% endif %}
     </div>
   </form>
-  {% elif item.already_present %}
+  {% elif item.saved_in %}
     {# offline: confirming it's already saved is a DB-only action, still allowed #}
     <form method="post" action="/review/add" class="add-form">
       <input type="hidden" name="op_id" value="">
@@ -275,20 +272,16 @@
     <p class="muted">No YouTube Music match yet.</p>
   {% endif %}
 
-  {% if item.done_in %}
-    <p class="muted">Saved earlier in: {% for pl in item.done_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
-  {% endif %}
-
   <div class="song-controls">
-  {% if item.already_present %}
-    <p style="color:var(--good);margin-bottom:4px">✓ Already in (stays there):
-      {% for pl in item.already_present %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
+  {% if item.saved_in %}
+    <p style="color:var(--good);margin-bottom:4px">✓ Already saved in (stays there):
+      {% for pl in item.saved_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
   {% endif %}
 
   {% if not have_playlists %}
     <p style="color:var(--warn)">Select playlists in <a href="/setup">Setup</a> to enable adding.</p>
   {% elif ytm_ok %}
-    <p class="muted" style="margin-bottom:4px">{% if item.already_present %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
+    <p class="muted" style="margin-bottom:4px">{% if item.saved_in %}Add to more (optional):{% else %}Add to (ranked by your past sorting):{% endif %}</p>
     <div style="max-height:200px;overflow:auto">
       {% for pl, score in item.ranked_playlists %}
         <label class="chk"><input type="checkbox" name="add_{{ song.id }}" value="{{ pl.id }}">
