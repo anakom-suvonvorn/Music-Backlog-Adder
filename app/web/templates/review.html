@@ -160,6 +160,9 @@
   {% if item.done_in %}
     <p class="muted">Saved earlier in: {% for pl in item.done_in %}<span class="tag">{{ pl.name }}</span> {% endfor %}</p>
   {% endif %}
+  {% if 'do_later' in card.bins %}
+    <p class="muted">🕒 This item is in your Do-later bin: adding, liking, confirming or rejecting it here also takes it out of the bin.</p>
+  {% endif %}
 
   {% if not have_playlists %}
     <p style="color:var(--warn)">Select playlists in <a href="/setup">Setup</a> to enable adding.</p>
@@ -331,6 +334,9 @@
     ✓ Confirm &amp; next item
   </button>
   <p class="muted" style="margin:8px 0 0;text-align:center">Applies every choice above (adds, discards, notes, manual songs), marks songs that are already saved as done, and moves on.</p>
+  {% if 'do_later' in card.bins %}
+  <p class="muted" style="margin:4px 0 0;text-align:center">🕒 In your Do-later bin: once no song is left undecided (or you reject the whole item), it leaves the bin.</p>
+  {% endif %}
 </div>
 </form>
 
@@ -344,7 +350,8 @@
 
 {# ===================== shared navigation (both modes) ===================== #}
 <div class="panel">
-  <p class="muted">🐇 Rabbit-hole keeps you on the item. Skip / Do-later move on and snooze it. These do <b>not</b> apply the choices above.</p>
+  <p class="muted">🐇 Rabbit-hole keeps you on the item. Skip / Do-later move on and snooze it. These do <b>not</b> apply the choices above.
+    {%- if 'do_later' in card.bins %} Ignore also takes it out of the Do-later bin; Skip leaves it there.{% endif %}</p>
   <div class="row">
     <form method="post" action="/review/bin">
       <input type="hidden" name="link_id" value="{{ link.id }}">
@@ -357,7 +364,9 @@
     <form method="post" action="/review/do-later">
       <input type="hidden" name="link_id" value="{{ link.id }}">
       <input type="hidden" name="source_id" value="{{ source_id or '' }}">
-      <button type="submit">🕒 Do later (snooze + bin)</button>
+      <button type="submit" class="{{ 'good' if 'do_later' in card.bins }}">
+        {% if 'do_later' in card.bins %}🕒 ✓ In Do-later bin (snooze again){% else %}🕒 Do later (snooze + bin){% endif %}
+      </button>
     </form>
     <form method="post" action="/review/skip">
       <input type="hidden" name="link_id" value="{{ link.id }}">

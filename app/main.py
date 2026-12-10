@@ -319,6 +319,7 @@ def review_manual_add(link_id: int = Form(...), video_id: str = Form(default="")
 def review_reject_item(link_id: int = Form(...), source_id: int | None = Form(default=None)):
     with get_session() as s:
         review.reject_whole_item(s, link_id)
+        review.close_do_later_if_done(s, link_id)
     return RedirectResponse(_review_url(source_id), status_code=303)
 
 
@@ -340,6 +341,7 @@ def _review_resolve_sync(form):
     with get_session() as s:
         review.op_begin(op, review.count_resolve_steps(s, link_id, form))
         res = review.resolve_item(s, link_id, form, op=op)
+        review.close_do_later_if_done(s, link_id)
     if not res.get("outcome"):
         return RedirectResponse(_review_url(source_id), status_code=303)
     return _after_add(source_id, link_id, res["outcome"])
@@ -363,6 +365,7 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
             review._op_label(op, f"{song.title} → ♥ Liked Music")
             review.collect_like(out, song, review.like_song(s, song_id))
             review._op_done(op)
+            review.close_do_later_if_done(s, link_id)
             return _after_add(source_id, link_id, out)
 
         already = review._has_already_present(s, song_id)
@@ -375,6 +378,7 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
         review.collect_add(s, out, song, res)
         if already and not res.get("added") and not res.get("failed"):
             out["confirmed"].append(song.title)
+        review.close_do_later_if_done(s, link_id)
     return _after_add(source_id, link_id, out)
 
 
@@ -384,6 +388,8 @@ def review_reject(song_id: int = Form(...), note: str = Form(default=""),
                   source_id: int | None = Form(default=None)):
     with get_session() as s:
         review.reject_song(s, song_id, note or None, tag_ids)
+        review.close_do_later_if_done(
+            s, s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id)))
     return RedirectResponse(_review_url(source_id), status_code=303)
 
 
@@ -419,6 +425,7 @@ def review_do_later(link_id: int = Form(...), source_id: int | None = Form(defau
 def review_ignore(link_id: int = Form(...), source_id: int | None = Form(default=None)):
     with get_session() as s:
         review.ignore_link(s, link_id)
+        review.close_do_later_if_done(s, link_id)
     return RedirectResponse(_review_url(source_id), status_code=303)  # advance to next
 
 

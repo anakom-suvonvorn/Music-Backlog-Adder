@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-04._
+_Last updated: 2026-12-10._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -217,3 +217,10 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Fix:** `pipeline.fail_interrupted()` runs at startup, before the screener: every `running` row not in this process's `_PROGRESS` is marked `failed` ("interrupted: the app stopped during this run"). Run 149 was marked by hand (targeted by id, so a run the live app might be starting couldn't be touched).
 - **Verification:** on a copy of the DB, the sweep marked 1 row and a second pass 0; on the real DB the screener started automatic runs again within a minute.
 - **Lesson:** a status that only a live thread can move forward needs a reset when that thread can no longer exist. Any "one at a time" gate must not trust a row from a previous process.
+
+## B31. Finished items stayed in the Do-later bin forever
+- **Symptoms:** (owner, 2026-12-10) open the Do-later bin, press Review on an item, add/reject it: it's still in the bin afterwards, and stays there.
+- **Root cause:** nothing ever closed a bin row. `bins.status` has `open | done`, but no code set `done`; only the bin page's "Remove" (a delete) took an entry out. Binning was designed as "non-terminal" (it doesn't decide the item), and the other half, "deciding the item finishes the bin entry", was never written. 34 of the 165 open Do-later entries were already finished items.
+- **Fix:** `review.close_do_later_if_done(s, link_id)` at the end of every decision route (add, like, reject, resolve, reject whole item, ignore). It flushes (B14), asks `review.still_in_review` (the picker's own rule, incl. `already_in_behavior`), and if the item has left review sets its open `do_later` rows to `done`. A half-decided multi-song item stays (it's still in review); Skip / Do later again don't touch it; rabbit-hole rows are never closed (exploring comes after). Deliberately not a sweep over all bins: the labelling page files items into Do-later too, maybe to add songs the detector missed, and a sweep would close those at once. The review page now says so next to the buttons when the item is in the bin, and the Do-later button reads "✓ In Do-later bin (snooze again)".
+- **Verification:** through the real routes (FastAPI TestClient) on a copy of the DB: single reject -> `done`; multi with one of N discarded -> still `open`, rest discarded -> `done`; skip -> `open`, ignore -> `done`; reject whole item -> `done` while its rabbit-hole row stays `open`; bin page count 165 -> 161; notes render on both layouts. Real DB untouched.
+- **Lesson:** when a "set aside" list is added, write down what takes things back out of it, and wire that into every path that finishes the item.

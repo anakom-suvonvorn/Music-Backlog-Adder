@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
 from app import suggest
@@ -797,6 +797,34 @@ def bin_item(
         return {"ok": True, "action": "kept"}
     s.add(Bin(link_id=link_id, song_id=song_id, kind=kind, priority=priority, note=note))
     return {"ok": True, "action": "added"}
+
+
+def still_in_review(s: Session, link_id: int) -> bool:
+    """The picker's own rule (fetched + a pending song under `already_in_behavior`), for one link."""
+    from app.picker import _DECIDED, _DECIDED_SKIP, _pending_song_exists_for_link
+
+    behavior = get_setting(s, "already_in_behavior", "confirm") or "confirm"
+    decided = _DECIDED_SKIP if behavior == "skip" else _DECIDED
+    return s.scalar(select(Link.id).where(
+        Link.id == link_id, Link.fetch_status == "fetched",
+        exists(_pending_song_exists_for_link(decided)))) is not None
+
+
+def close_do_later_if_done(s: Session, link_id: int | None) -> int:
+    """Close the item's Do-later entry once it has left review (nothing left to decide, or
+    ignored). Before this only "Remove" did, so decided items sat in the bin forever.
+    Called after a decision, never by sweeping: the labelling page files items too, maybe
+    to add songs the detector missed. Rabbit-hole entries stay (exploring comes after)."""
+    if not link_id:
+        return 0
+    s.flush()  # autoflush=False: the decision just made has to count (B14)
+    if still_in_review(s, link_id):
+        return 0
+    rows = s.scalars(select(Bin).where(Bin.link_id == link_id, Bin.kind == "do_later",
+                                       Bin.status == "open")).all()
+    for b in rows:
+        b.status = "done"
+    return len(rows)
 
 
 def snooze_link(s: Session, link_id: int) -> dict:

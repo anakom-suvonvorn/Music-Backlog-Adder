@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-04._
+_Last updated: 2026-12-10._
 
 ---
 
@@ -138,6 +138,7 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 - **Single-song item** (`card.songs` length == 1, unless `force_multi`): the **original UI** — per-song `/review/add` (checkboxes, auto-advance) + `/review/reject` (tags+note, auto-advance) + a live-search "replace this detection" (`/review/manual-replace`).
 - **Multi-song item** (length != 1): one big form → `/review/resolve` → `review.resolve_item`. Per-song `add_<sid>` (playlists), `reject_<sid>` (DISCARD that one detection → `status='discarded'`, item stays), `confirm_<sid>`, `note_<sid>`; plus `item_note` and manual live-searched songs (`m_indices`, `m_vid/title/artist/add_<i>`). One "Confirm & next"; a separate "Reject whole item" (`/review/reject-item` → for multisong-derived items, `pipeline.revert_to_rejected`, else reject all shown).
 - Shared: bin (rabbit_hole/do_later, non-terminal toggle), skip (snooze), do-later (snooze+bin), ignore (permanent, restorable).
+- **Do-later closes itself (B31):** every decision route (`/review/add` incl. like, `/review/reject`, `/review/resolve`, `/review/reject-item`, `/review/ignore`) ends with `review.close_do_later_if_done(s, link_id)`: after a flush, if `review.still_in_review` (the picker's own rule: fetched + a pending song under `already_in_behavior`) is false, the link's open `do_later` bins get `status='done'`. Done after a decision only, never as a sweep (the labelling page files items too, possibly to add songs the detector missed). Rabbit-hole bins are never closed automatically.
 
 **Likes:** the page loads without asking YouTube (B17), then `POST /review/like-check` calls `videos.getRating` for its videoIds. A liked song gets an `already_present` row on the `LM` stand-in playlist (D23), and the page swaps the button for "already liked". An add to `LM` that fails is reported like any other (D10).
 
