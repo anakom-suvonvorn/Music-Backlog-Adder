@@ -1,7 +1,7 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-10._
+_Last updated: 2026-12-11._
 
 ---
 
@@ -10,6 +10,14 @@ _Last updated: 2026-12-10._
 The owner's laptop died on **2026-12-08 ~15:51** (in repair). Work continues on a borrowed laptop with the old SSD in a USB enclosure as **D:** (same project path). **No NVIDIA GPU** (Ryzen 5 2500U, Vega 8, ~7 GB RAM): no training here; the owner works on non-detector things meanwhile. Git + winget installed 2026-12-10 (global `safe.directory` for this repo, since the SSD's files belong to the old laptop's Windows account). **The app runs here since 2026-12-10:** Python 3.12.10 installed for all users at `C:\Program Files\Python312` (the path `.venv\pyvenv.cfg` names, so the existing `.venv` works unchanged; `.venv-train` too, but no CUDA), ffmpeg (winget `Gyan.FFmpeg`, user PATH) and Node 26 LTS. Checked: app starts, dashboard/review/setup load. **Not yet working: onnxruntime** (DLL init fails: this machine's VC++ runtime is 14.13 from 2018, `vcruntime140_1.dll` missing; fix = owner installs `winget install -e --id Microsoft.VCRedist.2015+.x64`). Only the detector, OCR and caption model need it (labelling page, multisong runs); review/resolve/adds don't. **Background screener + auto-runs switched OFF for this laptop** (`ms_screen_enabled` and `ms_auto_run` = false in the DB, 2026-12-10, owner's ask): turn both back on in Setup when the real laptop is back. The power cut left the DB's WAL un-checkpointed; it replayed cleanly (integrity ok), and no run was left "running" (link 3179's run 200 had finished: done, 5 songs). The YouTube login (hybrid, Data API token from 2026-12-01) had expired by the usual ~7-day limit (`invalid_grant`), not because of the move: reconnect in Setup.
 
 **History rewritten 2026-12-10 (owner's request):** the `Co-Authored-By: Claude` line was removed from the 14 commits that had it (`git filter-branch --msg-filter`); file contents, authors and dates unchanged (checked: same trees, 0 attribution lines left). Every commit from `a194c06` (now `2829bab`) on has a new hash; hashes quoted in the docs and guide data were updated to match. 3 of those commits were already on GitHub, so **the next push must be a force push** (`git push --force-with-lease`), done by the owner. The old history is kept locally as branch `backup/before-strip-attribution` (delete once the push is done). New rules, all projects: no AI attribution in commits (Claude Code `attribution` setting + global git `commit-msg` hook in `~/.githooks` that strips it), and **Claude never pushes or does anything online with git** (deny rules + `~/.claude/CLAUDE.md`).
+
+## UI redesign (started 2026-12-11): step 1, logo, WAITING ON THE OWNER
+
+The owner wants the whole web UI redone from scratch (current one looks "AI-coded": colours, style, structure, heavy emoji, messy; UX needs work). Order: **logo first, then the site's style and colours are built from (or to suit) the chosen logo**, then the pages. The owner chooses and comments before anything is built.
+
+- **Board (Figma):** https://www.figma.com/design/mtZNsnFoRuCnoHMGYUnEz1 (file "Music Backlog Adder — logo directions", owner's drafts, page "Logo directions", frame "Logo directions v1"). 8 directions, each with mark + name lockup on light and dark, the icon at 64/32/24/16 px, and a 5-colour palette with the job each colour would do: 01 Pile (stacked bars, top one sliding off; paper/ink/orange), 02 Ledger (serif italic wordmark, "B." icon; newsprint/oxblood), 03 b+ (lowercase b with a plus cut in the bowl; bone/navy ink/ochre), 04 Funnel (scattered lines narrowing into one; shell/plum/peach), 05 Label (label-maker tape, mono; tape yellow/graphite/red), 06 Groove (record with one slice lifted out; linen/deep green/brass), 07 Chatter (chat bubble with climbing dots; cream/tomato/navy/butter), 08 Pick (3x3 dots, one red square; Swiss black/white/red).
+- **Next:** read the owner's Figma comments (`get_comments` on that file key), refine the picked direction(s), then record the choice as a D# entry in `DECISIONS.md` and here. Don't start on the website UI until the logo is chosen. Open question on the board: keep the full name or shorten it (e.g. "Backlog") on the site.
+- Figma account is a Starter plan: MCP calls may be rate-limited, so batch Figma work into few calls.
 
 ## Where things stand right now
 
