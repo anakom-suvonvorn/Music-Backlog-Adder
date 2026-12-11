@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-04._
+_Last updated: 2026-12-11._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -284,3 +284,10 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Decision:** go live at the trainer's threshold (same rule as D38). Better top-of-list precision matters because automatic runs take the highest p first. Live 2026-12-04 05:08: `20261204-0456` + caption `caption-20261204-0447`, hot-swapped (caption files first, ONNX last); the app's first scores matched the replay to 4 decimals. Backup `data/detector/model-backup-20261204-0508/` (with `caption/`); to undo, copy its files back (caption files into `data/detector/caption/`). The screener re-scores everything scored by the old model (no downloads).
 - **Retrain fix (found while going live):** `detector_train.py` without network-recipe flags used the flag defaults (the November recipe), so the /train Retrain button would have silently retrained the old recipe. Now it copies the live recipe (`meta.json` `train_options`, written at export; fallback the live `metrics.json` `options`), like it already copied the verdict kind; any recipe flag or `--fresh-recipe` uses the defaults. Tested all three cases.
 
+
+## D41. Logo direction: the record-player b+ (2026-12-11)
+- **Context:** the owner wants the whole web UI redone from scratch because the current one looks "AI-coded" (colours, style, structure, heavy emoji, messy). Order agreed: logo first, then the site's style and colours built from or around it, then the pages. Board: Figma file `mtZNsnFoRuCnoHMGYUnEz1` (https://www.figma.com/design/mtZNsnFoRuCnoHMGYUnEz1), owner's drafts.
+- **How it was chosen:** 16 directions in different styles (abstract, editorial, monogram, line, utilitarian, reworked music icon, playful, minimal, collage, handwritten, stamp, pixel, brutalist, symbol, Bauhaus, retro), each with lockup, dark version, small sizes and palette. The owner commented in Figma over three rounds; the b+ monogram (lowercase b with a plus in the bowl: backlog + add) survived, and its ring version gave the owner the idea: **the stem of the b is a record player's tonearm, the bowl is the record, the plus stays in the middle, and the whole still reads as a b.**
+- **Decision:** the logo is a record-player b+. Colours lean **Ink & Tomato** (#F4F1EC / #1A1A1A / #E4572E) or **Black & Lime** (#EDEDE6 / #121212 / #C6E84F, olive #9DBB1E on light). Exact variant still open between R1 Pivot, R2 Label ring, R3 Grooves, R4 S-arm, R7 Detailed, R8 Shine (main board); set aside by the owner: R5 Parked, R6 Line, R9 Chunky, R10 Quartered.
+- **Rejected (owner's words where given):** Ledger, Funnel, Chatter ("not related to chat"), Collage, Stamp ("text stamp too weird"), Counter, Bauhaus ("Google-coded, too abstract"), Seventies, Label, Bookmark; Pile, Groove, Pick, Margin note, Pixel archived once the record-player idea won. All kept on the Figma page "Set aside (11 Dec)", nothing deleted.
+- **Future:** pick the exact variant (and a simplified small-icon form if it is a detailed one: R7 blurs at 16 px), settle the name question (full "Music Backlog Adder" vs shorter), then derive the site palette and type from it before any template work.
