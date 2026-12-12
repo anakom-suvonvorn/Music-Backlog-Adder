@@ -46,3 +46,32 @@ def tail(n: int = 300) -> str:
             return "".join(f.readlines()[-n:])
     except FileNotFoundError:
         return "(no log yet)"
+
+
+def tail_entries(n: int = 400) -> list[dict]:
+    """The last ~n log lines for the Logs page, grouped by day (D44 design): each entry is
+    {day (a heading when the date changes, else None), time, level, text, stamp}. Lines without a
+    timestamp (tracebacks) join the entry above them."""
+    import re
+    from datetime import date, timedelta
+    head = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) (\w+)\s+(.*)$")
+    today = date.today()
+    out: list[dict] = []
+    last_day = None
+    for raw in tail(n).splitlines():
+        m = head.match(raw)
+        if not m:
+            if out:
+                out[-1]["text"] += "\n" + raw
+            else:
+                out.append({"day": None, "time": "", "level": "INFO", "text": raw, "stamp": ""})
+            continue
+        d, t, level, text = m.groups()
+        heading = None
+        if d != last_day:
+            day = date.fromisoformat(d)
+            words = day.strftime("%a %d %b %Y").replace(" 0", " ")
+            heading = ("Today · " if day == today else "Yesterday · " if day == today - timedelta(days=1) else "") + words
+            last_day = d
+        out.append({"day": heading, "time": t, "level": level, "text": text, "stamp": f"{d} {t}"})
+    return out

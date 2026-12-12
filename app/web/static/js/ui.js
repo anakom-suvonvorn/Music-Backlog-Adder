@@ -8,6 +8,9 @@
  *  - Exports `post()` for the no-reload actions (fetch POST of a form or an object).
  */
 
+// Boxes marked data-scroll-end open scrolled to the bottom (Logs: newest line).
+for (const el of document.querySelectorAll("[data-scroll-end]")) el.scrollTop = el.scrollHeight;
+
 /** @type {HTMLElement | null} */
 let openPop = null;
 

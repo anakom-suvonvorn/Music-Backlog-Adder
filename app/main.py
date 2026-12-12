@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 
 from app import analytics, paging, review, workers
-from app.logsetup import log as _log, tail as _log_tail
+from app.logsetup import log as _log
 from app.db.models import (
     AddHistory,
     Bin,
@@ -127,10 +127,9 @@ def _startup() -> None:
 def logs_page(request: Request, n: int = 400):
     """View the tail of the app action log (data/app.log) — for debugging what the
     app did, e.g. right before a crash."""
-    from app.logsetup import LOG_PATH
-    text = _log_tail(n)
+    from app.logsetup import LOG_PATH, tail_entries
     return TEMPLATES.TemplateResponse(request, "logs.html",
-                                      {"text": text, "n": n, "path": str(LOG_PATH)})
+                                      {"entries": tail_entries(n), "n": n, "path": str(LOG_PATH)})
 
 
 # --- Dashboard ------------------------------------------------------------

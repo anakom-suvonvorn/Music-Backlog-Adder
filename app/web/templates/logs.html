@@ -1,22 +1,26 @@
+{#- Logs (Figma section 11). Lines come grouped by day from logsetup.tail_entries(): a date line
+    where the day changes, then only the time on each line; hover a line for its full date. -#}
 {% extends "base.html" %}
+{% from "_ui/icons.html" import icon %}
 {% block title %}Logs{% endblock %}
 {% block body %}
-<div class="panel">
-  <div class="row" style="justify-content:space-between;align-items:center">
-    <h1 style="margin:0">App log</h1>
-    <div class="row">
-      <a class="btn" href="/logs?n=200">last 200</a>
-      <a class="btn" href="/logs?n=400">last 400</a>
-      <a class="btn" href="/logs?n=1500">last 1500</a>
-      <a class="btn primary" href="/logs?n={{ n }}">↻ refresh</a>
-    </div>
+<div class="page-head"><h1>Logs</h1></div>
+<p class="lead">Everything the app did, newest at the bottom. Full file: <code>{{ path }}</code> (it rotates by itself);
+  the server's own noise is in <code>data/server.log</code>.</p>
+<div class="row log-bar">
+  <span class="muted">Show the last</span>
+  <div class="seg">
+    {% for k in (200, 400, 1500) %}<a href="/logs?n={{ k }}" class="{{ 'on' if n == k }}">{{ k }}</a>{% endfor %}
   </div>
-  <p class="muted" style="margin:8px 0 0">Every request/action the app handled, newest at the bottom.
-    Full file: <code>{{ path }}</code> (rotates automatically). Uvicorn's own output +
-    yt-dlp noise live separately in <code>data/server.log</code>.</p>
+  <span class="muted">lines</span>
+  <a class="btn" href="/logs?n={{ n }}">{{ icon("refresh") }} Refresh</a>
 </div>
-<div class="panel" style="padding:0">
-  <pre style="margin:0;padding:14px;max-height:70vh;overflow:auto;white-space:pre-wrap;
-              word-break:break-word;font-size:12.5px;line-height:1.5">{{ text }}</pre>
+<div class="code log" data-scroll-end>
+  {%- for e in entries %}
+    {%- if e.day %}<div class="log-day">── {{ e.day }} ──</div>{% endif %}
+    <div class="log-line lv-{{ e.level|lower }}" title="{{ e.stamp }}"><span class="log-t">{{ e.time }}</span> <span class="log-lv">{{ e.level }}</span> {{ e.text }}</div>
+  {%- else %}<div class="muted">No log yet.</div>
+  {%- endfor %}
 </div>
+<p class="muted small">Opens scrolled to the newest line. Each day starts with a date line; hover a line for its full date and time. Warnings in amber, errors in red.</p>
 {% endblock %}

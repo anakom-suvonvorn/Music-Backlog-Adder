@@ -102,3 +102,18 @@ label.fbtn input { margin: 0; }
 .sticky-bar { position: sticky; bottom: 12px; display: flex; gap: 10px; align-items: center;
   border-color: var(--good); box-shadow: 0 6px 20px var(--shade); }
 .sticky-bar .grow { flex: 1; }
+
+/* ---- segmented choice (e.g. Logs: 200 / 400 / 1500) ----------------------------------------- */
+.seg { display: inline-flex; background: var(--raised); border-radius: 8px; padding: 3px; gap: 2px; }
+.seg a, .seg button { padding: 4px 12px; border-radius: 6px; color: var(--text); background: none; font-weight: 600; font-size: 13px; }
+.seg a:hover { text-decoration: none; background: var(--panel); }
+.seg .on { background: var(--panel); box-shadow: 0 1px 2px var(--shade); }
+
+/* ---- Logs page ---------------------------------------------------------------------------- */
+.log-bar { margin-bottom: 12px; }
+.code.log { max-height: 70vh; padding: 14px; white-space: normal; }
+.log-line { white-space: pre-wrap; word-break: break-word; }
+.log-line .log-t { opacity: .75; }
+.log-day { opacity: .6; margin: 6px 0 2px; }
+.lv-warning, .lv-warn { color: var(--code-warn); }
+.lv-error, .lv-critical { color: var(--code-bad); }

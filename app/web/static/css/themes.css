@@ -44,8 +44,6 @@
   --good-soft:color-mix(in srgb, var(--good) 14%, var(--panel));
   --warn-soft:color-mix(in srgb, var(--warn) 16%, var(--panel));
   --bad-soft:color-mix(in srgb, var(--bad) 12%, var(--panel));
-  --code-bg:color-mix(in srgb, var(--text) 92%, var(--bg));
-  --code-text:color-mix(in srgb, var(--bg) 85%, var(--text));
   --shade:color-mix(in srgb, var(--text) 45%, transparent);
   /* names the pages from before the rebuild still use */
   --ink:var(--text); --panel2:var(--raised);
@@ -63,3 +61,7 @@
   --song-5:#4CC3C3; --song-6:#EC7A7D; --song-7:#B3C24C; --song-8:#E08AB8;
   --curve-nomusic:#4CC3D9;
 }
+
+/* Code boxes (logs, raw AI answers, the text sent to the AI): always dark, both modes. */
+:root { --code-bg:#1A1A1A; --code-text:#D9D2C7; --code-warn:#E3AE4A; --code-bad:#EC6F86; --code-good:#8FD1A8; }
+[data-mode="dark"] { --code-bg:#0E0E0D; }
