@@ -1,0 +1,42 @@
+/* Styles of the reusable components (D44), one section per component, named like its tag or
+   macro. Colours only from themes.css. */
+
+/* ---- open-link (_ui/icons.html open_link): the open-original icon after a title ---------- */
+.open-link {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border-radius: 6px; color: var(--muted); vertical-align: middle;
+}
+.open-link:hover { background: var(--soft); color: var(--button); text-decoration: none; }
+.open-link .icon { width: 15px; height: 15px; }
+
+/* ---- audio-player (static/js/audio-player.js) -------------------------------------------- */
+audio-player { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px;
+  background: var(--raised); border-radius: 999px; position: relative; min-width: 0; }
+audio-player.big { border-radius: 12px; padding: 10px 14px 10px 10px; }
+audio-player .pp { width: 28px; height: 28px; padding: 0; border-radius: 50%; flex: none;
+  background: var(--panel); color: var(--text); }
+audio-player.playing .pp, audio-player.big .pp { background: var(--button); color: var(--button-text); }
+audio-player.big .pp { width: 34px; height: 34px; }
+audio-player .pp .icon { width: 13px; height: 13px; }
+audio-player .t { font: 11px "JetBrains Mono", monospace; color: var(--muted); white-space: nowrap; }
+audio-player .t b { color: var(--text); font-weight: 400; }
+audio-player .seek { flex: 1; min-width: 60px; height: 16px; position: relative; cursor: pointer; }
+audio-player .seek::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 4px;
+  border-radius: 2px; background: var(--line); }
+audio-player .seek i { position: absolute; left: 0; top: 6px; height: 4px; border-radius: 2px; background: var(--accent); }
+audio-player .seek b { position: absolute; top: 2px; width: 12px; height: 12px; margin-left: -6px;
+  border-radius: 50%; background: var(--button); opacity: 0; transition: opacity .1s; }
+audio-player .seek:hover b, audio-player.playing .seek b { opacity: 1; }
+audio-player .vol { position: relative; display: flex; align-items: center; }
+audio-player .vol > button, audio-player .speed > button { padding: 3px 5px; background: none; border-radius: 6px; }
+audio-player .vol .pop { right: -8px; left: auto; bottom: calc(100% + 8px); min-width: 0; width: 44px;
+  padding: 10px 0; display: flex; justify-content: center; }
+audio-player .vol input[type=range] { writing-mode: vertical-lr; direction: rtl; height: 90px; width: 18px;
+  accent-color: var(--button); }
+audio-player .speed { position: relative; }
+audio-player .speed > button { border: 1px solid var(--line); font: 600 11px/1.2 "Manrope", sans-serif; padding: 3px 6px; }
+audio-player .speed .pop { right: 0; left: auto; top: calc(100% + 6px); min-width: 120px; padding: 6px; }
+audio-player .speed .pop button { display: flex; width: 100%; justify-content: space-between;
+  background: none; padding: 5px 8px; font-weight: 500; }
+audio-player .speed .pop button.on { background: var(--soft); font-weight: 700; }
+audio-player .extra { margin-left: 2px; }

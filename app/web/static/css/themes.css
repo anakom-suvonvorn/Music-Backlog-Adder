@@ -1,0 +1,52 @@
+/* Colour themes (D42). The ONLY place colours are written down: every other CSS file and
+   template reads these variables. A preset fills them in; Preferences > Custom colours
+   overrides the same names one by one (rendered by base.html as an inline :root block).
+   <html data-theme="tomato|lime" data-mode="light|dark"> picks the preset.
+
+   variable        job
+   --bg            the page behind everything
+   --panel         cards and boxes
+   --raised        inputs, hover, secondary buttons
+   --line          borders and dividers
+   --text          main text (and the logo's arm)
+   --muted         hints, labels, dates
+   --accent        highlights, focus, the logo's record
+   --button        the one main action on each page
+   --button-text   text on the main button
+   --soft          selected rows, ticked playlists
+   --good --warn --bad   added / needs a look / failed, reject
+*/
+
+:root, [data-theme="tomato"][data-mode="light"] {
+  --bg:#F4F1EC; --panel:#FFFFFF; --raised:#ECE7DF; --line:#DDD6CB; --text:#1A1A1A; --muted:#6B665F;
+  --accent:#E4572E; --button:#C4441E; --button-text:#FFFFFF; --soft:#FBE3DA;
+  --good:#2E7D4F; --warn:#A86A12; --bad:#A61E3A;
+}
+[data-theme="tomato"][data-mode="dark"] {
+  --bg:#1A1A1A; --panel:#232220; --raised:#2E2C29; --line:#3B3834; --text:#F4F1EC; --muted:#A39D94;
+  --accent:#F06A43; --button:#F06A43; --button-text:#1A1A1A; --soft:#3A241D;
+  --good:#5CC28C; --warn:#E3AE4A; --bad:#EC6F86;
+}
+[data-theme="lime"][data-mode="light"] {
+  --bg:#EDEDE6; --panel:#FAFAF6; --raised:#E2E2D9; --line:#D2D2C8; --text:#121212; --muted:#66665F;
+  --accent:#9DBB1E; --button:#121212; --button-text:#C6E84F; --soft:#E6EFC2;
+  --good:#2E7D4F; --warn:#A86A12; --bad:#B3261E;
+}
+[data-theme="lime"][data-mode="dark"] {
+  --bg:#121212; --panel:#1B1B1A; --raised:#262624; --line:#34342F; --text:#EDEDE6; --muted:#9A9A93;
+  --accent:#C6E84F; --button:#C6E84F; --button-text:#121212; --soft:#2A3112;
+  --good:#5CC28C; --warn:#E3AE4A; --bad:#EC6F86;
+}
+
+/* Derived values: mixes of the above, so they follow every theme and custom colours. */
+:root {
+  --logo-ink:var(--text); --logo-accent:var(--accent); --logo-bg:var(--panel);
+  --good-soft:color-mix(in srgb, var(--good) 14%, var(--panel));
+  --warn-soft:color-mix(in srgb, var(--warn) 16%, var(--panel));
+  --bad-soft:color-mix(in srgb, var(--bad) 12%, var(--panel));
+  --code-bg:color-mix(in srgb, var(--text) 92%, var(--bg));
+  --code-text:color-mix(in srgb, var(--bg) 85%, var(--text));
+  --shade:color-mix(in srgb, var(--text) 45%, transparent);
+  /* names the pages from before the rebuild still use */
+  --ink:var(--text); --panel2:var(--raised);
+}

@@ -1,24 +1,21 @@
+{# Shared page pieces. The pager reads a paging.Page (app/paging.py). #}
 {% macro pager(pg, base) %}
 {% if pg.pages > 1 %}
-<div class="row" style="margin-top:14px; gap:6px; align-items:center">
-  {% if pg.has_prev %}
-    <a class="btn" href="{{ base }}page=1">« first</a>
-    <a class="btn" href="{{ base }}page={{ pg.page - 1 }}">‹ prev</a>
-  {% endif %}
+<nav class="pager" aria-label="Pages">
+  {% if pg.has_prev %}<a href="{{ base }}page={{ pg.page - 1 }}">‹ Back</a>{% endif %}
   {% for n in pg.window %}
-    {% if n == pg.page %}
-      <span class="btn primary">{{ n }}</span>
-    {% else %}
-      <a class="btn" href="{{ base }}page={{ n }}">{{ n }}</a>
-    {% endif %}
+    {% if n == pg.page %}<span class="on">{{ n }}</span>{% else %}<a href="{{ base }}page={{ n }}">{{ n }}</a>{% endif %}
   {% endfor %}
-  {% if pg.has_next %}
-    <a class="btn" href="{{ base }}page={{ pg.page + 1 }}">next ›</a>
-    <a class="btn" href="{{ base }}page={{ pg.pages }}">last »</a>
-  {% endif %}
-  <span class="muted">page {{ pg.page }} / {{ pg.pages }} · {{ pg.total }} items</span>
-</div>
+  {% if pg.has_next %}<a href="{{ base }}page={{ pg.page + 1 }}">Next ›</a>{% endif %}
+  <span class="muted small">{{ pg.total }} in all</span>
+</nav>
 {% else %}
-<p class="muted" style="margin-top:10px">{{ pg.total }} item{{ "s" if pg.total != 1 }}</p>
+<p class="muted small">{{ pg.total }} in all</p>
 {% endif %}
+{% endmacro %}
+
+{# The ?msg= / ?err= line under a page title. #}
+{% macro notice(msg=None, err=None) %}
+{% if err %}<div class="notice err" role="alert">{{ err }}</div>
+{% elif msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 {% endmacro %}

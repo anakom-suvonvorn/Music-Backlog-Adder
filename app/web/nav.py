@@ -1,0 +1,97 @@
+"""What every page's frame needs (D44): the sidebar menu with its counts, and the colour theme.
+
+base.html calls `ui_frame(request)` (a Jinja global set in main.py). Counts are cached for a few
+seconds so a page load costs at most a handful of quick COUNT queries.
+"""
+from __future__ import annotations
+
+import json
+import time
+
+from sqlalchemy import func, select
+
+from app.db.models import Bin, Link
+from app.db.session import get_session, get_setting
+
+# (section, [(label, path, count key or None)])
+MENU = [
+    (None, [("Review", "/review", "review"), ("Dashboard", "/", None)]),
+    ("Bins", [("Manual bin", "/manual", "manual"), ("Do later", "/bins?tab=do_later", "do_later"),
+              ("Rabbit hole", "/bins?tab=rabbit_hole", "rabbit_hole"), ("Rejected", "/rejected", None),
+              ("Ignored", "/ignored", None)]),
+    ("Tools", [("Multi-song", "/multisong", None), ("Train", "/train", None), ("Tags", "/tags", None),
+               ("AI activity", "/llm", None)]),
+    ("System", [("History", "/history", None), ("Logs", "/logs", None), ("Guide", "/guide/", None),
+                ("Preferences", "/preferences", None), ("Setup", "/setup", None)]),
+]
+
+THEMES = ("tomato", "lime")
+MODES = ("light", "dark")
+# The colour names Preferences > Custom colours can override (themes.css documents each).
+CUSTOM_KEYS = ("bg", "panel", "raised", "line", "text", "muted", "accent", "button", "button-text",
+               "soft", "good", "warn", "bad")
+
+_cache: dict = {"at": 0.0, "counts": {}}
+_TTL = 8.0
+
+
+def _counts() -> dict:
+    if time.monotonic() - _cache["at"] < _TTL:
+        return _cache["counts"]
+    from app.analytics import _DECIDED, _state_condition
+    with get_session() as s:
+        def n(q):
+            return s.scalar(q) or 0
+        counts = {
+            "review": n(select(func.count()).select_from(Link)
+                        .where(_state_condition("reviewable", _DECIDED))),
+            "manual": n(select(func.count()).select_from(Link).where(
+                Link.fetch_status == "needs_manual", Link.resolution_exhausted.is_(False))),
+            "do_later": n(select(func.count()).select_from(Bin).where(
+                Bin.kind == "do_later", Bin.status == "open")),
+            "rabbit_hole": n(select(func.count()).select_from(Bin).where(
+                Bin.kind == "rabbit_hole", Bin.status == "open")),
+        }
+    _cache.update(at=time.monotonic(), counts=counts)
+    return counts
+
+
+def forget_counts() -> None:
+    """Call after an action that changes a count, so the next page shows it at once."""
+    _cache["at"] = 0.0
+
+
+def theme() -> dict:
+    """{theme, mode, custom: {name: colour}} from the settings table."""
+    with get_session() as s:
+        t = get_setting(s, "ui_theme", "tomato") or "tomato"
+        m = get_setting(s, "ui_mode", "light") or "light"
+        try:
+            custom = json.loads(get_setting(s, "ui_custom_colours", "{}") or "{}")
+        except ValueError:
+            custom = {}
+    return {"theme": t if t in THEMES else "tomato", "mode": m if m in MODES else "light",
+            "custom": {k: v for k, v in custom.items() if k in CUSTOM_KEYS and _is_colour(v)}}
+
+
+def _is_colour(v) -> bool:
+    return isinstance(v, str) and len(v) == 7 and v.startswith("#") and all(
+        c in "0123456789abcdefABCDEF" for c in v[1:])
+
+
+def _active(path: str, href: str, query: str) -> bool:
+    base, _, q = href.partition("?")
+    if base == "/":
+        return path == "/"
+    if not path.startswith(base):
+        return False
+    return not q or q in query or (q == "tab=do_later" and "tab=" not in query)
+
+
+def ui_frame(request) -> dict:
+    path, query = request.url.path, request.url.query
+    counts = _counts()
+    menu = [(title, [{"label": label, "href": href, "count": counts.get(key) if key else None,
+                      "on": _active(path, href, query)} for label, href, key in items])
+            for title, items in MENU]
+    return {"menu": menu, "theme": theme()}

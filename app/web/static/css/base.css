@@ -1,0 +1,187 @@
+/* The page shell and the shared building blocks (D44). Colours only from themes.css.
+   Sections: reset/type · shell + sidebar · page header · panels · buttons · forms · chips/pills
+   · lists/rows · tables · notices · popovers · helpers. Component files live next to this one. */
+
+/* ---- reset + type ---------------------------------------------------------------------- */
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+html[data-mode="dark"] { color-scheme: dark; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 "Manrope", system-ui, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--button); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1, h2, h3 { line-height: 1.2; margin: 0; }
+h1 { font-size: 28px; font-weight: 700; }
+h2 { font-size: 18px; font-weight: 700; }
+h3 { font-size: 15px; font-weight: 700; }
+p { margin: 0 0 8px; }
+code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+.mono { font-size: 12px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.icon { width: 16px; height: 16px; flex: none; fill: currentColor; vertical-align: -3px; }
+svg.icon.line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- shell + sidebar --------------------------------------------------------------------- */
+.shell { display: grid; grid-template-columns: 228px 1fr; min-height: 100vh; }
+.side {
+  background: var(--panel); border-right: 1px solid var(--line);
+  padding: 20px 16px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+}
+.brand { display: flex; align-items: center; gap: 8px; color: var(--text); margin: 0 6px 22px; }
+.brand:hover { text-decoration: none; }
+.brand svg { width: 34px; height: 34px; }
+.brand span { font-weight: 700; font-size: 13px; line-height: 1.15; }
+.brand span small { display: block; font-weight: 600; color: var(--muted); font-size: 13px; }
+.side h4 {
+  margin: 18px 0 4px; padding: 0 0; font-size: 11px; letter-spacing: .06em;
+  font-weight: 600; color: var(--muted); text-transform: uppercase;
+}
+.side a.nav {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 10px; border-radius: 8px; color: var(--text); font-weight: 500;
+}
+.side a.nav:hover { background: var(--raised); text-decoration: none; }
+.side a.nav.on { background: var(--soft); font-weight: 700; }
+.side a.nav .n { font: 11px "JetBrains Mono", monospace; color: var(--muted); }
+.main { padding: 28px 32px 80px; min-width: 0; }
+.main > .wrap { max-width: 1180px; }
+
+/* ---- page header ------------------------------------------------------------------------- */
+.page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.page-head h1 { margin-right: 4px; }
+.page-head .grow { flex: 1; }
+.lead { color: var(--muted); margin: -8px 0 18px; max-width: 760px; }
+
+/* ---- panels ------------------------------------------------------------------------------ */
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 18px; margin-bottom: 16px;
+}
+.panel.flat { background: var(--raised); border-color: transparent; }
+.panel > h2:first-child, .panel > h3:first-child { margin-bottom: 10px; }
+.label {
+  display: block; font-size: 11px; letter-spacing: .06em; font-weight: 600;
+  color: var(--muted); text-transform: uppercase; margin: 0 0 8px;
+}
+.cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.cols.two { grid-template-columns: 1fr 1fr; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.stat { background: var(--raised); border-radius: 10px; padding: 14px; }
+.stat b { display: block; font-size: 24px; }
+
+/* ---- buttons ----------------------------------------------------------------------------- */
+button, .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; border: 1px solid transparent; border-radius: 8px; padding: 7px 14px;
+  font: 600 13px/1.4 inherit; font-family: inherit; background: var(--raised); color: var(--text);
+  white-space: nowrap; text-decoration: none;
+}
+button:hover, .btn:hover { filter: brightness(.96); text-decoration: none; }
+button:disabled, .btn.disabled { opacity: .5; cursor: default; filter: none; }
+button.primary, .btn.primary { background: var(--button); color: var(--button-text); }
+button.big, .btn.big { padding: 11px 18px; font-size: 15px; font-weight: 700; }
+button.ghost, .btn.ghost { background: transparent; border-color: var(--line); }
+button.danger, .btn.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
+button.good { background: var(--good); color: var(--panel); }
+button.bad { background: var(--bad); color: var(--panel); }
+button.link, .btn.link { background: none; border: 0; padding: 0; color: var(--button); font-weight: 600; }
+button.icon-btn, .btn.icon-btn { padding: 6px; border-radius: 999px; }
+button.sm, .btn.sm { padding: 4px 10px; font-size: 12px; }
+
+/* ---- forms ------------------------------------------------------------------------------- */
+input[type=text], input[type=number], input[type=search], input[type=date], input[type=password],
+input[type=url], select, textarea {
+  background: var(--panel); border: 1px solid var(--line); color: var(--text);
+  border-radius: 8px; padding: 8px 10px; font: inherit; width: 100%;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+label.chk { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
+label.chk input { width: auto; accent-color: var(--button); }
+input[type=checkbox], input[type=radio] { accent-color: var(--button); }
+.field { margin-bottom: 14px; }
+.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
+.field .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+/* ---- chips and pills --------------------------------------------------------------------- */
+.pill, .chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: var(--raised); color: var(--text); white-space: nowrap;
+}
+.pill.muted { color: var(--muted); }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--soft); color: var(--button); }
+.chip.outline { background: transparent; border: 1px solid var(--text); }
+.chip button { padding: 0; background: none; border: 0; font-size: 12px; color: var(--muted); }
+.tag { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--raised); }
+.kind { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--button); }
+
+/* ---- lists and rows ---------------------------------------------------------------------- */
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.row.nowrap { flex-wrap: nowrap; }
+.row.between { justify-content: space-between; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.list > .item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.list > .item:first-child { border-top: 0; }
+.list > .item.on { background: var(--soft); }
+.list > .day {
+  padding: 6px 14px; background: var(--raised); font-size: 11px; font-weight: 600;
+  letter-spacing: .06em; color: var(--muted); text-transform: uppercase;
+}
+.item .grow { flex: 1; min-width: 0; }
+.item .title { font-weight: 700; }
+.item .sub { color: var(--muted); font-size: 12px; }
+.empty { color: var(--muted); padding: 28px; text-align: center; }
+
+/* ---- tables ------------------------------------------------------------------------------ */
+table { width: 100%; border-collapse: collapse; }
+td, th { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11px; letter-spacing: .06em; font-weight: 600; color: var(--muted); text-transform: uppercase; }
+
+/* ---- notices (the ?msg= / ?err= line under the title) -------------------------------------- */
+.notice {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--good); background: var(--panel); margin-bottom: 16px;
+}
+.notice::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+.notice.err { border-color: var(--bad); }
+.notice.err::before { background: var(--bad); }
+.notice.warn { border-color: var(--warn); }
+.notice.warn::before { background: var(--warn); }
+.notice .more { color: var(--muted); }
+
+/* ---- popovers (filter boxes, menus) -------------------------------------------------------- */
+.pop {
+  position: absolute; z-index: 20; min-width: 220px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+  box-shadow: 0 8px 24px var(--shade);
+}
+.pop[hidden] { display: none; }
+
+/* ---- code boxes, embeds -------------------------------------------------------------------- */
+pre.code, .code {
+  background: var(--code-bg); color: var(--code-text); border-radius: 8px; padding: 10px 12px;
+  font: 12px/1.5 "JetBrains Mono", monospace; white-space: pre-wrap; overflow: auto; max-height: 320px; margin: 0;
+}
+.embed { aspect-ratio: 16/9; width: 100%; border: 0; border-radius: 10px; background: #000; }
+details > summary { cursor: pointer; color: var(--button); font-weight: 600; }
+
+/* ---- helpers ----------------------------------------------------------------------------- */
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.good-text { color: var(--good); }
+.warn-text { color: var(--warn); }
+.bad-text { color: var(--bad); }
+.right { margin-left: auto; }
+.hidden, [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+
+/* ---- pager (paging.py) --------------------------------------------------------------------- */
+.pager { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 14px; }
+.pager a, .pager span { padding: 4px 10px; border-radius: 8px; background: var(--raised); color: var(--text); font-size: 13px; }
+.pager .on { background: var(--button); color: var(--button-text); }

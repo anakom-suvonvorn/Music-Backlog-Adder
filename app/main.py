@@ -35,7 +35,9 @@ from app.ytmusic import client
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "web" / "templates"))
 from app.db.models import tier_label  # noqa: E402
+from app.web.nav import ui_frame  # noqa: E402
 TEMPLATES.env.globals["tier_label"] = tier_label
+TEMPLATES.env.globals["ui_frame"] = ui_frame  # base.html: sidebar, counts, theme (D44)
 
 # Serve multi-song pipeline artifacts (OCR frames, audio clips) for the debug screen.
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -45,6 +47,8 @@ app_static_dir.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Music Backlog Adder")
 app.mount("/msfiles", StaticFiles(directory=str(app_static_dir)), name="msfiles")
+# The UI's own CSS/JS (D44): app/web/static/{css,js}.
+app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "web" / "static")), name="static")
 _det_audio_dir = _config_static.DATA_DIR / "detector" / "audio"
 _det_audio_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/detfiles", StaticFiles(directory=str(_det_audio_dir)), name="detfiles")
@@ -55,7 +59,7 @@ if _guide_dir.exists():
 
 # High-frequency endpoints we DON'T log per-hit (progress polls, static, live search)
 # so app.log stays about real actions, not noise.
-_LOG_SKIP = ("/msfiles", "/detfiles", "/logs", "/guide")
+_LOG_SKIP = ("/msfiles", "/detfiles", "/logs", "/guide", "/static")
 
 
 def _skip_log(path: str) -> bool:
