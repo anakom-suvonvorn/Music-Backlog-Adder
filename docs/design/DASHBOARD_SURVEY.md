@@ -70,3 +70,9 @@ All bars/donut have hover tooltips; every chart has an empty state ("No data").
 - Purple accent and a rainbow palette hard-coded in JS (must come from theme variables).
 - The age slider lives here but decides Review's order; Review's new panel F has the same control.
 - Explore's filters are nearly the same as panel F, but nothing links them.
+
+## Owner's notes on the first mock (2026-12-12) and what was done
+- Import and "Resolve a batch now": the owner never used them (always uses Setup). Checked: Import re-reads files already in `data/sources/`; Setup's "update with newer file" saves + imports in one step and kicks the worker; the worker starts with the app and runs every few seconds, so Resolve only runs a pass early. **Both removed from the Dashboard**; the finder status stays as a read-only pill (to-look-up count / all caught up / not running). If ever needed: a small "Re-read source files" link on Setup.
+- "Review these N" -> "Review the N still waiting": count and send only the matches Review can still show; greyed "Nothing here left to review" if none.
+- Filter boxes shown: Kind / Where it's at / Order = single-choice lists; Times sent = quick picks + from/to numbers; First sent = quick picks + from/to dates + calendar; picking applies straight away.
+- Bar height switch moved under the odds title (less empty space). "Choose what to review…" = opens Review with panel F open.
