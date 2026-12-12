@@ -1150,25 +1150,15 @@ def setup_page(request: Request, msg: str | None = None):
         playlists = s.scalars(select(Playlist).where(
             Playlist.ytmusic_playlist_id != review._LIKED_MUSIC_PID)).all()
         selected_count = sum(1 for p in playlists if p.is_selected)
-        settings_keys = ["ig_strategy", "auto_add_enabled", "auto_add_threshold",
-                         "llm_mode", "llm_difficulty_threshold",
-                         "picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
-                         "others_mode", "others_threshold", "others_coverage", "others_buffer",
-                         "already_in_behavior",
-                         "dedup_match_mode",
-                         "skip_delay_mode", "skip_delay_value", "label_skip_after", "llm_local_model",
-                         "ms_ocr_fps", "ms_ocr_max_frames", "ms_shazam_windows",
-                         "ms_shazam_mode", "ms_gap_skip", "ms_screen_enabled", "ms_screen_gap_s",
-                         "ms_auto_run", "ms_auto_daily_limit", "ms_auto_min_hit_rate"]
-        ms_defaults = {"ms_ocr_fps": "1.0", "ms_ocr_max_frames": "80",
-                       "ms_shazam_windows": "[[10, 5]]", "picker_stepdown": "0.5",
-                       "pick_dup_bonus": "1.0", "pick_already_in_factor": "0.5",
-                       "others_mode": "threshold", "others_threshold": "0.01",
-                       "others_coverage": "0.5", "others_buffer": "0.1",
-                       "ms_shazam_mode": "smart", "ms_gap_skip": "true", "ms_screen_enabled": "true",
-                       "ms_screen_gap_s": "30", "ms_auto_run": "true", "ms_auto_daily_limit": "10",
-                       "ms_auto_min_hit_rate": "0.1"}
-        settings = {k: (get_setting(s, k) or ms_defaults.get(k)) for k in settings_keys}
+        # Every setting Setup shows (Preferences has the rest); each saves itself (/settings/set).
+        from app import settings_spec
+        settings = {k: get_setting(s, k, _config_static.DEFAULT_SETTINGS.get(k, "")) or
+                    _config_static.DEFAULT_SETTINGS.get(k, "") for k in settings_spec.SPEC}
+        settings.setdefault("ms_ocr_fps", "1.0")
+        if not settings.get("ms_ocr_fps"):
+            settings["ms_ocr_fps"] = "1.0"
+        if not settings.get("ms_ocr_max_frames"):
+            settings["ms_ocr_max_frames"] = "80"
         from app.multisong import pipeline as _msp
         ms_windows = _msp._shazam_pairs(s)  # [(window, stride), ...] for the UI
         from app.db.models import RawMention as _RM
@@ -1203,14 +1193,15 @@ def setup_llm_test():
     with get_session() as s:
         mode = get_setting(s, "llm_mode", "pure_only")
         if mode == "pure_only":
-            msg = "LLM mode is 'pure_only' — set it to local/api/auto in Settings to use the LLM."
+            msg = "The AI helper is off. Pick how to use it above, then test again."
         else:
             if mode in ("local", "auto"):
                 from app.llm import local_ollama
                 local_ollama.ensure_running()
             res = llm_resolve(s, "clean_query",
                               {"text": "300 memes in one song"}, difficulty=0.6)
-            msg = f"LLM test ({mode}): {res}" if res else f"LLM test ({mode}) returned nothing — check Ollama/API."
+            msg = (f"The AI helper answered: {res}" if res else
+                   "The AI helper didn't answer. Check that it's running (on this computer) or that a key is set (online).")
     return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
 
 
@@ -1447,65 +1438,17 @@ def setup_select(selected: list[int] = Form(default=[])):
     return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
 
 
-@app.post("/setup/settings")
-def setup_settings(request: Request,
-                   ig_strategy: str = Form(...), auto_add_enabled: str = Form(...),
-                   auto_add_threshold: str = Form(...), llm_mode: str = Form(...),
-                   llm_difficulty_threshold: str = Form(...),
-                   picker_stepdown: str = Form(...),
-                   pick_dup_bonus: str = Form(default="1.0"),
-                   pick_already_in_factor: str = Form(default="0.5"),
-                   others_mode: str = Form(default="threshold"),
-                   others_threshold: str = Form(default="0.01"),
-                   others_coverage: str = Form(default="0.5"),
-                   others_buffer: str = Form(default="0.1"),
-                   already_in_behavior: str = Form(...),
-                   skip_delay_mode: str = Form(...), skip_delay_value: str = Form(...),
-                   label_skip_after: str = Form(default="10"),
-                   llm_local_model: str = Form(default="qwen2.5:3b"),
-                   dedup_match_mode: str = Form(default="videoid"),
-                   ms_ocr_fps: str = Form(default="1.0"),
-                   ms_ocr_max_frames: str = Form(default="80"),
-                   ms_shazam_mode: str = Form(default="smart"),
-                   ms_gap_skip: str = Form(default="true"),
-                   ms_screen_enabled: str = Form(default="true"),
-                   ms_screen_gap_s: str = Form(default="30"),
-                   ms_auto_run: str = Form(default="true"),
-                   ms_auto_daily_limit: str = Form(default="10"),
-                   ms_auto_min_hit_rate: str = Form(default="0.1"),
-                   ms_win: list[str] = Form(default=[]),
-                   ms_stride: list[str] = Form(default=[])):
-    # Build the Shazam window/stride passes from the repeatable rows.
-    pairs = []
-    for w, st in zip(ms_win, ms_stride):
-        try:
-            wi, si = int(float(w)), int(float(st))
-        except (TypeError, ValueError):
-            continue
-        if wi > 0 and si > 0:
-            pairs.append([wi, si])
-    ms_shazam_windows = json.dumps(pairs or [[10, 5]])
+@app.post("/settings/shazam-passes")
+def settings_shazam_passes(request: Request, pairs: str = Form(...)):
+    """Setup > Multi-song finder > listening passes, saved whenever a row changes. `pairs` is
+    JSON [[clip_s, every_s], ...]. (The old one-big-form /setup/settings is gone: every setting
+    now saves itself through /settings/set.)"""
+    from fastapi.responses import JSONResponse
+    from app import settings_spec
+    try:
+        data = json.loads(pairs)
+    except ValueError:
+        data = []
     with get_session() as s:
-        for k, v in {
-            "ig_strategy": ig_strategy, "auto_add_enabled": auto_add_enabled,
-            "auto_add_threshold": auto_add_threshold, "llm_mode": llm_mode,
-            "llm_difficulty_threshold": llm_difficulty_threshold,
-            "picker_stepdown": picker_stepdown,
-            "pick_dup_bonus": pick_dup_bonus,
-            "pick_already_in_factor": pick_already_in_factor,
-            "others_mode": others_mode,
-            "others_threshold": others_threshold,
-            "others_coverage": others_coverage,
-            "others_buffer": others_buffer,
-            "already_in_behavior": already_in_behavior,
-            "skip_delay_mode": skip_delay_mode, "skip_delay_value": skip_delay_value,
-            "label_skip_after": label_skip_after,
-            "llm_local_model": llm_local_model, "dedup_match_mode": dedup_match_mode,
-            "ms_ocr_fps": ms_ocr_fps, "ms_ocr_max_frames": ms_ocr_max_frames,
-            "ms_shazam_windows": ms_shazam_windows,
-            "ms_shazam_mode": ms_shazam_mode, "ms_gap_skip": ms_gap_skip, "ms_screen_enabled": ms_screen_enabled,
-            "ms_screen_gap_s": ms_screen_gap_s, "ms_auto_run": ms_auto_run,
-            "ms_auto_daily_limit": ms_auto_daily_limit, "ms_auto_min_hit_rate": ms_auto_min_hit_rate,
-        }.items():
-            set_setting(s, k, v)
-    return RedirectResponse("/setup", status_code=303)
+        res = settings_spec.save_shazam_passes(s, data)
+    return JSONResponse(res, status_code=200 if res["ok"] else 400)

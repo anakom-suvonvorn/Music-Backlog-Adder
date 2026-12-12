@@ -14,17 +14,17 @@
 {% macro seg(key, options, current) %}
 <div class="seg pick" role="radiogroup">
   {% for val, text in options %}
-  <label class="{{ 'on' if current == val }}"><input type="radio" name="{{ key }}" value="{{ val }}" {{ "checked" if current == val }}>{{ text }}</label>
+  <label class="{{ 'on' if current == val }}"><input type="radio" name="{{ key }}" value="{{ val }}" data-setting {{ "checked" if current == val }}>{{ text }}</label>
   {% endfor %}
 </div>
 {% endmacro %}
 
 {# A number box. #}
 {% macro num(key, value, step="any", min=None, max=None) %}
-<input type="number" class="num-in" name="{{ key }}" value="{{ value }}" step="{{ step }}"{% if min is not none %} min="{{ min }}"{% endif %}{% if max is not none %} max="{{ max }}"{% endif %}>
+<input type="number" class="num-in" data-setting name="{{ key }}" value="{{ value }}" step="{{ step }}"{% if min is not none %} min="{{ min }}"{% endif %}{% if max is not none %} max="{{ max }}"{% endif %}>
 {% endmacro %}
 
 {# On / off. #}
 {% macro toggle(key, on) %}
-<label class="switch"><input type="checkbox" name="{{ key }}" value="true" data-off="false" {{ "checked" if on }}></label>
+<label class="switch"><input type="checkbox" name="{{ key }}" data-setting value="true" data-off="false" {{ "checked" if on }}></label>
 {% endmacro %}

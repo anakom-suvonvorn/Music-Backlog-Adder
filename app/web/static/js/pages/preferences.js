@@ -40,7 +40,7 @@ for (const m of /** @type {const} */ (["light", "dark"])) {
   if (rule) for (const [, k, v] of rule[1].matchAll(/--([\w-]+):(#[0-9A-Fa-f]{6})/g)) custom[m][k] = v;
 }
 
-form.addEventListener("setting-saved", (/** @type {any} */ e) => {
+document.addEventListener("setting-saved", (/** @type {any} */ e) => {
   const { key, value } = e.detail;
   if (key === "ui_mode") {
     root.dataset.modePref = value;
