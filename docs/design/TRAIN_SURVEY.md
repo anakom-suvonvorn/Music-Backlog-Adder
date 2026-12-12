@@ -68,3 +68,11 @@ Last updated: 2026-12-12. Templates `train.html` (108 lines), `train_label.html`
 - Emoji everywhere; the instructions are one long paragraph; the model table is jargon (AUC...);
   the filter form is a wide row of selects; buttons all look alike; song colours hard-coded.
 - This laptop has no GPU / training environment: Retrain and Train gap model are disabled here.
+
+## Owner's notes on the mock (2026-12-12) and what was done
+- Play/pause must be icons everywhere (were text in some mocks). Done across the board.
+- **Own audio player** (replaces the browser's): play/pause icon, time, seek bar, volume that slides out on hover (click = mute), **playback speed** button (0.5x-2x, remembered; the owner uses it). Same player on Review and labelling. The old menu's Download is dropped unless wanted.
+- No "no music" text on the timeline (grey only; short gaps can't fit text).
+- Detector view: no-music chance is a per-second curve (filled), song-change chance a line.
+- Labelling filter boxes shown (Order 8, Which videos 5, Length quick picks + from/to, Talk 4, Model's guess 3).
+- Explained: Model's guess = filter by the model's line (live threshold 0.326 in data/detector/model/meta.json, so ~33%), unscored videos drop out; Order = sort of what is left. Only known multi-song = `_known_multi()`: tagged "multiple not just one" or found by a multi-song run (harvest manifest).
