@@ -40,3 +40,44 @@ audio-player .speed .pop button { display: flex; width: 100%; justify-content: s
   background: none; padding: 5px 8px; font-weight: 500; }
 audio-player .speed .pop button.on { background: var(--soft); font-weight: 700; }
 audio-player .extra { margin-left: 2px; }
+
+/* ---- wave-timeline (static/js/wave-timeline.js) ------------------------------------------ */
+wave-timeline { display: block; position: relative; border-radius: 8px; overflow: hidden;
+  background: var(--bg); }
+wave-timeline canvas { display: block; width: 100%; touch-action: none; cursor: pointer; }
+wave-timeline[editable] canvas { cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; color: var(--muted); font-size: 12px; margin: 8px 0; }
+.legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.legend i.line { width: 2px; height: 12px; border-radius: 0; }
+.legend i.dash { width: 12px; height: 0; border-top: 2px dashed var(--warn); border-radius: 0; vertical-align: 3px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); }
+.switch input { appearance: none; width: 28px; height: 16px; border-radius: 8px; background: var(--line);
+  position: relative; cursor: pointer; margin: 0; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--panel); transition: left .12s; }
+.switch input:checked { background: var(--button); }
+.switch input:checked::after { left: 14px; }
+.switch input:disabled { opacity: .45; cursor: default; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.yt-video { margin-top: 8px; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: #000; }
+.yt-video iframe { width: 100%; height: 100%; border: 0; display: block; }
+kbd { font: 11px "JetBrains Mono", monospace; padding: 2px 6px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--panel); }
+
+/* ---- filter buttons (_ui/filters.html) ------------------------------------------------------ */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
+.fbox { position: relative; }
+.fbtn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel); font-weight: 500; font-size: 13px; cursor: pointer; }
+.fbtn b { font-weight: 700; }
+.fbtn .icon { width: 12px; height: 12px; color: var(--muted); }
+.fbtn.set { background: var(--soft); border-color: var(--accent); }
+label.fbtn input { margin: 0; }
+.fbox .pop { top: calc(100% + 6px); left: 0; }
+.fbox .opt { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.fbox .opt:hover { background: var(--raised); }
+.fbox .opt:has(input:checked) { background: var(--soft); font-weight: 700; }
+.fbox .opt input { margin: 0; }
+.fbox .presets { margin-bottom: 8px; gap: 4px; }
+.fbox .range-in input { width: 80px; }
+.fbox .range-in + .row { margin-top: 8px; justify-content: flex-end; }

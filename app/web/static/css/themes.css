@@ -50,3 +50,16 @@
   /* names the pages from before the rebuild still use */
   --ink:var(--text); --panel2:var(--raised);
 }
+
+/* Song colours (timelines, labelling, a run's parts): one per song number, 1..8 then repeat.
+   Areas are drawn see-through, dots and clip bars solid. Lighter in dark mode. */
+:root {
+  --song-1:#2E7D4F; --song-2:#3B6EA8; --song-3:#B07A1E; --song-4:#7A4FA0;
+  --song-5:#1F7A7A; --song-6:#A63D40; --song-7:#6B7A1E; --song-8:#A04F7A;
+  --curve-nomusic:#3B8FA8;
+}
+[data-mode="dark"] {
+  --song-1:#5CC28C; --song-2:#6FA0DA; --song-3:#E3AE4A; --song-4:#B28AD8;
+  --song-5:#4CC3C3; --song-6:#EC7A7D; --song-7:#B3C24C; --song-8:#E08AB8;
+  --curve-nomusic:#4CC3D9;
+}

@@ -41,6 +41,22 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePop(); });
 
+// Filter boxes: picking an option applies it at once; a preset fills a from-to range.
+document.addEventListener("change", (e) => {
+  const el = /** @type {HTMLInputElement} */ (e.target);
+  if (el.matches("[data-autosubmit]") && el.form) el.form.requestSubmit();
+});
+document.addEventListener("click", (e) => {
+  const b = /** @type {HTMLElement} */ (e.target).closest("[data-range]");
+  if (!b) return;
+  const [lo, hi] = (/** @type {HTMLElement} */ (b).dataset.range || "|").split("|");
+  const box = /** @type {HTMLElement} */ (b.closest(".pop"));
+  const ins = box.querySelectorAll("input[type=number]");
+  /** @type {HTMLInputElement} */ (ins[0]).value = lo;
+  /** @type {HTMLInputElement} */ (ins[1]).value = hi;
+  /** @type {HTMLInputElement} */ (ins[0]).form?.requestSubmit();
+});
+
 document.addEventListener("submit", (e) => {
   const form = /** @type {HTMLFormElement} */ (e.target);
   const q = form.dataset.confirm;

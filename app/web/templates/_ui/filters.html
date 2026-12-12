@@ -1,0 +1,47 @@
+{# Filter buttons (Figma: "How each labelling filter opens"; also Review's pool and the Dashboard).
+   Each is a button showing the current choice; it opens a small box, and picking an option
+   submits the surrounding form at once (data-autosubmit, ui.js). A filter that isn't at its
+   default is highlighted. All boxes live inside one <form>, so every value is always sent. #}
+{% from "_ui/icons.html" import icon %}
+
+{# One choice out of a list. options: {value: label}. #}
+{% macro choice(name, label, options, current, default=None) %}
+{% set id = "f-" ~ name %}
+<div class="fbox">
+  <button type="button" class="fbtn{{ ' set' if default is not none and current != default }}" data-pop="{{ id }}">
+    <span class="muted">{{ label }}</span> <b>{{ options.get(current, current) }}</b>{{ icon("chevron-down") }}</button>
+  <div class="pop" id="{{ id }}" hidden>
+    {% for k, v in options.items() %}
+    <label class="opt"><input type="radio" name="{{ name }}" value="{{ k }}" {{ 'checked' if k == current }} data-autosubmit> {{ v }}</label>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
+{# A from-to number range with quick presets. presets: [(label, lo, hi)]. #}
+{% macro range(name_lo, name_hi, label, lo, hi, unit, presets=[], step="1") %}
+{% set id = "f-" ~ name_lo %}
+{% set shown = ("any" if lo is none and hi is none else
+                (("%g" % lo) if lo is not none else "0") ~ "–" ~ (("%g" % hi) if hi is not none else "") ~ " " ~ unit) %}
+<div class="fbox">
+  <button type="button" class="fbtn{{ ' set' if lo is not none or hi is not none }}" data-pop="{{ id }}">
+    <span class="muted">{{ label }}</span> <b>{{ shown }}</b>{{ icon("chevron-down") }}</button>
+  <div class="pop" id="{{ id }}" hidden>
+    {% if presets %}<div class="row presets">
+      {% for p in presets %}<button type="button" class="sm" data-range="{{ p[1] }}|{{ p[2] }}">{{ p[0] }}</button>{% endfor %}
+    </div>{% endif %}
+    <div class="row nowrap range-in">
+      <input type="number" name="{{ name_lo }}" min="0" step="{{ step }}" placeholder="from" value="{{ '%g' % lo if lo is not none else '' }}">
+      <span class="muted">to</span>
+      <input type="number" name="{{ name_hi }}" min="0" step="{{ step }}" placeholder="to" value="{{ '%g' % hi if hi is not none else '' }}">
+      <span class="muted">{{ unit }}</span>
+    </div>
+    <div class="row"><button type="submit" class="primary sm">Apply</button></div>
+  </div>
+</div>
+{% endmacro %}
+
+{# An on/off filter shown as a checkbox button. #}
+{% macro toggle(name, label, on) %}
+<label class="fbtn{{ ' set' if on }}"><input type="checkbox" name="{{ name }}" value="1" {{ 'checked' if on }} data-autosubmit> {{ label }}</label>
+{% endmacro %}
