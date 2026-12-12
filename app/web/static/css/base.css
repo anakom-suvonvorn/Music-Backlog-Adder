@@ -8,7 +8,7 @@
    16px at a 1366px-wide window (the laptop the design was checked on), growing on big screens
    so a 2560px monitor looks like the laptop, not a small column. Narrow windows get the compact
    layout at the bottom of this file. */
-html { color-scheme: light; font-size: clamp(14px, calc(0.95vw + 3px), 24px); }
+html { color-scheme: light; font-size: clamp(14px, calc(0.88vw + 4px), 23px); }
 html[data-mode="dark"] { color-scheme: dark; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
