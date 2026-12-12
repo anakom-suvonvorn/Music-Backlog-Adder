@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-12._
+_Last updated: 2026-12-12 (D44)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -304,3 +304,18 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Context:** while redesigning Review, the owner asked whether tags belong on the rejected song (today: `rejection_tags` + `song_rejection_tags`, set only through Reject) or on the item. Answer: both, as two separate kinds.
 - **Decision:** keep **reject tags** exactly as today (why a detection was wrong; stored per rejected song; picked in the Reject panel). Add **item tags**: general labels on the item (link) itself, usable whether or not anything was rejected, shown and edited in the item's column on Review. The Tags page manages both kinds in two sections. Item tags also become a filter in Review's "Choose what to review" pool.
 - **Needs (not built yet):** a new item-tag table + link table (DB migration per CLAUDE.md), routes to add/remove, Tags page section, picker filter. Part of the UI rebuild, after the look is agreed.
+
+## D44. The UI rebuild stays server-rendered Jinja, reorganised into files and components (2026-12-12)
+- **Problem:** the whole UI is being rebuilt to the new design (Figma page "Step 2: site look", sections 3-11). The owner found the current front end hard to read and organise, and asked whether to switch to React or Svelte + TypeScript while everything is being redone anyway. Measured: all CSS in `base.html`, ~350 inline `style=""`, ~1,000 lines of JS pasted into 4 templates, all 73 routes in one 1,294-line `main.py`. A 5-advisor council (plus peer review) was run on the question.
+- **Decision:** keep D1 (FastAPI + Jinja, no build step, no JS framework, the server is the only source of truth) and fix the organisation:
+  - **CSS in static files** under `app/web/static/css/`: `themes.css` (the D42 colour variables, nothing else may hold a colour), `base.css` (page shell, type, buttons, forms), and one file per component.
+  - **Components as light-DOM custom elements**, one JS file each under `app/web/static/js/`, named like the tag: `<audio-player>` = `audio-player.js`. A page writes the tag; the file holds the class. `// @ts-check` + JSDoc types at the top so editors type-check without a compile step. Light DOM (no shadow DOM) so the shared CSS and theme variables apply.
+  - **Markup reuse** through Jinja macros/includes in `templates/_ui/`.
+  - **No-reload actions** (bins, tags, undo, keep) are small `fetch` POSTs to the same kind of readable route, which return JSON or an HTML fragment for just that row; nothing else on the page is touched, so the user's marks survive. Adds still only show "added" after the server says YouTube confirmed (D10/B11). No htmx/Alpine for now.
+  - **Each page is done when** it has no inline `style=""` and no inline `<script>` beyond a one-line data hand-off.
+  - **Routes split by page** into `app/web/routes/*.py` (FastAPI routers), so a button can be traced to its handler by file name.
+- **Reasoning:** the mess is where code lives, not the rendering technology; an SPA would add a second state store a Python owner must keep in sync, a Node build behind the pythonw launcher (stale `dist/`, blank pages), and a rewrite of all 73 POST/303 routes into an API, for features nobody asked for. Islands mixed into Jinja pages are the worst of both (a build step, and swaps around an island destroy its state).
+- **Alternatives:** Svelte + TS static SPA over a JSON API (typed contracts, phone/PWA later): rejected for now, see above. React: same, heavier. Jinja + Svelte islands: rejected. htmx: maybe later if one pattern repeats enough to pay for itself.
+- **Tradeoffs / gate:** custom elements are hand-written classes; the waveform timeline (draggable regions, shortcuts, playhead sync) is the hardest one. It is built first as the test. If it can't be kept readable, only that one widget may become a Vite-built island, recorded as a new D#.
+- **Acceptance test:** someone new can trace any button to its Python handler in under two minutes using file names and search.
+- **Preview mode** for building it: `MBA_PREVIEW=1` (`scripts/run_preview.py`, port 8079) runs a second copy on a database copy (`scripts/preview_db.py`) with no logins and no background work, next to the real app on 8077.

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import os
+
 # Project root = the folder that contains this app/ package.
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -16,6 +18,17 @@ CACHE_DIR = DATA_DIR / "cache"
 MULTISONG_DIR = DATA_DIR / "multisong"   # per-run artifacts (OCR frames, audio clips)
 SOURCES_DIR = DATA_DIR / "sources"       # imported source files (LINE/notes/obsidian)
 DB_PATH = DATA_DIR / "backlog.db"
+
+# Preview mode (MBA_PREVIEW=1, used by `.claude/launch.json` "preview"): a second copy of the app
+# for working on the pages while the real one runs. It reads a COPY of the database and keeps its
+# log and login files in data/_preview/, where there are none, so it can't reach YouTube or
+# Instagram and nothing it does touches real data. Run/media files are still read from the real
+# folders. Background work is skipped too (see main._startup). Refresh the copy with
+# `scripts/preview_db.py`.
+PREVIEW = os.environ.get("MBA_PREVIEW") == "1"
+PREVIEW_DIR = DATA_DIR / "_preview"
+if PREVIEW:
+    DB_PATH = PREVIEW_DIR / "backlog.db"
 
 # Auth material for the unofficial YouTube Music client (created during setup).
 # OAuth (durable, preferred) needs both a token file (oauth.json) and the OAuth
@@ -43,6 +56,16 @@ YTDLP_YOUTUBE_OPTS = {"js_runtimes": {"node": {}}}
 
 # Anthropic API key for the `api`/`auto` LLM path (env ANTHROPIC_API_KEY wins).
 ANTHROPIC_KEY_PATH = ROOT / "anthropic_key.txt"
+
+if PREVIEW:  # no logins in preview mode: point every secret at the (empty) preview folder
+    YTMUSIC_AUTH_PATH = PREVIEW_DIR / "browser_auth.json"
+    OAUTH_TOKEN_PATH = PREVIEW_DIR / "oauth.json"
+    OAUTH_CLIENT_PATH = PREVIEW_DIR / "oauth_client.json"
+    DATAAPI_CLIENT_PATH = PREVIEW_DIR / "dataapi_client.json"
+    DATAAPI_TOKEN_PATH = PREVIEW_DIR / "dataapi_token.json"
+    AUTO_COOKIE_PROFILE = PREVIEW_DIR / "yt_profile"
+    IG_COOKIES_PATH = PREVIEW_DIR / "instagram_cookies.txt"
+    ANTHROPIC_KEY_PATH = PREVIEW_DIR / "anthropic_key.txt"
 
 # The three "main" source files the user provided, with their parser kind.
 # Paths are relative to ROOT so the project stays portable.

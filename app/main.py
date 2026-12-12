@@ -87,6 +87,12 @@ async def _log_requests(request: Request, call_next):
 def _startup() -> None:
     _log().info("=== server startup ===")
     init_db()
+    from app import config as _cfg_start
+    if _cfg_start.PREVIEW:
+        # A second copy for working on the pages (config.PREVIEW): no worker, screener, Ollama or
+        # "mark interrupted runs failed": that would act on the real app's runs and files.
+        _log().info("preview mode: background work skipped")
+        return
     import threading
     from app.llm import local_ollama
     # If the LLM is enabled, make sure the local Ollama server is running.

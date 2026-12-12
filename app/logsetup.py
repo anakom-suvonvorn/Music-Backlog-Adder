@@ -17,7 +17,7 @@ from logging.handlers import RotatingFileHandler
 
 from app import config
 
-LOG_PATH = config.DATA_DIR / "app.log"
+LOG_PATH = (config.PREVIEW_DIR if config.PREVIEW else config.DATA_DIR) / "app.log"
 _logger: logging.Logger | None = None
 
 

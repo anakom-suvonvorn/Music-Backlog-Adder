@@ -4,14 +4,36 @@
     {
       "name": "webapp",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--port", "8077"],
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--port",
+        "8077"
+      ],
       "port": 8077
     },
     {
       "name": "guide-static",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "http.server", "8078", "--bind", "127.0.0.1", "--directory", "docs/guide"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8078",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "docs/guide"
+      ],
       "port": 8078
+    },
+    {
+      "name": "preview",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "scripts/run_preview.py"
+      ],
+      "port": 8079
     }
   ]
 }
