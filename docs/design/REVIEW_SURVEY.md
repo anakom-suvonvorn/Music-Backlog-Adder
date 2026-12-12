@@ -54,3 +54,11 @@ _Last updated: 2026-12-12. Source: `app/web/templates/review.html` (679 lines), 
 
 ## Where each item went (second mock, 2026-12-12)
 Figma page "Step 2: site look", section 3b (frames A-H). The checklist frame H maps every line above to A-G. Open question to the owner: keep tags on the rejected song (today) or move them to the item.
+
+## Owner's notes on the second mock (2026-12-12) and what was done
+- Single song: list every playlist directly (no "show all"). Done in A.
+- Pool: several bins at once (tick-any chips). Done in F. Item tags (D43) should also be a pool filter.
+- A song you added yourself: "Remove" (gone from the list) instead of "Discard" (greyed). Proposed in E; **check in code when building** what discarding a manually added song does today (`reject_<id>` works on any song).
+- "Want this video itself?" only for YouTube sources (an Instagram reel's audio can't go to YT Music). Fixed in E.
+- Panels (Reject, Search) open in place of the "Not the right song?" row; Cancel brings it back (frame I). "Show video" opens the same player under the play row; "+ N more" shows every playlist chip (frame J).
+- **Must fix in the rebuild:** Rabbit hole (and any bin button that keeps you on the item) currently reloads the page and wipes ticks/likes/notes. Do it without a reload (JSON endpoint, like the labelling page's Do-later button) so the page state stays.
