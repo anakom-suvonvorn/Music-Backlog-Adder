@@ -140,3 +140,13 @@ label.fbtn input { margin: 0; }
 .tags-on { gap: 0.25rem; margin: 0.25rem 0 2px; }
 .tags-on .chip { font-size: 0.6875rem; padding: 1px 0.5rem; }
 .acts form { margin: 0; }
+/* History */
+.history .time { font: 0.75rem "JetBrains Mono", monospace; color: var(--muted); width: 3rem; flex: none; }
+.history .chips { gap: 0.3rem; justify-content: flex-end; flex-wrap: wrap; max-width: 45%; }
+.history .chip.liked { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--accent); }
+.history .chip.liked svg { width: 0.75rem; height: 0.75rem; }
+.history .item.reverted .title { text-decoration: line-through; color: var(--muted); }
+@media (max-width: 980px) {
+  .history .chips { max-width: none; width: 100%; justify-content: flex-start; padding-left: 3.75rem; }
+  .item-title .title { white-space: normal; }
+}

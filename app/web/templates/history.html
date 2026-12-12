@@ -1,34 +1,37 @@
+{#- History (Figma "other pages"): every add, grouped under day headings. One row per song per
+    review action: several playlists and a Like collapse into one row (main.history).
+    Check / Undo for automatic adds waits until auto-add exists (nothing adds automatically yet). -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
+{% from "_ui/icons.html" import open_link, icon %}
+{% block title %}History{% endblock %}
 {% block body %}
-<style>
-  .pills { display:inline-flex; flex-wrap:wrap; gap:5px; vertical-align:middle; }
-  .pills .tag { background:var(--panel); }
-</style>
-<div class="panel">
-  <h1 style="margin-top:0">Add history</h1>
-  <p class="muted">Every add (manual + auto). Auto-added entries can be reviewed and reverted here.
-    A song added to several playlists in one review is shown as a single row.</p>
-  <table>
-    <tr><th>when</th><th>song</th><th>playlist(s)</th><th>mode</th><th>conf</th><th>action</th></tr>
-    {% for g in groups %}
-      <tr>
-        <td class="muted">{{ g.ts.strftime("%Y-%m-%d %H:%M") }}</td>
-        <td>{{ g.song.title }}{% if g.song.artist %} — {{ g.song.artist }}{% endif %}</td>
-        <td>
-          <span class="pills">
-            {% for name in g.playlists %}<span class="tag">{{ name }}</span>{% endfor %}
-          </span>
-          {% if g.playlists|length > 1 %}<span class="muted">· {{ g.playlists|length }} playlists</span>{% endif %}
-        </td>
-        <td><span class="tag">{{ g.mode }}</span></td>
-        <td>{{ "%.0f"|format(g.confidence*100) }}%</td>
-        <td>{{ g.action }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="6" class="muted">No adds yet.</td></tr>
-    {% endfor %}
-  </table>
-  {{ m.pager(pg, "/history?") }}
+<div class="page-head"><h1>History</h1><span class="count">{{ total }} adds</span></div>
+<p class="lead">Every song added to your playlists, newest first. A song added to several playlists at once, or
+  liked at the same time, is one row.</p>
+
+<div class="list history">
+  {% for g in groups %}
+  {% if g.day %}<div class="day">{{ g.day }}</div>{% endif %}
+  <div class="item{{ ' reverted' if g.action == 'reverted' }}">
+    <span class="time">{{ g.ts.strftime("%H:%M") }}</span>
+    <div class="grow">
+      <div class="row nowrap item-title">
+        <span class="title">{{ g.song.title }}{% if g.song.artist %} · {{ g.song.artist }}{% endif %}</span>
+        {% if g.song.ytmusic_url %}{{ open_link(g.song.ytmusic_url) }}{% endif %}
+      </div>
+      {% if g.source %}<div class="sub">From <a href="/review?link_id={{ g.link_id }}&force=1">{{ g.source.title }}</a></div>{% endif %}
+    </div>
+    <div class="row chips">
+      {% if g.action == "reverted" %}<span class="pill bad" title="It wasn't really in the playlist, so it went back to Review">Taken out</span>{% endif %}
+      {% for name in g.playlists %}<span class="chip">{{ name }}</span>{% endfor %}
+      {% if g.liked %}<span class="chip liked">{{ icon("heart") }}Liked</span>{% endif %}
+      {% if g.mode == "auto" %}<span class="pill warn">Automatic · {{ "%.0f"|format(g.confidence * 100) }}% sure</span>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="empty"><b>No adds yet.</b><br>Songs you add in Review show up here.</div>
+  {% endfor %}
 </div>
+{{ m.pager(pg, "/history?") }}
 {% endblock %}

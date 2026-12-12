@@ -525,12 +525,15 @@ def manual_retry():
 
 @app.get("/history", response_class=HTMLResponse)
 def history(request: Request, page: int = 1):
+    from datetime import date, timedelta
+    from app.web.items import item_views
     with get_session() as s:
         # One review action can add the same song to several playlists (a loop of
-        # commit-per-item adds, seconds apart). We collapse those consecutive rows into
-        # one entry, and we GROUP THE WHOLE HISTORY BEFORE PAGINATING — a single action's
-        # rows are adjacent in time, so paginating groups (not raw rows) guarantees they
-        # never get split across a page boundary. History is small (single-user), so
+        # commit-per-item adds, seconds apart), and "Like" is written as its own row (mode
+        # "like", playlist Liked Music). We collapse those rows into one entry (a like becomes
+        # a Liked chip on it), and we GROUP THE WHOLE HISTORY BEFORE PAGINATING: a single
+        # action's rows are adjacent in time, so paginating groups (not raw rows) guarantees
+        # they never get split across a page boundary. History is small (single-user), so
         # loading every row and grouping in Python is cheap.
         rows = s.execute(
             select(AddHistory, Song, Playlist)
@@ -541,20 +544,40 @@ def history(request: Request, page: int = 1):
         groups: list[dict] = []
         for h, song, pl in rows:
             g = groups[-1] if groups else None
-            if (g and g["song_id"] == h.song_id and g["action"] == h.action
-                    and g["mode"] == h.mode
+            if not (g and g["song_id"] == h.song_id and g["action"] == h.action
                     and abs((g["ts"] - h.timestamp).total_seconds()) <= 120):
-                g["playlists"].append(pl.name)
+                g = {"ts": h.timestamp, "song": song, "action": h.action, "mode": None,
+                     "confidence": h.confidence, "song_id": h.song_id, "playlists": [],
+                     "liked": False}
+                groups.append(g)
+            if h.mode == "like":
+                g["liked"] = True
             else:
-                groups.append({
-                    "ts": h.timestamp, "song": song, "action": h.action,
-                    "mode": h.mode, "confidence": h.confidence,
-                    "song_id": h.song_id, "playlists": [pl.name],
-                })
+                g["playlists"].append(pl.name)
+                g["mode"] = g["mode"] or h.mode
         pg = paging.paginate(len(groups), page)  # paginate GROUPS, not raw rows
         page_groups = groups[pg.offset:pg.offset + pg.per_page]
+
+        # Where each song came from (the item it was found in), for the line under its title.
+        song_ids = {g["song_id"] for g in page_groups}
+        link_of = {}
+        for sid, lk in s.execute(select(LinkSong.song_id, Link).join(Link, Link.id == LinkSong.link_id)
+                                 .where(LinkSong.song_id.in_(song_ids))).all():
+            link_of.setdefault(sid, lk)
+        views = item_views(s, list(link_of.values()))
+
+        today, last = date.today(), None
+        for g in page_groups:
+            g["source"] = views.get(link_of[g["song_id"]].id) if g["song_id"] in link_of else None
+            g["link_id"] = link_of[g["song_id"]].id if g["song_id"] in link_of else None
+            day = g["ts"].date()
+            if day != last:
+                words = day.strftime("%a %d %b %Y").replace(" 0", " ")
+                g["day"] = ("Today · " if day == today else
+                            "Yesterday · " if day == today - timedelta(days=1) else "") + words
+                last = day
         return TEMPLATES.TemplateResponse(request, "history.html",
-                                          {"groups": page_groups, "pg": pg})
+                                          {"groups": page_groups, "pg": pg, "total": len(groups)})
 
 
 # --- Rejected songs -------------------------------------------------------
