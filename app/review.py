@@ -743,6 +743,16 @@ def restore_song(s: Session, song_id: int) -> dict:
     return {"ok": True}
 
 
+def unrestore_song(s: Session, song_id: int) -> dict:
+    """Undo restore_song() straight after it (the Rejected page's Undo). Tags and note were
+    never touched by the restore, so only the status goes back."""
+    song = s.get(Song, song_id)
+    if not song or song.status != "resolved":
+        return {"ok": False, "error": "Nothing to undo."}
+    song.status = "rejected"
+    return {"ok": True}
+
+
 def ignore_link(s: Session, link_id: int) -> dict:
     """Permanently hide an item from review (reversible). The picker only shows
     'fetched' links, so flipping the status removes it from the pool."""

@@ -64,7 +64,12 @@ document.addEventListener("submit", (e) => {
   const form = /** @type {HTMLFormElement} */ (e.target);
   const q = form.dataset.confirm;
   if (q && !confirm(q)) { e.preventDefault(); return; }
-  if (form.dataset.inline !== undefined) { e.preventDefault(); inlineSubmit(form); }
+  if (form.dataset.inline !== undefined) { e.preventDefault(); inlineSubmit(form); return; }
+  // <form data-busy="Working…">: a slow action; say so on its button while the page loads.
+  if (form.dataset.busy) {
+    const b = /** @type {HTMLButtonElement | null} */ (form.querySelector("button[type=submit], button:not([type])"));
+    if (b) { b.textContent = form.dataset.busy; setTimeout(() => { b.disabled = true; }, 0); }
+  }
 });
 
 /**

@@ -478,7 +478,7 @@ def _after_add(source_id: int | None, link_id: int | None, out: dict):
 # --- Manual bin -----------------------------------------------------------
 
 @app.get("/manual", response_class=HTMLResponse)
-def manual_bin(request: Request, tab: str = "retryable", page: int = 1):
+def manual_bin(request: Request, tab: str = "retryable", page: int = 1, msg: str | None = None):
     with get_session() as s:
         retry_q = select(Link).where(Link.fetch_status == "needs_manual",
                                      Link.resolution_exhausted.is_(False))
@@ -493,20 +493,32 @@ def manual_bin(request: Request, tab: str = "retryable", page: int = 1):
             active_q.order_by(Link.times_mentioned.desc(), Link.id)
             .offset(pg.offset).limit(pg.per_page)
         ).all()
+        from app.web.items import item_views
         return TEMPLATES.TemplateResponse(
             request, "manual.html",
-            {"items": items, "pg": pg, "tab": tab,
+            {"items": items, "views": item_views(s, list(items)), "pg": pg, "tab": tab, "msg": msg,
              "retry_total": retry_total, "exh_total": exh_total},
         )
 
 
 @app.post("/manual/retry")
 def manual_retry():
+    def waiting() -> int:
+        with get_session() as s:
+            return s.scalar(select(func.count()).select_from(Link).where(
+                Link.fetch_status == "needs_manual", Link.resolution_exhausted.is_(False))) or 0
+
     def _job():
         with get_session() as s:
             return resolve_pending(s, limit=500, include_retryable=True)
+    before = waiting()
     workers.run_exclusive(_job)  # serialized with the worker (no double-resolve)
-    return RedirectResponse("/manual", status_code=303)
+    after = waiting()
+    from app.web.nav import forget_counts
+    forget_counts()
+    msg = (f"Tried {before} again: {before - after} now have a song (they're in Review), {after} still need you."
+           if before else "Nothing to try again.")
+    return RedirectResponse(f"/manual?msg={quote(msg)}", status_code=303)
 
 
 # --- History --------------------------------------------------------------
@@ -566,23 +578,41 @@ def rejected_page(request: Request, page: int = 1, msg: str | None = None,
         rows = s.execute(
             rows_q.order_by(Song.id.desc()).offset(pg.offset).limit(pg.per_page)
         ).all()
-        items = [{"song": sg, "link": lk, "tags": review.tags_for_song(s, sg.id)}
+        from app.web.items import item_views
+        views = item_views(s, [lk for _, lk in rows])
+        items = [{"song": sg, "link": lk, "v": views[lk.id], "tags": review.tags_for_song(s, sg.id)}
                  for sg, lk in rows]
+        all_rejected = s.scalar(select(func.count()).select_from(Song).where(Song.status == "rejected")) or 0
+        tag_counts = dict(s.execute(
+            select(SongRejectionTag.tag_id, func.count()).join(Song, Song.id == SongRejectionTag.song_id)
+            .where(Song.status == "rejected").group_by(SongRejectionTag.tag_id)).all())
         return TEMPLATES.TemplateResponse(request, "rejected.html",
-                                          {"items": items, "pg": pg, "msg": msg,
-                                           "all_tags": review.list_tags(s), "cur_tag": tag})
+                                          {"items": items, "pg": pg, "msg": msg, "all_rejected": all_rejected,
+                                           "all_tags": review.list_tags(s), "tag_counts": tag_counts,
+                                           "cur_tag": tag})
 
 
 @app.post("/rejected/restore")
-def rejected_restore(song_id: int = Form(...), link_id: int | None = Form(default=None),
+def rejected_restore(request: Request, song_id: int = Form(...), link_id: int | None = Form(default=None),
                      open_it: int = Form(default=0)):
     """`open_it` (Restore & review) jumps straight to the item instead of waiting for the
-    picker to draw it."""
+    picker to draw it. Plain Restore can be sent in the background (ui.js data-inline)."""
+    from fastapi.responses import JSONResponse
     with get_session() as s:
-        review.restore_song(s, song_id)
+        res = review.restore_song(s, song_id)
+    if _inline(request) and not open_it:
+        return JSONResponse({**res, "undo": {"url": "/rejected/undo-restore", "fields": {"song_id": song_id}}})
     if open_it and link_id:
         return RedirectResponse(f"/review?link_id={link_id}", status_code=303)
     return RedirectResponse("/rejected", status_code=303)
+
+
+@app.post("/rejected/undo-restore")
+def rejected_undo_restore(request: Request, song_id: int = Form(...)):
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        res = review.unrestore_song(s, song_id)
+    return JSONResponse(res) if _inline(request) else RedirectResponse("/rejected", status_code=303)
 
 
 @app.post("/rejected/redetect")

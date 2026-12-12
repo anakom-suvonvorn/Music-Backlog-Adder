@@ -135,3 +135,8 @@ label.fbtn input { margin: 0; }
 .tabs a { padding: 8px 12px; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs a:hover { text-decoration: none; color: var(--text); }
 .tabs a.on { color: var(--text); border-bottom-color: var(--button); }
+.tag-filter { margin-bottom: 12px; gap: 6px; }
+.tag-filter a.pill:hover { text-decoration: none; filter: brightness(.96); }
+.tags-on { gap: 4px; margin: 4px 0 2px; }
+.tags-on .chip { font-size: 11px; padding: 1px 8px; }
+.acts form { margin: 0; }
