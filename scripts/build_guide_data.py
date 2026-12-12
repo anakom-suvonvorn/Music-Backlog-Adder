@@ -99,8 +99,12 @@ def routes() -> list[dict]:
             kind = "page"
         else:
             kind = "data"
+        try:   # routes live in app/web/routes/*.py since D46; record which file
+            file = Path(inspect.getsourcefile(fn)).resolve().relative_to(ROOT).as_posix()
+        except (TypeError, ValueError):
+            file = None
         out.append({"path": r.path, "methods": methods, "fn": fn.__name__, "kind": kind,
-                    "doc": first_para(fn.__doc__), "line": line, "templates": templates})
+                    "doc": first_para(fn.__doc__), "line": line, "file": file, "templates": templates})
     assert src  # main.py exists
     return out
 

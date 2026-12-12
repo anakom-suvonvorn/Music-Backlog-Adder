@@ -143,7 +143,7 @@
   G.widgets.table(document.getElementById("routes-table"), [
     { key: "path", label: "URL", render: (r) => `<code>${G.esc(r.methods.join("/"))} ${G.esc(r.path)}</code>`, text: (r) => r.methods.join(" ") + " " + r.path },
     { key: "kind", label: "Kind", render: (r) => `<span class="chip ${chip[r.kind] || ""}">${r.kind}</span>` },
-    { key: "fn", label: "Function (main.py line)", render: (r) => `<code>${G.esc(r.fn)}</code> <span class="muted small">:${r.line ?? ""}</span>` + (r.templates.length ? `<div class="small muted">→ ${r.templates.map(G.esc).join(", ")}</div>` : "") , text: (r) => r.fn + " " + r.templates.join(" ") },
+    { key: "fn", label: "Function (file:line)", render: (r) => `<code>${G.esc(r.fn)}</code> <span class="muted small">${G.esc((r.file || "").replace("app/web/routes/", "routes/"))}:${r.line ?? ""}</span>` + (r.templates.length ? `<div class="small muted">→ ${r.templates.map(G.esc).join(", ")}</div>` : "") , text: (r) => r.fn + " " + r.templates.join(" ") },
     { key: "doc", label: "What it says about itself", render: (r) => G.esc(r.doc || "") },
   ], rows, { placeholder: "Filter routes: e.g. review, train, progress, POST" });
 })();

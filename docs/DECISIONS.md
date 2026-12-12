@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-13 (D45)._
+_Last updated: 2026-12-13 (D46)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -333,4 +333,14 @@ whose snooze ends soonest; Skip then walks through the bin instead of repeating 
 songs, so they open in the multi-song form to search and add by hand.
 **Also:** Rabbit hole on Review saves without a reload (`/review/bin` answers JSON when sent by fetch), fixing "Rabbit
 hole wipes my ticks".
+
+## D46. Routes split out of main.py into one module per area (2026-12-13)
+**Context:** `app/main.py` had grown to ~1,500 lines holding every route (D44 planned the split after the UI rebuild).
+**Decision:** `app/web/routes/{system,dashboard,review,bins,multisong,train,tags,settings}.py`, each with an
+`APIRouter`; `shared.py` holds `TEMPLATES` (and its Jinja filters/globals) and the helpers several use (`_inline`,
+`_review_url`, `_with_params`). `main.py` keeps only the app, file mounts, request logging, startup and
+`include_router`. The code of each route was moved unchanged (a script cut main.py by route); checked: the same 90 routes
+before and after, no undefined names (symtable), every page 200 in preview. Paths that used `__file__` now use
+`config.ROOT` or the templates folder explicitly. `from app.main import TEMPLATES` still works.
+**Where new routes go:** the module for that area; a new area gets a new module added to the list in main.py.
 

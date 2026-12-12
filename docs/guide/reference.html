@@ -49,7 +49,7 @@
   W.table(document.getElementById("routes-t"), [
     { key: "path", label: "URL", render: (r) => `<code>${G.esc(r.methods.join("/"))} ${G.esc(r.path)}</code>`, text: (r) => r.methods.join(" ") + " " + r.path },
     { key: "kind", label: "Kind", render: (r) => `<span class="chip ${chip[r.kind]}">${r.kind}</span>` },
-    { key: "fn", label: "Function", render: (r) => r.fn ? `<code>${G.esc(r.fn)}</code> <span class="small muted">main.py:${r.line}</span>` : "" },
+    { key: "fn", label: "Function", render: (r) => r.fn ? `<code>${G.esc(r.fn)}</code> <span class="small muted">${G.esc((r.file || "app/main.py").replace("app/web/routes/", "routes/"))}:${r.line}</span>` : "" },
     { key: "doc", label: "Description", render: (r) => G.esc(r.doc) + (r.templates.length ? `<div class="small muted">renders ${r.templates.map(G.esc).join(", ")}</div>` : "") },
   ], G.routes || [], { placeholder: "Filter routes" });
   W.table(document.getElementById("tables-t"), [
