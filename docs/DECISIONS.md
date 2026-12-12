@@ -299,3 +299,8 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Decision (colours):** a Preferences place in the app (Setup or its own page) with (1) **light / dark** mode, (2) a **colour preset** picker, starting with Tomato (Ink & Tomato) and Lime (Black & Lime), and (3) a **Custom** section that edits the underlying colours directly (background, surface, text, muted text, accent/primary, lines...). A preset only fills in those same values, so Custom shows and edits exactly what the picker sets. The whole site reads its colours from these variables (no hardcoded colours in templates).
 - **Later, maybe:** a "style" option (e.g. simple / detailed logo and matching look). Explicitly a far-future idea.
 - **Open:** the name question (keep "Music Backlog Adder" in the header, or shorter).
+
+## D43. Two kinds of tags: reject tags (on the song) and item tags (on the item) (2026-12-12)
+- **Context:** while redesigning Review, the owner asked whether tags belong on the rejected song (today: `rejection_tags` + `song_rejection_tags`, set only through Reject) or on the item. Answer: both, as two separate kinds.
+- **Decision:** keep **reject tags** exactly as today (why a detection was wrong; stored per rejected song; picked in the Reject panel). Add **item tags**: general labels on the item (link) itself, usable whether or not anything was rejected, shown and edited in the item's column on Review. The Tags page manages both kinds in two sections. Item tags also become a filter in Review's "Choose what to review" pool.
+- **Needs (not built yet):** a new item-tag table + link table (DB migration per CLAUDE.md), routes to add/remove, Tags page section, picker filter. Part of the UI rebuild, after the look is agreed.
