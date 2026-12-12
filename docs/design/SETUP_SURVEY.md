@@ -70,3 +70,7 @@ source/add, verify-added, select-playlists, settings). Every item below needs a 
 - One very long page mixing connection, data, maintenance and ~30 settings in one form; jargon
   (stepdown, dedup, OCR, stride, pure_only, cookie_manual); emoji; "Stage 1 / Stage 2" split across
   the page; Auth method far from the YouTube Music status; Preferences (theme, D42) needs a home.
+
+## Owner's notes on the mock (2026-12-12)
+- Reconnect code step gets a Copy button. Done.
+- "Instagram strategy" / max_scrape: checked, never built (`app/resolve/instagram.py` falls back to fingerprint + caption), so the choice is dropped from the UI.
