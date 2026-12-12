@@ -36,7 +36,7 @@ def kind_label(kind: str | None) -> str:
 
 
 THEMES = ("tomato", "lime")
-MODES = ("light", "dark")
+MODES = ("light", "dark", "system")   # system = follow the computer (static/js/mode.js)
 # The colour names Preferences > Custom colours can override (themes.css documents each).
 CUSTOM_KEYS = ("bg", "panel", "raised", "line", "text", "muted", "accent", "button", "button-text",
                "soft", "good", "warn", "bad")
@@ -71,17 +71,29 @@ def forget_counts() -> None:
     _cache["at"] = 0.0
 
 
+def custom_colours(raw: str | None) -> dict:
+    """The ui_custom_colours setting as {"light": {name: colour}, "dark": {...}}: your own colours
+    are kept per mode, since a dark background makes no sense in light mode. An older flat
+    {name: colour} counts for both modes."""
+    try:
+        data = json.loads(raw or "{}")
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    if not ({"light", "dark"} & data.keys()):
+        data = {"light": data, "dark": data}
+    return {m: {k: v for k, v in (data.get(m) or {}).items() if k in CUSTOM_KEYS and _is_colour(v)}
+            for m in ("light", "dark")}
+
+
 def theme() -> dict:
-    """{theme, mode, custom: {name: colour}} from the settings table."""
+    """{theme, mode, custom: {"light": {name: colour}, "dark": {...}}} from the settings table."""
     with get_session() as s:
         t = get_setting(s, "ui_theme", "tomato") or "tomato"
         m = get_setting(s, "ui_mode", "light") or "light"
-        try:
-            custom = json.loads(get_setting(s, "ui_custom_colours", "{}") or "{}")
-        except ValueError:
-            custom = {}
-    return {"theme": t if t in THEMES else "tomato", "mode": m if m in MODES else "light",
-            "custom": {k: v for k, v in custom.items() if k in CUSTOM_KEYS and _is_colour(v)}}
+        custom = custom_colours(get_setting(s, "ui_custom_colours", "{}"))
+    return {"theme": t if t in THEMES else "tomato", "mode": m if m in MODES else "light", "custom": custom}
 
 
 def _is_colour(v) -> bool:

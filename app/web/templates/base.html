@@ -6,20 +6,19 @@
 {%- from "_ui/logo.html" import logo -%}
 {%- set frame = ui_frame(request) -%}
 <!DOCTYPE html>
-<html lang="en" data-theme="{{ frame.theme.theme }}" data-mode="{{ frame.theme.mode }}">
+<html lang="en" data-theme="{{ frame.theme.theme }}" data-mode="{{ 'light' if frame.theme.mode == 'system' else frame.theme.mode }}" data-mode-pref="{{ frame.theme.mode }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Music Backlog Adder{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script src="/static/js/mode.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/static/css/themes.css">
   <link rel="stylesheet" href="/static/css/base.css">
   <link rel="stylesheet" href="/static/css/components.css">
-  {%- if frame.theme.custom %}
-  <style>:root[data-theme] { {% for k, v in frame.theme.custom.items() %}--{{ k }}:{{ v }}; {% endfor %}}</style>
-  {%- endif %}
+  <style id="custom-colours">{% for m, cols in frame.theme.custom.items() if cols %}:root[data-mode="{{ m }}"] { {% for k, v in cols.items() %}--{{ k }}:{{ v }}; {% endfor %}} {% endfor %}</style>
   {% block head %}{% endblock %}
 </head>
 <body>

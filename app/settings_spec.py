@@ -1,0 +1,99 @@
+"""What each runtime setting may hold, and saving one setting at a time (D44 UI rebuild).
+
+Preferences and Setup save every setting the moment it changes (POST /settings/set), so each value
+is checked here first: a choice must be one of its options, a number must parse and sit inside its
+range. Before this, Setup saved its one big form without checking anything.
+"""
+from __future__ import annotations
+
+import json
+
+from sqlalchemy.orm import Session
+
+from app.db.session import set_setting
+
+BOOL = ("true", "false")
+
+# key: ("choice", options) | ("number", lo, hi) | ("whole", lo, hi) | ("text", max_len)
+SPEC: dict[str, tuple] = {
+    # Preferences: the look
+    "ui_theme": ("choice", ("tomato", "lime")),
+    "ui_mode": ("choice", ("light", "dark", "system")),
+    # Preferences: how the app behaves
+    "already_in_behavior": ("choice", ("confirm", "skip")),
+    "picker_stepdown": ("number", 0.0, 0.99),
+    "pick_dup_bonus": ("number", 0.0, 10.0),
+    "pick_already_in_factor": ("number", 0.01, 1.0),   # never 0: a song must still be able to come up
+    "skip_delay_mode": ("choice", ("items", "minutes", "off")),
+    "skip_delay_value": ("whole", 0, 100000),
+    "label_skip_after": ("whole", 0, 10000),
+    "others_mode": ("choice", ("threshold", "coverage")),
+    "others_threshold": ("number", 0.0, 0.5),
+    "others_coverage": ("number", 0.05, 1.0),
+    "others_buffer": ("number", 0.0, 1.0),
+    # Setup
+    "dedup_match_mode": ("choice", ("videoid", "videoid_name")),
+    "auto_add_enabled": ("choice", BOOL),
+    "auto_add_threshold": ("number", 0.0, 1.0),
+    "llm_mode": ("choice", ("pure_only", "local", "api", "auto")),
+    "llm_difficulty_threshold": ("number", 0.0, 1.0),
+    "llm_local_model": ("text", 100),
+    "ms_ocr_fps": ("number", 0.1, 10.0),
+    "ms_ocr_max_frames": ("whole", 1, 1000),
+    "ms_shazam_mode": ("choice", ("smart", "exhaustive")),
+    "ms_gap_skip": ("choice", BOOL),
+    "ms_screen_enabled": ("choice", BOOL),
+    "ms_screen_gap_s": ("whole", 1, 86400),
+    "ms_auto_run": ("choice", BOOL),
+    "ms_auto_daily_limit": ("whole", 0, 10000),
+    "ms_auto_min_hit_rate": ("number", 0.0, 1.0),
+}
+
+
+def check(key: str, value: str) -> tuple[str | None, str | None]:
+    """(clean value, None) or (None, why it can't be saved)."""
+    spec = SPEC.get(key)
+    if not spec:
+        return None, "That setting can't be changed here."
+    value = (value or "").strip()
+    kind = spec[0]
+    if kind == "choice":
+        return (value, None) if value in spec[1] else (None, "That isn't one of the options.")
+    if kind == "text":
+        return (value, None) if 0 < len(value) <= spec[1] else (None, "Fill this in (it can't be empty).")
+    try:
+        n = float(value)
+    except ValueError:
+        return None, "That needs to be a number."
+    lo, hi = spec[1], spec[2]
+    if kind == "whole":
+        if n != int(n):
+            return None, "That needs to be a whole number."
+        n = int(n)
+    if not lo <= n <= hi:
+        return None, f"Pick a number from {lo:g} to {hi:g}."
+    return (str(n) if kind == "whole" else f"{n:g}"), None
+
+
+def save(s: Session, key: str, value: str) -> dict:
+    clean, why = check(key, value)
+    if why:
+        return {"ok": False, "error": why}
+    set_setting(s, key, clean)
+    return {"ok": True, "value": clean}
+
+
+def save_shazam_passes(s: Session, pairs: list) -> dict:
+    """The Shazam window passes: [[window_s, stride_s], ...], each a whole number of seconds > 0."""
+    clean = []
+    for p in pairs or []:
+        try:
+            w, st = int(float(p[0])), int(float(p[1]))
+        except (TypeError, ValueError, IndexError):
+            continue
+        if 0 < w <= 120 and 0 < st <= 120:
+            clean.append([w, st])
+    if not clean:
+        return {"ok": False, "error": "Keep at least one pass (for example 10 s clips every 5 s)."}
+    set_setting(s, "ms_shazam_windows", json.dumps(clean))
+    return {"ok": True, "value": clean}

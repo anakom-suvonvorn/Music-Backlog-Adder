@@ -1062,6 +1062,52 @@ def item_tag(request: Request, link_id: int = Form(...), tag_id: int | None = Fo
     return RedirectResponse(f"/review?link_id={link_id}", status_code=303)
 
 
+@app.get("/preferences", response_class=HTMLResponse)
+def preferences_page(request: Request):
+    """How the app looks (light/dark, theme, your own colours) and behaves for you (review
+    picking, snoozing, labelling, the Dashboard chart). Everything saves as it changes."""
+    from app.web.nav import CUSTOM_KEYS
+    keys = ["already_in_behavior", "picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
+            "skip_delay_mode", "skip_delay_value", "label_skip_after", "others_mode",
+            "others_threshold", "others_coverage", "others_buffer"]
+    with get_session() as s:
+        vals = {k: get_setting(s, k, _config_static.DEFAULT_SETTINGS.get(k, "")) for k in keys}
+    return TEMPLATES.TemplateResponse(request, "preferences.html", {"v": vals, "colour_keys": CUSTOM_KEYS})
+
+
+@app.post("/settings/set")
+def settings_set(request: Request, key: str = Form(...), value: str = Form(default="")):
+    """Save one setting (Preferences and Setup save each as it changes). Picking a colour theme
+    also drops your own colours, so the theme shows as it is (Preferences says so)."""
+    from fastapi.responses import JSONResponse
+    from app import settings_spec
+    with get_session() as s:
+        res = settings_spec.save(s, key, value)
+        if res.get("ok") and key == "ui_theme":
+            set_setting(s, "ui_custom_colours", "{}")
+    if _inline(request):
+        return JSONResponse(res, status_code=200 if res["ok"] else 400)
+    back = request.headers.get("referer") or "/preferences"
+    return RedirectResponse(back if back.startswith(str(request.base_url)) else "/preferences", status_code=303)
+
+
+@app.post("/preferences/colour")
+def preferences_colour(request: Request, key: str = Form(...), mode: str = Form(...), value: str = Form(default="")):
+    """Your own colour for one theme variable in one mode; an empty value puts the theme's back."""
+    from fastapi.responses import JSONResponse
+    from app.web.nav import CUSTOM_KEYS, _is_colour, custom_colours
+    if key not in CUSTOM_KEYS or mode not in ("light", "dark") or (value and not _is_colour(value)):
+        return JSONResponse({"ok": False, "error": "That isn't a colour this page can set."}, status_code=400)
+    with get_session() as s:
+        cols = custom_colours(get_setting(s, "ui_custom_colours", "{}"))
+        if value:
+            cols[mode][key] = value
+        else:
+            cols[mode].pop(key, None)
+        set_setting(s, "ui_custom_colours", json.dumps(cols))
+    return JSONResponse({"ok": True, "custom": cols})
+
+
 @app.get("/ignored", response_class=HTMLResponse)
 def ignored_page(request: Request, page: int = 1):
     with get_session() as s:

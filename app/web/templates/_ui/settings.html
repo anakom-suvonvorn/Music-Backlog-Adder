@@ -1,0 +1,30 @@
+{#- One setting per row, saved the moment it changes (static/js/settings.js posts it to
+    /settings/set and shows "Saved" or the reason it couldn't be saved). Used by Preferences
+    and Setup. Wrap rows in <form data-settings>. -#}
+
+{# A row: the name and a short hint on the left, the control on the right (caller). #}
+{% macro row(label, hint=None, key=None) %}
+<div class="set-row"{% if key %} data-row="{{ key }}"{% endif %}>
+  <div class="set-text"><span class="set-name">{{ label }}</span>{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</div>
+  <div class="set-ctl">{{ caller() }}<span class="saved" aria-live="polite"></span></div>
+</div>
+{% endmacro %}
+
+{# Pick one of a few: options = [(value, label), ...]. #}
+{% macro seg(key, options, current) %}
+<div class="seg pick" role="radiogroup">
+  {% for val, text in options %}
+  <label class="{{ 'on' if current == val }}"><input type="radio" name="{{ key }}" value="{{ val }}" {{ "checked" if current == val }}>{{ text }}</label>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{# A number box. #}
+{% macro num(key, value, step="any", min=None, max=None) %}
+<input type="number" class="num-in" name="{{ key }}" value="{{ value }}" step="{{ step }}"{% if min is not none %} min="{{ min }}"{% endif %}{% if max is not none %} max="{{ max }}"{% endif %}>
+{% endmacro %}
+
+{# On / off. #}
+{% macro toggle(key, on) %}
+<label class="switch"><input type="checkbox" name="{{ key }}" value="true" data-off="false" {{ "checked" if on }}></label>
+{% endmacro %}
