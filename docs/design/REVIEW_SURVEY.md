@@ -51,3 +51,6 @@ _Last updated: 2026-12-12. Source: `app/web/templates/review.html` (679 lines), 
 6. Show "already saved" on a detection, and several detections.
 7. Skip / Do later / Rabbit hole looked like plain text: make them buttons. **Ignore was missing.**
 8. Songs must play in the page; a compact play row that expands to the full video is welcome.
+
+## Where each item went (second mock, 2026-12-12)
+Figma page "Step 2: site look", section 3b (frames A-H). The checklist frame H maps every line above to A-G. Open question to the owner: keep tags on the rejected song (today) or move them to the item.
