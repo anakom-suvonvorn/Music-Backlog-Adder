@@ -8,7 +8,7 @@
    16px at a 1366px-wide window (the laptop the design was checked on), growing on big screens
    so a 2560px monitor looks like the laptop, not a small column. Narrow windows get the compact
    layout at the bottom of this file. */
-html { color-scheme: light; font-size: clamp(14px, 1.17vw, 26px); }
+html { color-scheme: light; font-size: clamp(14px, calc(0.95vw + 3px), 24px); }
 html[data-mode="dark"] { color-scheme: dark; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
@@ -164,7 +164,7 @@ th { font-size: 0.6875rem; letter-spacing: .06em; font-weight: 600; color: var(-
 .pop {
   position: absolute; z-index: 20; min-width: 13.75rem; background: var(--panel);
   border: 1px solid var(--line); border-radius: 0.625rem; padding: 0.75rem;
-  box-shadow: 0 0.5rem 1.5rem var(--shade);
+  /* no shadow: the owner finds glows odd (2026-12-12) */
 }
 .pop[hidden] { display: none; }
 

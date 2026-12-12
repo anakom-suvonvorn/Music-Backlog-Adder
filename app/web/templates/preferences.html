@@ -25,7 +25,7 @@
     <div class="theme-cards" role="radiogroup">
       {% for t, label in (("tomato", "Tomato"), ("lime", "Lime")) %}
       <label class="theme-card{{ ' on' if th.theme == t }}" data-theme="{{ t }}" data-mode="{{ 'dark' }}">
-        <input type="radio" name="ui_theme" value="{{ t }}" {{ "checked" if th.theme == t }}>
+        <input type="radio" name="ui_theme" value="{{ t }}" data-setting {{ "checked" if th.theme == t }}>
         <span class="theme-preview">{{ logo() }}<i class="d1"></i><i class="d2"></i><i class="d3"></i></span>
         <span class="theme-name">{{ label }} <span class="in-use">in use</span></span>
       </label>

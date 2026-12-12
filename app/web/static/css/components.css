@@ -100,7 +100,7 @@ label.fbtn input { margin: 0; }
 .secrow .join { background: none; color: var(--muted); font-weight: 500; padding: 2px 0.375rem; }
 #summary { margin: 0.625rem 0; font-weight: 600; }
 .sticky-bar { position: sticky; bottom: 0.75rem; display: flex; gap: 0.625rem; align-items: center;
-  border-color: var(--good); box-shadow: 0 0.375rem 1.25rem var(--shade); }
+  border-color: var(--line); }
 .sticky-bar .grow { flex: 1; }
 
 /* ---- segmented choice (e.g. Logs: 200 / 400 / 1500) ----------------------------------------- */
