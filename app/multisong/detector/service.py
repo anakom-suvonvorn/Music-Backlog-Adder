@@ -475,6 +475,33 @@ def ensure_audio_async(link_id: int) -> str:
     return "fetching"
 
 
+def waveform(mel: np.ndarray) -> dict:
+    """The drawn waveform for a timeline: loudness per 0.25 s bar, scaled 0..1 (from the log-mel
+    features), plus the audio's length. Used by the labelling page and a run's details."""
+    step = max(1, int(round(0.25 / features.FRAME_S)))
+    energy = mel.mean(axis=1)
+    n = energy.size // step
+    pooled = energy[: n * step].reshape(n, step).mean(axis=1) if n else np.zeros(0)
+    if pooled.size:
+        pooled = (pooled - pooled.min()) / max(float(pooled.max() - pooled.min()), 1e-6)
+    return {"duration": mel.shape[0] * features.FRAME_S, "energy": [round(float(v), 3) for v in pooled],
+            "energy_step": step * features.FRAME_S}
+
+
+def file_waveform(audio: Path) -> dict | None:
+    """waveform() for any audio file, cached next to it as <name>.wave.json (a multi-song run
+    keeps its media.mp3; the timeline on its details page needs this)."""
+    import json
+    if not audio.exists():
+        return None
+    cache = audio.with_suffix(".wave.json")
+    if cache.exists() and cache.stat().st_mtime >= audio.stat().st_mtime:
+        return json.loads(cache.read_text(encoding="utf-8"))
+    out = waveform(features.from_file(str(audio)))
+    cache.write_text(json.dumps(out), encoding="utf-8")
+    return out
+
+
 def label_page_data(s: Session, link_id: int) -> dict:
     """Waveform-ish energy, the model's boundary curve, and any fingerprinted segments, for
     the click-to-mark timeline. Computed from the stored features or the fetched audio."""
@@ -494,14 +521,7 @@ def label_page_data(s: Session, link_id: int) -> dict:
     if s.scalar(select(AudioFacts.id).where(AudioFacts.link_id == link_id)) is None:
         record_audio_facts(s, link_id, mel)
         s.commit()
-    step = max(1, int(round(0.25 / features.FRAME_S)))
-    energy = mel.mean(axis=1)
-    n = energy.size // step
-    pooled = energy[: n * step].reshape(n, step).mean(axis=1) if n else np.zeros(0)
-    if pooled.size:
-        pooled = (pooled - pooled.min()) / max(float(pooled.max() - pooled.min()), 1e-6)
-    out.update(duration=mel.shape[0] * features.FRAME_S, energy=[round(float(v), 3) for v in pooled],
-               energy_step=step * features.FRAME_S, probs=[], cuts=[], p_multi=None)
+    out.update(waveform(mel), probs=[], cuts=[], p_multi=None)
     if model.available():
         res = model.predict_mel(mel, link_text(link))
         out.update(probs=[round(float(v), 3) for v in res["probs"]], probs_step=res["step_s"],

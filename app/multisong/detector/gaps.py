@@ -140,7 +140,8 @@ def no_music_track(mel: np.ndarray, probs: np.ndarray | None) -> np.ndarray:
 
 
 def find_gaps(mel: np.ndarray) -> dict:
-    """{ranges: [(start, end)], silence: [...], model: version or None}. Uses silence alone until
+    """{ranges: [(start, end)], silence: [...], model: version or None, probs: the model's chance
+    of no music per second, or None}. Uses silence alone until
     a model has been trained. Only ever covers the analysed part of a long video."""
     quiet = silence_mask(mel)
     mask = quiet.copy()
@@ -149,4 +150,4 @@ def find_gaps(mel: np.ndarray) -> dict:
     if probs is not None and probs.size:
         mask = mask | (probs[: mask.size] >= m["threshold"])
     return {"ranges": ranges_from(mask), "silence": ranges_from(quiet),
-            "model": m["version"] if m else None}
+            "model": m["version"] if m else None, "probs": probs}

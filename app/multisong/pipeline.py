@@ -237,7 +237,13 @@ def _smart_shazam(s: Session, m: dict, run_dir: str, set_prog) -> tuple[list, li
             "segments": [[round(a, 1), round(b, 1)] for a, b in segments],
             "gaps": [[round(a, 1), round(b, 1)] for a, b in gap_info["ranges"]],
             "gap_model": gap_info["model"],
-            "windows_used": len(all_windows), "model": pred["version"]}
+            "windows_used": len(all_windows), "model": pred["version"],
+            # The detector's curves, so the run's page can draw them on its timeline (a few
+            # hundred numbers): chance of a song change every probs_step s, chance of no music
+            # every second. Runs before 2026-12-12 don't have them.
+            "curves": {"probs": [round(float(v), 3) for v in pred["probs"]], "probs_step": pred["step_s"],
+                       "gap_probs": [] if gap_info.get("probs") is None
+                       else [round(float(v), 3) for v in gap_info["probs"]]}}
     return results, all_windows, info
 
 

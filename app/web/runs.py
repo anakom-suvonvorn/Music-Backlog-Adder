@@ -27,7 +27,15 @@ def short_summary(summary: str | None) -> str:
         n, new = int(m.group(1)), int(m.group(2))
         return f"{n} song{'' if n == 1 else 's'} found, {new} new"
     if s.lower().startswith("download failed"):
-        why = re.sub(r"^download failed:\s*(ERROR:\s*)?(\[\w+\]\s*[\w-]+:\s*)?", "", s, flags=re.I)
+        low = s.lower()
+        for needle, plain in (("timed out", "the site took too long to answer"),
+                              ("requested format is not available", "that video format isn't available"),
+                              ("private video", "the video is private"),
+                              ("video unavailable", "the video is unavailable"),
+                              ("login", "the site wants a login"), ("429", "the site said too many requests")):
+            if needle in low:
+                return f"Download failed: {plain}"
+        why = re.sub(r"^download failed:\s*(ERROR:\s*)?(\[\w+\]\s*([\w-]+:\s*|Got error:\s*)?)?", "", s, flags=re.I)
         why = re.sub(r"\.?\s*Use --list-formats.*$", "", why).strip()
         return f"Download failed: {why[:1].lower() + why[1:] if why else 'unknown reason'}"
     s = s.replace("windows", "clips")
@@ -46,3 +54,137 @@ def when(dt: datetime | None) -> str:
         return f"yesterday {t}"
     fmt = "%d %b" if d.year == today.year else "%d %b %Y"
     return f"{dt.strftime(fmt).lstrip('0')}, {t}"
+
+
+# ---- a run's details page ----------------------------------------------------------------
+
+def clock(t: float | None) -> str:
+    """Seconds as m:ss (or h:mm:ss)."""
+    t = int(round(t or 0))
+    h, m, s = t // 3600, (t // 60) % 60, t % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def took(ms) -> str:
+    """How long a step took: "0.8 s", "42.5 s", "8 min 30 s"."""
+    sec = (float(ms) if ms not in (None, "") else 0.0) / 1000
+    if sec < 60:
+        return f"{sec:.1f} s"
+    m, s = divmod(int(round(sec)), 60)
+    return f"{m} min {s} s" if s else f"{m} min"
+
+
+def _clips(windows: list[dict], segments: list[list[float]]) -> list[dict]:
+    """The Shazam clips with what the timeline and list need: which part each belongs to (the
+    part holding its middle), which try it was for that part, and a lane so overlapping clips
+    don't cover each other in the timeline's top strip."""
+    out, tries, lanes = [], {}, []
+    for w in windows:
+        a, b = float(w.get("start") or 0), float(w.get("end") or 0)
+        mid = (a + b) / 2
+        part = next((i for i, (s0, s1) in enumerate(segments) if s0 <= mid < s1), None)
+        if part is None and segments:  # in a skipped gap or past the end: the nearest part
+            part = min(range(len(segments)), key=lambda i: min(abs(mid - segments[i][0]), abs(mid - segments[i][1])))
+        tries[part] = tries.get(part, 0) + 1
+        lane = next((i for i, end in enumerate(lanes) if end <= a), None)
+        if lane is None:
+            lanes.append(b); lane = len(lanes) - 1
+        else:
+            lanes[lane] = b
+        r = w.get("result") or {}
+        out.append({"start": a, "end": b, "part": part, "try": tries[part], "lane": lane,
+                    "hit": bool(r.get("title")), "title": r.get("title"), "artist": r.get("artist"),
+                    "clip": w.get("clip"), "sweep": bool(w.get("win_s") and w.get("stride_s")),
+                    "when": f"{clock(a)}–{clock(b)}"})
+    return out
+
+
+def _shazam(st: dict) -> dict:
+    inp, art = st.get("input") or {}, st.get("artifacts") or {}
+    mode = inp.get("mode") or "exhaustive"
+    segments = inp.get("segments") or []
+    clips = _clips(art.get("windows") or [], segments)
+    chips = []
+    smart = mode.startswith("smart") and bool(segments)
+    if smart:
+        chips.append(f"{len(segments)} part{'' if len(segments) == 1 else 's'}")
+        chips.append("10 s clips")
+    if not smart or mode == "smart+fallback":
+        chips += [f"{p[0]} s / {p[1]} s" for p in (inp.get("pairs") or [])]
+    gaps = [f"{clock(a)}–{clock(b)}" for a, b in (inp.get("gaps") or [])]
+    p_multi = inp.get("p_multi")
+    return {"mode": {"smart": "Smart", "smart+fallback": "Smart, then every clip"}.get(mode, "Every clip"),
+            "smart": smart, "chips": chips, "gaps": gaps, "model": inp.get("model"),
+            "p_multi": None if p_multi is None else round(p_multi * 100),
+            "clips": clips, "has_curves": bool(inp.get("curves")),
+            "timeline": {"parts": segments, "gaps": inp.get("gaps") or [], "cuts": inp.get("cuts") or [],
+                         "clips": [{k: c[k] for k in ("start", "end", "part", "lane", "hit")} for c in clips],
+                         **({"probs": inp["curves"].get("probs"), "probsStep": inp["curves"].get("probs_step"),
+                             "gapProbs": inp["curves"].get("gap_probs")} if inp.get("curves") else {})}}
+
+
+SOURCES = {"ocr": "on-screen text", "shazam": "Shazam", "comments": "comments", "combined": "combined",
+           "caption": "caption", "title": "title"}
+
+
+def steps(trace: list[dict]) -> list[dict]:
+    """Each trace step as {n, kind, name, took, ...} in plain words (pipeline.py writes them)."""
+    out = []
+    for i, st in enumerate(trace, 1):
+        kind, inp, outp = st.get("step"), st.get("input") or {}, st.get("output") or {}
+        v: dict = {"n": i, "kind": kind, "took": took(st.get("duration_ms"))}
+        if kind == "download":
+            rows = [("Title", outp.get("title")), ("Uploader", outp.get("uploader")),
+                    ("Length", clock(outp["duration"]) if outp.get("duration") else None),
+                    ("Caption", outp.get("caption"))]
+            v.update(name="Download", rows=[r for r in rows if r[1]], error=outp.get("error") if isinstance(outp, dict) else None,
+                     raw=None if isinstance(outp, dict) else str(outp))
+        elif kind == "comments":
+            cs = outp.get("comments") or []
+            v.update(name=f"Comments ({len(cs) if cs else 'none'})", comments=cs, error=outp.get("error"),
+                     source=outp.get("source"))
+        elif kind == "ocr":
+            frames = (st.get("artifacts") or {}).get("frames") or []
+            per = outp.get("per_frame") or outp.get("by_frame") or outp.get("segments") or {}
+            fps = inp.get("fps") or 1
+            rate = "1 per second" if fps == 1 else f"{fps:g} per second"
+            v.update(name=f"On-screen text ({inp.get('frames', len(frames))} frames, {rate}, up to {inp.get('max_frames', '?')}; "
+                          f"{len(frames)} had text, {'all ' if len(per) == len(frames) and per else ''}{len(per)} sent to the AI)",
+                     frames=[{"img": f.get("img"), "t": clock(f.get("t")), "texts": f.get("texts") or []} for f in frames],
+                     sent=per)
+        elif kind == "shazam":
+            v.update(_shazam(st))
+            v["name"] = f"Listening with Shazam ({len(v['clips'])} clip{'' if len(v['clips']) == 1 else 's'})"
+        elif kind == "auto_guard":
+            held = bool(outp.get("held"))
+            v.update(name="Automatic-run check", held=held, windows=inp.get("windows"), recognised=inp.get("recognised"),
+                     heard=inp.get("songs_heard"), floor=round((inp.get("floor") or 0) * 100),
+                     candidates=outp.get("candidates"))
+        elif st.get("llm_model") is not None or kind and kind.startswith("llm"):
+            model = (st.get("llm_model") or "").removesuffix("-20251001")
+            v.update(kind="llm", name=f"AI combines everything ({model})" if kind == "llm_combine_final" else f"AI: {kind}",
+                     songs=[{**sg, "source": SOURCES.get(sg.get("source"), sg.get("source") or ""),
+                             "pct": round((sg.get("confidence") or 0) * 100)} for sg in st.get("songs") or []],
+                     reasoning=st.get("reasoning"), asked=st.get("llm_input") or "", answer=st.get("llm_output") or "")
+        else:
+            v.update(name=str(kind), raw=str({k: st.get(k) for k in ("input", "output")}))
+        out.append(v)
+    return out
+
+
+def found_songs(songs: list, result: dict, held: bool = False) -> list[dict]:
+    """Songs found: the Song rows the run made (with whether YouTube Music has them), plus any
+    the AI concluded that never became a song: held back by the automatic-run check, or no
+    YouTube Music match was found."""
+    rows = [{"title": sg.title, "artist": sg.artist, "pct": round((sg.confidence or 0) * 100),
+             "on_ytm": bool(sg.ytmusic_video_id), "url": sg.ytmusic_url} for sg in songs]
+    why = "held back, not added" if held else "not found on YouTube Music"
+    for r in rows:
+        r["why"] = why if not r["on_ytm"] else ""
+    have = {(sg.title or "").casefold() for sg in songs}
+    for sg in result.get("songs") or []:
+        t = (sg.get("title") or "").strip()
+        if t and not any(t.casefold() in h or h in t.casefold() for h in have if h):
+            rows.append({"title": t, "artist": sg.get("artist"), "pct": round((sg.get("confidence") or 0) * 100),
+                         "on_ytm": False, "url": None, "why": why})
+    return rows

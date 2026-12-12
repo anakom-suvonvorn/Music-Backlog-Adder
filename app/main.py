@@ -759,9 +759,24 @@ def multisong_debug(request: Request, run_id: int):
                    Song.status != "superseded")
         ).all()
         embed = review.embed_for_link(link)
-        return TEMPLATES.TemplateResponse(request, "multisong_debug.html",
-                                          {"run": run, "link": link, "trace": trace,
-                                           "result": result, "songs": songs, "embed": embed})
+        from app.web import runs as runview
+        from app.web.items import item_views
+        media = _config_static.MULTISONG_DIR / str(run.id) / "media.mp3"
+        return TEMPLATES.TemplateResponse(request, "multisong_debug.html", {
+            "run": run, "link": link, "embed": embed, "v": item_views(s, [link])[link.id],
+            "status": runview.status_of(run.status, run.summary), "summary": runview.short_summary(run.summary),
+            "found": runview.found_songs(songs, result, held=runview.status_of(run.status, run.summary)[0] == "Held back"), "reasoning": result.get("reasoning"),
+            "steps": runview.steps(trace), "media": media.exists()})
+
+
+@app.get("/multisong/{run_id}/timeline")
+def multisong_timeline(run_id: int):
+    """The whole-video waveform of a run's kept audio, for the timeline in its Shazam step
+    (computed once, then cached next to the audio)."""
+    from fastapi.responses import JSONResponse
+    from app.multisong.detector import service as det_service
+    wave = det_service.file_waveform(_config_static.MULTISONG_DIR / str(run_id) / "media.mp3")
+    return JSONResponse(wave or {"error": "This run's audio wasn't kept."}, status_code=200 if wave else 404)
 
 
 @app.post("/multisong/run")
