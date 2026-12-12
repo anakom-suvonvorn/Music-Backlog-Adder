@@ -873,3 +873,22 @@ def set_note(s: Session, link_id: int, note: str) -> dict:
         return {"ok": False}
     link.user_note = note
     return {"ok": True}
+
+
+def remove_from_bin(s: Session, bin_id: int) -> dict:
+    """Take an entry out of its bin. Kept as status "removed" (not deleted) so the page's Undo
+    can put it back exactly as it was; everything else only reads "open" entries."""
+    b = s.get(Bin, bin_id)
+    if not b or b.status != "open":
+        return {"ok": False, "error": "That entry isn't in the bin any more."}
+    b.status = "removed"
+    return {"ok": True, "bin_id": b.id, "kind": b.kind}
+
+
+def undo_bin_remove(s: Session, bin_id: int) -> dict:
+    """Undo remove_from_bin()."""
+    b = s.get(Bin, bin_id)
+    if not b or b.status != "removed":
+        return {"ok": False, "error": "Nothing to undo."}
+    b.status = "open"
+    return {"ok": True, "bin_id": b.id}

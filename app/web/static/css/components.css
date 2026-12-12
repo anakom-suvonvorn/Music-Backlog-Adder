@@ -117,3 +117,21 @@ label.fbtn input { margin: 0; }
 .log-day { opacity: .6; margin: 6px 0 2px; }
 .lv-warning, .lv-warn { color: var(--code-warn); }
 .lv-error, .lv-critical { color: var(--code-bad); }
+
+/* ---- item rows (_ui/item.html) -------------------------------------------------------------- */
+.kind.k-yt_video, .kind.k-yt_shorts, .kind.k-yt_music { background: var(--bad-soft); color: var(--bad); }
+.kind.k-ig_reel, .kind.k-ig_post { background: color-mix(in srgb, var(--song-4) 14%, var(--panel)); color: var(--song-4); }
+.kind.k-text { background: color-mix(in srgb, var(--song-2) 14%, var(--panel)); color: var(--song-2); }
+.kind.k-spotify { background: var(--good-soft); color: var(--good); }
+.item-title .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .note { color: var(--text); }
+.item .when { text-align: right; font-size: 13px; white-space: nowrap; }
+.item .when .label { margin: 0; font-size: 10px; }
+.item .acts { display: flex; gap: 6px; align-items: center; }
+.item.removed { background: var(--raised); color: var(--muted); }
+.item.removed .grow { font-size: 13px; }
+.page-head .count { color: var(--muted); font-size: 14px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tabs a { padding: 8px 12px; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { text-decoration: none; color: var(--text); }
+.tabs a.on { color: var(--text); border-bottom-color: var(--button); }

@@ -1,28 +1,25 @@
+{#- Ignored (Figma section 8): items you never want to see in Review. Restore works without a
+    reload and can be undone. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
+{% from "_ui/item.html" import kind_pill, item_main %}
+{% block title %}Ignored{% endblock %}
 {% block body %}
-<div class="panel">
-  <h1 style="margin-top:0">Ignored items</h1>
-  <p class="muted">Items you permanently skipped (never show in review). Restore one
-     to send it back to the review pool.</p>
-  <table>
-    <tr><th>kind</th><th>item</th><th>sent</th><th></th></tr>
-    {% for l in items %}
-      <tr>
-        <td>{{ l.kind }}</td>
-        <td>{% if l.canonical_url %}<a href="{{ l.canonical_url }}" target="_blank">{{ l.canonical_url[:60] }}</a>{% else %}{{ l.text_key }}{% endif %}</td>
-        <td>×{{ l.times_mentioned }}</td>
-        <td>
-          <form method="post" action="/ignored/restore" style="margin:0">
-            <input type="hidden" name="link_id" value="{{ l.id }}">
-            <button type="submit">↩ Restore</button>
-          </form>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="4" class="muted">Nothing ignored.</td></tr>
-    {% endfor %}
-  </table>
-  {{ m.pager(pg, "/ignored?") }}
+<div class="page-head"><h1>Ignored</h1><span class="count">{{ pg.total }} items</span></div>
+<p class="lead">Items you never want to see in Review. Restore sends one back to the review pool.</p>
+<div class="list">
+  {% for l in items %}
+  <div class="item">
+    {{ kind_pill(l.kind) }}
+    {{ item_main(views[l.id]) }}
+    <form method="post" action="/ignored/restore" data-inline="Restored {title}: it's back in the review pool." data-title="{{ views[l.id].title }}">
+      <input type="hidden" name="link_id" value="{{ l.id }}">
+      <button type="submit">Restore</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="empty"><b>Nothing ignored.</b><br>Items you press "Ignore" on in Review end up here.</div>
+  {% endfor %}
 </div>
+{{ m.pager(pg, "/ignored?") }}
 {% endblock %}

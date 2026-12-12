@@ -612,19 +612,40 @@ def bins_page(request: Request, tab: str = "do_later", page: int = 1):
             .where(Bin.kind == kind, Bin.status == "open")
             .order_by(Bin.priority.desc(), Bin.id.desc()).offset(pg.offset).limit(pg.per_page)
         ).all()
-        items = [{"bin": b, "link": lk} for b, lk in rows]
+        from app.web.items import item_views
+        views = item_views(s, [lk for _, lk in rows])
+        items = [{"bin": b, "link": lk, "v": views[lk.id]} for b, lk in rows]
         return TEMPLATES.TemplateResponse(request, "bins.html", {
             "items": items, "pg": pg, "tab": kind,
             "do_later_total": do_later_total, "rabbit_total": rabbit_total})
 
 
+def _inline(request: Request) -> bool:
+    """True when a page sent the form in the background (ui.js data-inline, D44): answer with
+    JSON for that one row instead of a 303 back to the page."""
+    return request.headers.get("x-requested-with") == "fetch"
+
+
 @app.post("/bins/remove")
-def bins_remove(bin_id: int = Form(...), tab: str = Form(default="do_later")):
+def bins_remove(request: Request, bin_id: int = Form(...), tab: str = Form(default="do_later")):
+    from fastapi.responses import JSONResponse
+    from app.web.nav import forget_counts
     with get_session() as s:
-        b = s.get(Bin, bin_id)
-        if b:
-            s.delete(b)
+        res = review.remove_from_bin(s, bin_id)
+    forget_counts()
+    if _inline(request):
+        return JSONResponse({**res, "undo": {"url": "/bins/undo-remove", "fields": {"bin_id": bin_id}}})
     return RedirectResponse(f"/bins?tab={tab}", status_code=303)
+
+
+@app.post("/bins/undo-remove")
+def bins_undo_remove(request: Request, bin_id: int = Form(...)):
+    from fastapi.responses import JSONResponse
+    from app.web.nav import forget_counts
+    with get_session() as s:
+        res = review.undo_bin_remove(s, bin_id)
+    forget_counts()
+    return JSONResponse(res) if _inline(request) else RedirectResponse("/bins", status_code=303)
 
 
 @app.get("/multisong", response_class=HTMLResponse)
@@ -923,14 +944,27 @@ def ignored_page(request: Request, page: int = 1):
             select(Link).where(Link.fetch_status == "ignored")
             .order_by(Link.times_mentioned.desc(), Link.id).offset(pg.offset).limit(pg.per_page)
         ).all()
-        return TEMPLATES.TemplateResponse(request, "ignored.html", {"items": items, "pg": pg})
+        from app.web.items import item_views
+        return TEMPLATES.TemplateResponse(request, "ignored.html", {
+            "items": items, "views": item_views(s, list(items)), "pg": pg})
 
 
 @app.post("/ignored/restore")
-def ignored_restore(link_id: int = Form(...)):
+def ignored_restore(request: Request, link_id: int = Form(...)):
+    from fastapi.responses import JSONResponse
     with get_session() as s:
-        review.restore_link(s, link_id)
+        res = review.restore_link(s, link_id)
+    if _inline(request):
+        return JSONResponse({**res, "undo": {"url": "/ignored/undo-restore", "fields": {"link_id": link_id}}})
     return RedirectResponse("/ignored", status_code=303)
+
+
+@app.post("/ignored/undo-restore")
+def ignored_undo_restore(request: Request, link_id: int = Form(...)):
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        res = review.ignore_link(s, link_id)
+    return JSONResponse(res) if _inline(request) else RedirectResponse("/ignored", status_code=303)
 
 
 # --- Setup ----------------------------------------------------------------

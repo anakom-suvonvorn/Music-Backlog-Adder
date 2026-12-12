@@ -1,43 +1,38 @@
+{#- Do later and Rabbit hole (Figma section 8). One page, two bins; the sidebar links each.
+    Remove works without a reload (ui.js data-inline) and can be undone. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
+{% from "_ui/item.html" import kind_pill, item_main, when %}
+{% set rabbit = tab == "rabbit_hole" %}
+{% set name = "Rabbit hole" if rabbit else "Do later" %}
+{% block title %}{{ name }}{% endblock %}
 {% block body %}
-<div class="panel">
-  <h1 style="margin-top:0">Bins</h1>
-  <p class="muted">Items you set aside. <b>Do later</b> = handle in a focused pass.
-     <b>Rabbit-hole</b> = explore related music later. "Review" jumps straight to the item.
-     A Do-later item leaves the bin by itself once you finish it in review (nothing left to decide, or ignored);
-     rabbit-hole items stay until you remove them.</p>
-  <div class="row" style="gap:8px">
-    <a class="btn {{ 'primary' if tab != 'rabbit_hole' }}" href="/bins?tab=do_later">🕒 Do later ({{ do_later_total }})</a>
-    <a class="btn {{ 'primary' if tab == 'rabbit_hole' }}" href="/bins?tab=rabbit_hole">🐇 Rabbit-hole ({{ rabbit_total }})</a>
-  </div>
+<div class="page-head">
+  <h1>{{ name }}</h1><span class="count">{{ rabbit_total if rabbit else do_later_total }} items</span>
 </div>
+<p class="lead">{% if rabbit %}Music to explore later: related songs, artists, playlists. Stays until you remove it.
+  (The real rabbit-hole explorer is a later feature with its own page.)
+  {% else %}Items to handle in a focused pass. An item leaves by itself once you finish it in Review (nothing left to
+  decide, or ignored).{% endif %}</p>
 
-<div class="panel">
-  <table>
-    <tr><th>kind</th><th>item</th><th>sent</th><th>note</th><th></th></tr>
-    {% for it in items %}
-      {% set link = it.link %}
-      <tr>
-        <td>{{ link.kind }}</td>
-        <td>{% if link.canonical_url %}<a href="{{ link.canonical_url }}" target="_blank">{{ link.canonical_url[:55] }}</a>{% else %}{{ link.text_key }}{% endif %}</td>
-        <td>×{{ link.times_mentioned }}</td>
-        <td class="muted">{{ it.bin.note or "" }}</td>
-        <td>
-          <div class="row" style="gap:6px">
-            <a class="btn primary" href="/review?link_id={{ link.id }}">Review</a>
-            <form method="post" action="/bins/remove" style="margin:0">
-              <input type="hidden" name="bin_id" value="{{ it.bin.id }}">
-              <input type="hidden" name="tab" value="{{ tab }}">
-              <button type="submit">Remove</button>
-            </form>
-          </div>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="5" class="muted">This bin is empty.</td></tr>
-    {% endfor %}
-  </table>
-  {{ m.pager(pg, "/bins?tab=" ~ tab ~ "&") }}
+<div class="list">
+  {% for it in items %}
+  <div class="item">
+    {{ kind_pill(it.link.kind) }}
+    {{ item_main(it.v, it.bin.note) }}
+    {{ when("In " ~ name ~ " since", it.bin.created_at.strftime("%d %b %Y").lstrip("0")) }}
+    <div class="acts">
+      <a class="btn" href="/review?link_id={{ it.link.id }}">Review</a>
+      <form method="post" action="/bins/remove" data-inline="Removed {title} from {{ name }}." data-title="{{ it.v.title }}">
+        <input type="hidden" name="bin_id" value="{{ it.bin.id }}">
+        <input type="hidden" name="tab" value="{{ tab }}">
+        <button type="submit" class="link">Remove</button>
+      </form>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty"><b>{{ name }} is empty.</b><br>Press "{{ name }}" on an item in Review to put it here.</div>
+  {% endfor %}
 </div>
+{{ m.pager(pg, "/bins?tab=" ~ tab ~ "&") }}
 {% endblock %}

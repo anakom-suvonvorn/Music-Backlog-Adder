@@ -1,0 +1,24 @@
+{# One item in a list (bin pages, History): kind pill, real title + open-original icon, a line of
+   facts, an optional note, then whatever the caller puts on the right ({{ caller() }}).
+   `v` is one entry of web/items.item_views(). #}
+{% from "_ui/icons.html" import open_link %}
+
+{% macro kind_pill(kind) -%}
+<span class="kind k-{{ kind }}">{{ kind|kind }}</span>
+{%- endmacro %}
+
+{% macro item_main(v, note=None) %}
+<div class="grow">
+  <div class="row nowrap item-title">
+    <span class="title">{% if v.is_text %}"{{ v.title }}"{% else %}{{ v.title }}{% endif %}</span>
+    {% if v.url %}{{ open_link(v.url) }}{% endif %}
+  </div>
+  <div class="sub">{% if v.channel %}{{ v.channel }} · {% endif %}sent {{ v.sent }}×{% if v.first_sent %} · first sent {{ v.first_sent }}{% endif %}{% if v.sources %} · {{ v.sources|join(", ") }}{% endif %}</div>
+  {% if note %}<div class="sub note">Note: {{ note }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{# A right-hand date column: small caps label over a date. #}
+{% macro when(label, date) %}
+<div class="when"><span class="label">{{ label }}</span>{{ date }}</div>
+{% endmacro %}

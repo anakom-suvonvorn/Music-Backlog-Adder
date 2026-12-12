@@ -63,8 +63,51 @@ document.addEventListener("click", (e) => {
 document.addEventListener("submit", (e) => {
   const form = /** @type {HTMLFormElement} */ (e.target);
   const q = form.dataset.confirm;
-  if (q && !confirm(q)) e.preventDefault();
+  if (q && !confirm(q)) { e.preventDefault(); return; }
+  if (form.dataset.inline !== undefined) { e.preventDefault(); inlineSubmit(form); }
 });
+
+/**
+ * <form data-inline="Removed {title} from Do later." data-title="Idol · YOASOBI">: sends the form
+ * in the background and replaces its row (the closest .item) with that message and an Undo
+ * button. The server answers {ok, error?, undo: {url, fields}} (main._inline). Nothing else on the
+ * page changes, so whatever you marked elsewhere stays.
+ * @param {HTMLFormElement} form
+ */
+async function inlineSubmit(form) {
+  const row = /** @type {HTMLElement} */ (form.closest(".item") || form);
+  const before = row.innerHTML;
+  const btns = form.querySelectorAll("button");
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    const res = await post(form.action, form);
+    if (res.ok === false) throw new Error(res.error || "That didn't work.");
+    const msg = (form.dataset.inline || "Done.").replace("{title}", form.dataset.title || "it");
+    row.classList.add("removed");
+    row.innerHTML = "";
+    const text = document.createElement("div");
+    text.className = "grow";
+    text.textContent = msg;
+    row.append(text);
+    if (res.undo) {
+      const undo = document.createElement("button");
+      undo.type = "button"; undo.className = "link"; undo.textContent = "Undo";
+      undo.addEventListener("click", async () => {
+        undo.disabled = true;
+        try {
+          await post(res.undo.url, res.undo.fields);
+          row.classList.remove("removed");
+          row.innerHTML = before;
+          row.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+        } catch (err) { undo.disabled = false; text.textContent = String(/** @type {Error} */ (err).message); }
+      });
+      row.append(undo);
+    }
+  } catch (err) {
+    btns.forEach((b) => { b.disabled = false; });
+    alert(/** @type {Error} */ (err).message);
+  }
+}
 
 /**
  * POST without reloading the page. `body` is a form element or a plain object.
