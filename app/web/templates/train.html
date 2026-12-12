@@ -1,108 +1,113 @@
+{#- Train (Figma section 9): one card per model the app learns from your decisions. Results in
+    plain words first; the per-approach numbers fold away under "Details". A running training's
+    log updates live (pages/train.js). -#}
 {% extends "base.html" %}
+{% set APPROACH = {
+  "novelty baseline (no neural)": "Simple sound rules",
+  "caption text only": "Caption words only",
+  "novelty + caption": "Sound rules + caption",
+  "neural clip head": "Network: whole clip",
+  "neural boundary head (noisy-OR)": "Network: song changes",
+  "neural both heads": "Network alone",
+  "stack: neural + novelty + caption": "Network + rules + caption",
+  "stack + no-music features (D31)": "… + no-music signs",
+  "chosen: mlp + caption + length": "Final formula (in use)",
+} %}
+{% macro pct(x) %}{{ "%.0f"|format(x * 100) }}%{% endmacro %}
+{% macro day(stamp) %}{% set d = stamp[:10].split("-") %}{% if d|length == 3 %}{{ d[2]|int }} {{ ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d[1]|int - 1] }} {{ d[0] }}{% else %}{{ stamp }}{% endif %}{% endmacro %}
 {% block title %}Train{% endblock %}
 {% block body %}
-<div class="panel">
-  <h1 style="margin-top:0">Training</h1>
-  <p class="muted" style="margin:0">Models the app learns from your own decisions. Each one gets a section here.</p>
-</div>
+<div class="page-head"><h1>Train</h1></div>
+<p class="lead">Models the app learns from your own decisions. Each one has a card here.</p>
+{% if done == "ok" %}<div class="notice good" role="status">Training finished; the new model is live.</div>
+{% elif done == "fail" %}<div class="notice warn" role="status">Training ended without a new model; the previous one is still in use.</div>
+{% elif msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
 
-<div class="panel" id="multisong">
-  <h2 style="margin-top:0">🎬 Multi-song detector</h2>
-  <p class="muted" style="margin-top:0">Screens videos for more than one song and predicts where the cuts are, so the
-    multi-song pipeline runs by itself and needs far fewer Shazam calls.</p>
-
-  {% if msg %}<p style="color:var(--good)">{{ msg }}</p>{% endif %}
-
-  <div class="grid">
-    <div class="stat"><b>{{ scored }}</b><span class="muted">videos screened</span></div>
-    <div class="stat"><b>{{ flagged }}</b><span class="muted">flagged multi-song</span></div>
-    <div class="stat"><b>{{ waiting }}</b><span class="muted">waiting to be screened</span></div>
-    <div class="stat"><b>{{ labels.multi + labels.single }}</b><span class="muted">labelled by you here</span></div>
-  </div>
-
-  <div class="row" style="margin-top:14px">
-    <a class="btn primary" href="/train/multisong" title="Label videos, with your last filters and order (change them on that page)">🏷 Label videos</a>
-    <form method="post" action="/train/retrain" style="margin:0">
-      <button type="submit" {% if not can_train or job.active %}disabled{% endif %}
-              title="Rebuilds the model from everything labelled so far. Uses the GPU, takes a while.">🔁 Retrain now</button>
+{% set busy = job.active %}
+<section class="panel train-card" id="multisong">
+  <div class="row card-head">
+    <div class="grow"><h2>Multi-song detector</h2>
+      <p class="muted">Spots videos with more than one song and guesses where the songs change, so the multi-song
+        finder runs by itself and needs far fewer Shazam calls.</p></div>
+    <form method="post" action="/train/retrain">
+      <button type="submit" {{ "disabled" if not can_train or busy }}
+              title="Rebuilds the model from everything labelled so far. Uses the graphics card, takes a while.">Retrain now</button>
     </form>
-    {% if job.active %}<span class="muted">⏳ {{ job.name }} running…</span>{% endif %}
+    <a class="btn primary" href="/train/multisong" title="Label videos, with your last filters and order">Label videos</a>
   </div>
-  {% if not can_train %}
-    <p class="muted" style="margin-bottom:0">Retraining needs the separate training environment (<code>.venv-train</code>); see <code>requirements-train.txt</code>.</p>
+  <div class="stats">
+    <div><b>{{ "{:,}".format(scored) }}</b><span>videos screened</span></div>
+    <div><b>{{ "{:,}".format(flagged) }}</b><span>flagged multi-song</span></div>
+    <div><b>{{ "{:,}".format(waiting) }}</b><span>waiting to be screened</span></div>
+    <div><b>{{ "{:,}".format(labels.multi + labels.single) }}</b><span>labelled by you</span></div>
+  </div>
+  {% if busy %}
+    <p class="job-line"><span class="pill warn">{{ job.name }}…{% if job.started %} (started {{ job.started }}){% endif %}</span></p>
   {% endif %}
+  <pre class="code job-log" id="jobLog" data-active="{{ 'yes' if busy else '' }}"{{ " hidden" if not job.tail }}>{{ job.tail }}</pre>
+  {% if not can_train %}<p class="muted small">Training needs the separate training setup (see <code>requirements-train.txt</code>).
+    Labelling still works; the labels are used next time you train on a computer that has it.</p>{% endif %}
 
-  <pre id="jobLog" class="muted" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin-top:12px;{{ '' if job.tail else 'display:none' }}">{{ job.tail }}</pre>
-</div>
-
-<div class="panel">
-  <h3 style="margin-top:0">Current model</h3>
-  {% if not metrics %}
-    <p class="muted" style="margin:0">No model trained yet. The app keeps using the exhaustive Shazam sweep and doesn't screen anything until there is one.</p>
-  {% else %}
-    <p class="muted" style="margin-top:0">Trained {{ metrics.trained_at }} on {{ metrics.counts.positives }} multi-song
-      ({{ metrics.counts.tagged }} tagged by you) and {{ metrics.counts.negatives }} single-song videos, plus synthetic splices of
-      {{ metrics.counts.pool }} clips. All scores below are on real videos held out from training.</p>
-    <div class="tablewrap" style="overflow-x:auto">
-    <table>
-      <tr><th>approach</th><th style="text-align:right">AUC</th><th style="text-align:right">avg. precision</th>
-          <th style="text-align:right">recall at 80% precision</th></tr>
-      {% for name, row in metrics.table.items() %}
-        <tr><td>{{ name }}</td><td style="text-align:right">{{ row.auc }}</td><td style="text-align:right">{{ row.ap }}</td>
-            <td style="text-align:right">{{ "%.0f"|format(row.recall_at_p80*100) }}%</td></tr>
-      {% endfor %}
-    </table>
-    </div>
-    {% set op = metrics.operating_point %}
-    <p style="margin-bottom:0">In use: flags a video at <b>{{ "%.0f"|format(op.threshold*100) }}%</b> or above, which catches
-      <b>{{ "%.0f"|format(op.recall*100) }}%</b> of multi-song videos, and <b>{{ "%.0f"|format(op.precision*100) }}%</b> of what it flags really is one.</p>
-    {% if metrics.smart_shazam %}
-    <p style="margin-bottom:0">Smart Shazam: finds <b>{{ "%.0f"|format(metrics.smart_shazam.song_recall*100) }}%</b> of the songs the full sweep finds,
-      using <b>{{ "%.0f"|format(metrics.smart_shazam.window_ratio*100) }}%</b> of the windows.</p>
+  <div class="model-box">
+    {% if not metrics %}
+      <b>No model trained yet.</b>
+      <p class="muted">The app keeps using the full Shazam sweep and doesn't screen videos until there is one. Label some videos first.</p>
+    {% else %}{% set op = metrics.operating_point %}
+      <span class="label">Model in use · trained {{ day(metrics.trained_at) }}</span>
+      <ul class="plain">
+        <li>Flags a video as multi-song at {{ pct(op.threshold) }} or more. That catches {{ pct(op.recall) }} of multi-song videos,
+          and {{ pct(op.precision) }} of what it flags really is one.</li>
+        {% if metrics.smart_shazam %}<li>Smart Shazam finds {{ pct(metrics.smart_shazam.song_recall) }} of the songs the full sweep finds,
+          using {{ pct(metrics.smart_shazam.window_ratio) }} of the listening.</li>{% endif %}
+      </ul>
+      <p class="muted small">Learned from {{ metrics.counts.positives }} multi-song videos ({{ metrics.counts.tagged }} tagged by you)
+        and {{ "{:,}".format(metrics.counts.negatives) }} one-song videos, plus practice mixes made from {{ "{:,}".format(metrics.counts.pool) }} clips.
+        Every score is on real videos it never trained on.</p>
+      <details class="sub-fold"><summary>Details (each approach compared)</summary>
+        <div class="table-box"><table>
+          <tr><th>Approach</th>
+            <th class="num" title="How well it ranks multi-song videos above one-song videos: 1.0 = perfect, 0.5 = guessing">Ranking (AUC)</th>
+            <th class="num" title="How right its top picks are, averaged over every cut-off: 1.0 = perfect">Avg. precision</th>
+            <th class="num" title="Of all multi-song videos, how many it catches when 80% of what it flags must be right">Caught at 80% right</th></tr>
+          {% for name, row in metrics.table.items() %}
+          <tr><td title="{{ name }}">{{ APPROACH.get(name, name) }}</td><td class="num">{{ row.auc }}</td><td class="num">{{ row.ap }}</td>
+            <td class="num">{{ pct(row.recall_at_p80) }}</td></tr>
+          {% endfor %}
+        </table></div>
+        <p class="muted small">Hover a column name for what it means in plain words.</p>
+      </details>
     {% endif %}
-  {% endif %}
-</div>
-
-<div class="panel" id="gaps">
-  <h2 style="margin-top:0">🔇 No-music gaps</h2>
-  <p class="muted" style="margin-top:0">Finds parts of a video with no music, like talking or sound effects, so smart Shazam doesn't spend calls on them.
-    It learns from the songs you mark: anything no song covers counts as no music. Real silence is skipped without any training, but it's rare.</p>
-  <div class="grid">
-    <div class="stat"><b>{{ labels.gap_marked }}</b><span class="muted">videos marked</span></div>
-    <div class="stat"><b>{{ labels.with_gaps }}</b><span class="muted">of them with no-music parts</span></div>
-    <div class="stat"><b>{{ labels.gap_seconds|int }}s</b><span class="muted">of no music</span></div>
   </div>
+</section>
+
+<section class="panel train-card" id="gaps">
   {% set enough = labels.with_gaps >= gap_min.videos and labels.gap_seconds >= gap_min.seconds %}
-  <div class="row" style="margin-top:14px">
-    <form method="post" action="/train/retrain-gaps" style="margin:0">
-      <button type="submit" {% if not can_train or job.active or not enough %}disabled{% endif %}
-              title="Takes a few seconds. The new model only goes live if it passes its safety check.">🔁 Train gap model</button>
+  <div class="row card-head">
+    <div class="grow"><h2>No-music gaps</h2>
+      <p class="muted">Finds talking, sound effects and silence in a video so smart Shazam doesn't spend calls there.
+        Learns from the songs you mark: anything no song covers counts as no music.</p></div>
+    <form method="post" action="/train/retrain-gaps">
+      <button type="submit" {{ "disabled" if not can_train or busy or not enough }}
+              title="Takes a few seconds. A new model only goes live if it passes its safety check.">Train gap model</button>
     </form>
   </div>
-  {% if not enough %}
-    <p class="muted" style="margin-bottom:0">Training needs at least {{ gap_min.videos }} videos with no-music parts and {{ gap_min.seconds }} seconds of them.</p>
-  {% endif %}
+  <div class="stats">
+    <div><b>{{ labels.gap_marked }}</b><span>videos marked</span></div>
+    <div><b>{{ labels.with_gaps }}</b><span>with no-music parts</span></div>
+    <div><b>{{ "{:,}".format(labels.gap_seconds|int) }} s</b><span>of no music</span></div>
+  </div>
+  {% if not enough %}<p class="muted small">Needs at least {{ gap_min.videos }} videos with no-music parts and {{ gap_min.seconds }} seconds of them
+    (you have {{ labels.with_gaps }} and {{ labels.gap_seconds|int }} s).</p>{% endif %}
   {% if gap_metrics %}
-    <p style="margin-bottom:0">{% if gap_metrics.live %}In use: model <b>{{ gap_metrics.version }}</b>.{% else %}<b>Last training didn't go live:</b> {{ gap_metrics.why }}.{% endif %}
-      On videos held out from training it caught <b>{{ "%.0f"|format(gap_metrics.gap_recall*100) }}%</b> of the no-music parts
-      across {{ gap_metrics.gap_videos }} videos, called <b>{{ "%.1f"|format(gap_metrics.music_flagged*100) }}%</b> of music a gap,
-      and would have skipped <b>{{ gap_metrics.hit_windows_skipped }}</b> of {{ gap_metrics.hit_windows }} windows Shazam recognised
-      (<b>{{ gap_metrics.songs_lost }}</b> of {{ gap_metrics.songs }} songs lost).</p>
+  <div class="model-box">
+    {% if gap_metrics.live %}<span class="label">Model in use · {{ gap_metrics.version }}</span>
+    {% else %}<p><b>Last training didn't go live:</b> {{ gap_metrics.why }}.</p>{% endif %}
+    <p>On videos it never trained on: caught {{ pct(gap_metrics.gap_recall) }} of the no-music parts (across {{ gap_metrics.gap_videos }} videos),
+      called {{ "%.1f"|format(gap_metrics.music_flagged * 100) }}% of music "no music", and would have skipped {{ gap_metrics.hit_windows_skipped }}
+      of {{ "{:,}".format(gap_metrics.hit_windows) }} moments Shazam recognised ({{ gap_metrics.songs_lost }} of {{ gap_metrics.songs }} songs lost).</p>
+    <p class="muted small">Training takes a few seconds; a new model only goes live if it passes its safety check.</p>
+  </div>
   {% endif %}
-</div>
-
-<script>
-(function(){
-  const pre=document.getElementById('jobLog');
-  const active={{ 'true' if job.active else 'false' }};
-  if(!active) return;
-  const t=setInterval(async()=>{
-    try{
-      const d=await (await fetch('/train/job-progress')).json();
-      pre.style.display=''; pre.textContent=d.tail||''; pre.scrollTop=pre.scrollHeight;
-      if(!d.active){ clearInterval(t); location.href='/train?msg='+encodeURIComponent(d.ok?'Training finished; the new model is live.':'Training ended without a new model; the previous one is still in use.'); }
-    }catch(_){}
-  },2000);
-})();
-</script>
+</section>
 {% endblock %}
+{% block scripts %}<script type="module" src="/static/js/pages/train.js"></script>{% endblock %}

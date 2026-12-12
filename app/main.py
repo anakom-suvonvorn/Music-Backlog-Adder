@@ -814,12 +814,13 @@ def _train_job_state() -> dict:
     if path and path.exists():
         tail = "".join(path.read_text(encoding="utf-8", errors="replace").splitlines(True)[-14:])
     active = proc is not None and proc.poll() is None
-    return {"active": active, "name": _train_job["name"], "tail": tail,
+    return {"active": active, "name": _train_job["name"], "tail": tail, "started": _train_job.get("started"),
             "ok": proc is not None and proc.poll() == 0}
 
 
 @app.get("/train", response_class=HTMLResponse)
-def train_page(request: Request, msg: str | None = None):
+def train_page(request: Request, msg: str | None = None, done: str | None = None):
+    """`done` = ok / fail: how the training that just ended went (pages/train.js comes back here)."""
     from app.db.models import DetectorScore
     from app.multisong.detector import gaps as det_gaps, model as det_model, screener, service as det_service
     metrics = None
@@ -841,7 +842,7 @@ def train_page(request: Request, msg: str | None = None):
     can_train = (Path(__file__).parent.parent / ".venv-train" / "Scripts" / "python.exe").exists()
     return TEMPLATES.TemplateResponse(request, "train.html", {
         "metrics": metrics, "scored": scored, "flagged": flagged, "waiting": waiting,
-        "labels": labels, "msg": msg, "can_train": can_train, "job": _train_job_state(),
+        "labels": labels, "msg": msg, "done": done, "can_train": can_train, "job": _train_job_state(),
         "gap_metrics": gap_metrics,
         "gap_min": {"videos": det_gaps.GAP_MIN_VIDEOS, "seconds": det_gaps.GAP_MIN_SECONDS}})
 
@@ -858,7 +859,8 @@ def _start_training(name: str, script: str) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     out = open(log_path, "w", encoding="utf-8")
     env = {**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}
-    _train_job.update(name=name, log=log_path, proc=subprocess.Popen(
+    from datetime import datetime as _dt
+    _train_job.update(name=name, log=log_path, started=_dt.now().strftime("%H:%M"), proc=subprocess.Popen(
         [str(py), script], cwd=str(root), stdout=out,
         stderr=subprocess.STDOUT, env=env, creationflags=subprocess.CREATE_NO_WINDOW))
     _log().info("%s started", name)
@@ -866,13 +868,13 @@ def _start_training(name: str, script: str) -> None:
 
 @app.post("/train/retrain")
 def train_retrain():
-    _start_training("Training", "scripts/detector_train.py")
+    _start_training("Retraining the detector", "scripts/detector_train.py")
     return RedirectResponse("/train", status_code=303)
 
 
 @app.post("/train/retrain-gaps")
 def train_retrain_gaps():
-    _start_training("Gap training", "scripts/gap_train.py")
+    _start_training("Training the gap model", "scripts/gap_train.py")
     return RedirectResponse("/train", status_code=303)
 
 
