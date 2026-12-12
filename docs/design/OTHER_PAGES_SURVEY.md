@@ -46,3 +46,11 @@ Last updated: 2026-12-12. Templates `multisong_list.html`, `multisong_debug.html
 ## Problems today
 - Emoji; raw codes (status, task names, step names like ocr / auto_guard); the History revert promise;
   the run detail is one very long page with every step open.
+
+## Owner's notes on the mock (2026-12-12) and the answers
+- **History undo (owner: yes, but you must be able to check first):** each automatic row gets "Check": it opens the source item (title, kind, open original, the same player), how the song was found (method + how sure, link to the multi-song run if any), the song itself with the player, then "Keep it" (marks it checked) or "Undo this add" (takes it out of the playlist, back to Review). Filter chip "Automatic, not checked yet (N)". Needs: a checked flag on add history rows.
+- History dates: rows grouped under day headings (Today, Yesterday, 11 Dec 2026), only the time on each row.
+- Liked: today a separate row (mode like, playlist Liked Music). New: same row, a heart "Liked" chip next to the playlist chips.
+- Runs list: every item gets the ↗ open-original link like the bins.
+- Run details: show every step opened up; Shazam clip rows use the full player (seek, volume, speed) for the clip being played; "12 s every 6 s" reworded (clips 12 s long, a new one every 6 s, so they overlap).
+- **Songs the AI concluded but not found on YouTube Music** (e.g. "Last Summer Whisper · Anri"): today they never reach Review. New: Review's multi-song page lists them as "Found in the video, not on YouTube Music" with "Search for it" (fills the search box with title + artist) and Copy.
