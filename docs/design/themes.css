@@ -1,0 +1,41 @@
+/* DRAFT (2026-12-12, UI redesign step 2, waiting on the owner's comments on the Figma page
+   "Step 2: site look"). The four ready-made themes from D42. Nothing in the app uses this yet.
+   Every template must read colours from these variables only; a preset just fills them in,
+   and Preferences > Custom colours edits the same names one by one.
+   Fonts: Manrope (everything), JetBrains Mono (times, IDs, percentages). */
+
+/* name in Preferences     variable        job */
+/* Background              --bg            the page behind everything */
+/* Panel                   --panel         cards and boxes */
+/* Raised                  --raised        inputs, hover, secondary buttons */
+/* Lines                   --line          borders and dividers */
+/* Text                    --text          main text, the logo's arm (--logo-ink) */
+/* Muted text              --muted         hints, labels, dates */
+/* Accent                  --accent        the logo's record (--logo-accent), highlights, focus */
+/* Button                  --button        the one main action on each page */
+/* Button text             --button-text   text on the main button */
+/* Soft accent             --soft          selected rows, ticked playlists */
+/* Good / Warning / Bad    --good --warn --bad   added / needs a look / failed, reject */
+
+[data-theme="tomato"][data-mode="light"] {
+  --bg:#F4F1EC; --panel:#FFFFFF; --raised:#ECE7DF; --line:#DDD6CB; --text:#1A1A1A; --muted:#6B665F;
+  --accent:#E4572E; --button:#C4441E; --button-text:#FFFFFF; --soft:#FBE3DA;
+  --good:#2E7D4F; --warn:#A86A12; --bad:#A61E3A;
+}
+[data-theme="tomato"][data-mode="dark"] {
+  --bg:#1A1A1A; --panel:#232220; --raised:#2E2C29; --line:#3B3834; --text:#F4F1EC; --muted:#A39D94;
+  --accent:#F06A43; --button:#F06A43; --button-text:#1A1A1A; --soft:#3A241D;
+  --good:#5CC28C; --warn:#E3AE4A; --bad:#EC6F86;
+}
+[data-theme="lime"][data-mode="light"] {
+  --bg:#EDEDE6; --panel:#FAFAF6; --raised:#E2E2D9; --line:#D2D2C8; --text:#121212; --muted:#66665F;
+  --accent:#9DBB1E; --button:#121212; --button-text:#C6E84F; --soft:#E6EFC2;
+  --good:#2E7D4F; --warn:#A86A12; --bad:#B3261E;
+}
+[data-theme="lime"][data-mode="dark"] {
+  --bg:#121212; --panel:#1B1B1A; --raised:#262624; --line:#34342F; --text:#EDEDE6; --muted:#9A9A93;
+  --accent:#C6E84F; --button:#C6E84F; --button-text:#121212; --soft:#2A3112;
+  --good:#5CC28C; --warn:#E3AE4A; --bad:#EC6F86;
+}
+/* the logo (docs/design/logo.svg) follows the theme */
+:root { --logo-ink:var(--text); --logo-accent:var(--accent); --logo-bg:var(--bg); }
