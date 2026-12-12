@@ -160,6 +160,8 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
          "date_from", "date_to"))
 
     total = s.scalar(select(func.count()).select_from(Link).where(*conds))
+    # How many of the matches Review can still show (the "Review the N still waiting" button).
+    waiting = sum(1 for lid in s.scalars(select(Link.id).where(*conds)) if lid in chance_by_link)
     fs = item_dates.first_seen_query().subquery()
     order = {
         "newest": (fs.c.first_seen.is_(None), fs.c.first_seen.desc(), Link.id.desc()),
@@ -230,6 +232,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
         })
 
     return {
+        "waiting": waiting,
         "rows": items,  # NB: not "items" — Jinja's data.explore.items would hit dict.items()
         "total": total,
         "shown": len(items),

@@ -61,7 +61,7 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   const [lo, hi] = (/** @type {HTMLElement} */ (b).dataset.range || "|").split("|");
   const box = /** @type {HTMLElement} */ (b.closest(".pop"));
-  const ins = box.querySelectorAll("input[type=number]");
+  const ins = box.querySelectorAll("input[type=number], input[type=date]");
   /** @type {HTMLInputElement} */ (ins[0]).value = lo;
   /** @type {HTMLInputElement} */ (ins[1]).value = hi;
   /** @type {HTMLInputElement} */ (ins[0]).form?.requestSubmit();

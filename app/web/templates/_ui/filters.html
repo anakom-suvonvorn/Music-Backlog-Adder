@@ -41,6 +41,27 @@
 </div>
 {% endmacro %}
 
+{# A from-to date range with quick presets. presets: [(label, "YYYY-MM-DD", "YYYY-MM-DD")]. #}
+{% macro dates(name_lo, name_hi, label, lo, hi, presets=[]) %}
+{% set id = "f-" ~ name_lo %}
+{% set shown = ("any date" if not lo and not hi else (lo or "start") ~ " – " ~ (hi or "now")) %}
+<div class="fbox">
+  <button type="button" class="fbtn{{ ' set' if lo or hi }}" data-pop="{{ id }}">
+    <span class="muted">{{ label }}</span> <b>{{ shown }}</b>{{ icon("chevron-down") }}</button>
+  <div class="pop" id="{{ id }}" hidden>
+    {% if presets %}<div class="row presets">
+      {% for p in presets %}<button type="button" class="sm" data-range="{{ p[1] }}|{{ p[2] }}">{{ p[0] }}</button>{% endfor %}
+    </div>{% endif %}
+    <div class="row nowrap range-in dates-in">
+      <input type="date" name="{{ name_lo }}" value="{{ lo }}" aria-label="From">
+      <span class="muted">to</span>
+      <input type="date" name="{{ name_hi }}" value="{{ hi }}" aria-label="To">
+    </div>
+    <div class="row"><button type="submit" class="primary sm">Apply</button></div>
+  </div>
+</div>
+{% endmacro %}
+
 {# An on/off filter shown as a checkbox button. #}
 {% macro toggle(name, label, on) %}
 <label class="fbtn{{ ' set' if on }}"><input type="checkbox" name="{{ name }}" value="1" {{ 'checked' if on }} data-autosubmit> {{ label }}</label>

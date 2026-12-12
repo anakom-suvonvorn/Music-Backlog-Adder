@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from urllib.parse import quote
+from datetime import date, timedelta
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -183,9 +184,18 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
         data = analytics.dashboard_data(s, filters)
         sources = s.scalars(select(SourceFile)).all()
         ytm = client.is_configured()
+        # The current filters as a query string, for "Review the N still waiting" (Review
+        # takes the same filters) and the date presets.
+        fq = urlencode({k: v for k, v in request.query_params.items() if k != "msg" and v})
+        today = date.today()
+        date_presets = [("Last 30 days", (today - timedelta(days=30)).isoformat(), ""),
+                        ("Last 90 days", (today - timedelta(days=90)).isoformat(), ""),
+                        ("This year", f"{today.year}-01-01", ""),
+                        ("Last year", f"{today.year - 1}-01-01", f"{today.year - 1}-12-31"),
+                        ("Older", "", f"{today.year - 2}-12-31")]
         return TEMPLATES.TemplateResponse(
             request, "dashboard.html",
-            {"data": data, "stats": data["stats"], "msg": msg,
+            {"data": data, "stats": data["stats"], "msg": msg, "fq": fq, "date_presets": date_presets,
              "sources": sources, "ytm_configured": ytm, "worker": workers.status()},
         )
 

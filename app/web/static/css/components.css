@@ -317,3 +317,81 @@ dl.facts dd.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-ori
 .set-ctl .text-in { width: 10rem; flex: none; }
 #addPass { align-self: flex-start; }
 .pass input[type=number] { width: 4.5rem; flex: none; }
+
+/* ---- Dashboard (dashboard.html, pages/dashboard.js) ------------------------------------------- */
+.finder-chip { display: inline-flex; align-items: center; gap: 0.4rem; margin-left: auto; }
+.finder-chip .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--muted); }
+.finder-chip .dot.busy { background: var(--good); }
+.dash-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 0.9rem; }
+.dash-stats .panel { margin: 0; padding: 0.9rem 1rem; }
+.dash-stats .stats { margin: 0.4rem 0 0; gap: 0.5rem 1.4rem; }
+h3.over { font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.start-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
+.start-row h2 { margin: 0; }
+.start-row p { margin: 0.2rem 0 0; }
+.start-row .row { gap: 0.5rem; align-items: center; }
+.explore-form { margin: 0.75rem 0 0.5rem; }
+.search-row { gap: 0.5rem; margin-bottom: 0.6rem; }
+.explore-sum { gap: 0.5rem; align-items: center; margin: 0.4rem 0 0.75rem; font-size: 0.875rem; }
+.explore-table { max-height: 34rem; overflow: auto; }
+.explore-table thead th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
+.explore-table td.cut { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explore-table td.cut-s { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explore-table td.act { text-align: right; white-space: nowrap; }
+.explore-table td.mono { font: 0.8125rem "JetBrains Mono", monospace; }
+.odds-head { display: flex; gap: 1.5rem; align-items: flex-start; }
+.odds-head h2 { margin-top: 0; }
+.odds-head .row { gap: 0.6rem; align-items: center; }
+.age-box { width: 19rem; flex: none; background: var(--raised); border-radius: 0.625rem; padding: 0.75rem 0.9rem; font-size: 0.8125rem; }
+.age-box input[type=range] { width: 100%; accent-color: var(--accent); margin: 0.5rem 0 0.1rem; }
+.age-box p { margin: 0.4rem 0 0; }
+.age-box .age-ends { font-size: 0.75rem; }
+.age-box #ageBtns { margin-top: 0.6rem; gap: 0.4rem; }
+.accent-note { color: var(--accent); font-size: 0.75rem; }
+.pool-chart { height: 13rem; margin-top: 0.9rem; background: var(--raised); border-radius: 0.5rem; overflow-x: auto; overflow-y: hidden; }
+.pool-chart canvas { display: block; cursor: pointer; }
+.pool-chart.is-empty::after { content: attr(data-empty); display: block; padding: 1rem; color: var(--muted); }
+#odds .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-top: 0.6rem; font-size: 0.8125rem; }
+#odds .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.sw { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 0.15rem; flex: none; }
+.fam-youtube { background: var(--bad); } .fam-instagram { background: var(--song-4); } .fam-spotify { background: var(--good); }
+.fam-text { background: var(--song-2); } .fam-other { background: var(--muted); }
+.dash-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; align-items: start; }
+.dash-cards .panel { margin: 0; }
+.dash-cards h3 { margin: 0 0 0.25rem; }
+.dash-cards p.muted { font-size: 0.75rem; margin: 0 0 0.7rem; }
+.hbars { display: flex; flex-direction: column; gap: 0.45rem; }
+.hb { display: grid; grid-template-columns: minmax(0, 6.5rem) 1fr auto; gap: 0.6rem; align-items: center; font-size: 0.8125rem; }
+.hb .cut, .donut-legend .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb .track { height: 0.45rem; background: var(--raised); border-radius: 1rem; overflow: hidden; }
+.hb .track i { display: block; height: 100%; background: var(--accent); border-radius: 1rem; }
+.hb .v { font: 0.75rem "JetBrains Mono", monospace; text-align: right; white-space: nowrap; }
+.donut-wrap { display: flex; gap: 1rem; align-items: center; }
+.donut-wrap svg { width: 8rem; height: 8rem; flex: none; }
+.donut-wrap path { cursor: pointer; }
+.donut-legend { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.8125rem; min-width: 0; }
+.donut-legend > * { display: flex; align-items: center; gap: 0.4rem; color: var(--text); min-width: 0; }
+.donut-legend .muted { font-size: 0.75rem; margin-left: 0.2rem; }
+.chart-tip { position: fixed; z-index: 50; max-width: 20rem; pointer-events: none; background: #1A1A1A; color: #F4F1EC;
+  border-radius: 0.5rem; padding: 0.55rem 0.7rem; font-size: 0.75rem; line-height: 1.5; }
+.chart-tip .dim { color: #B8B2A8; }
+.chart-tip[hidden] { display: none; }
+@media (max-width: 1100px) {
+  .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .odds-head { flex-direction: column; }
+  .age-box { width: 100%; }
+}
+@media (max-width: 700px) {
+  .dash-stats, .dash-cards { grid-template-columns: minmax(0, 1fr); }
+}
+.dash-stats .stats { flex-wrap: nowrap; gap: 1.1rem; }
+.dash-stats .stats b { font-size: 1.25rem; }
+.dash-stats .stats span { white-space: nowrap; }
+.explore-table td { white-space: nowrap; }
+.explore-table td.cut { max-width: 18rem; }
+@media (max-width: 1500px) { .explore-table td.cut { max-width: 13rem; } .explore-table td.cut-s { max-width: 7rem; } }
+.dash-stats { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr); }
+@media (max-width: 1100px) { .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .dash-stats { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) and (min-width: 521px) { .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

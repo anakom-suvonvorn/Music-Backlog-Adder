@@ -1,544 +1,200 @@
+{#- Dashboard (Figma 41:62; survey docs/design/DASHBOARD_SURVEY.md): the numbers, where to start
+    reviewing, Explore (every item, filtered), what Review picks next (#odds) and the detail charts.
+    Charts and the age slider are drawn by pages/dashboard.js from the JSON hand-off below. -#}
 {% extends "base.html" %}
+{% import "_ui/filters.html" as f %}
+{% from "_ui/item.html" import kind_pill %}
+{% set ex = data.explore %}
+{% set fl = data.filters %}
+{% set fo = data.filter_options %}
+{% set WHERE = {"todo": "Still to do", "reviewable": "In review", "manual": "Needs manual", "added": "Added",
+  "done": "Decided", "rejected": "Has a rejected song", "all": "Everything"} %}
+{% set STATUS = {"fetched": "found", "pending": "waiting", "needs_manual": "needs manual", "failed": "failed"} %}
+{% set kinds, statuses, methods, srcs = {"": "any"}, {"": "any"}, {"": "any"}, {"": "any"} %}
+{% for k in fo.kinds %}{% set _ = kinds.update({k: k|kind}) %}{% endfor %}
+{% for k in fo.statuses %}{% set _ = statuses.update({k: STATUS.get(k, k)}) %}{% endfor %}
+{% for k in fo.methods %}{% set _ = methods.update({k: k}) %}{% endfor %}
+{% for o in fo.sources %}{% set _ = srcs.update({o.id|string: o.name}) %}{% endfor %}
+{% block title %}Dashboard{% endblock %}
 {% block body %}
-<style>
-  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; }
-  /* overflow:hidden — belt-and-suspenders so no chart/legend content ever escapes the card */
-  .card { background:var(--panel2); border-radius:12px; padding:16px; overflow:hidden; }
-  .card h3 { margin:0 0 4px; font-size:15px; }
-  .card .sub { color:var(--muted); font-size:12px; margin:0 0 12px; }
-  .scrollx { overflow-x:auto; overflow-y:hidden; border-radius:10px;
-             background:var(--panel2); padding:10px 6px 6px; }
-  .scrollx canvas { display:block; }
-  .donutwrap { display:flex; gap:16px; align-items:center; flex-wrap:wrap; min-width:0; }
-  /* #probDonut holds the svg + legend; make it the constrained flex container so it
-     can't grow past the card (min-width:0) — that's what lets the legend truncate. */
-  #probDonut { display:flex; flex-wrap:wrap; align-items:center; gap:16px;
-               min-width:0; width:100%; }
-  /* min-width here forces the legend to wrap BELOW the donut on narrow cards (so it
-     gets full width instead of a squished 60px column); the ROWS still truncate via
-     .lgl min-width:0. On wide cards it sits beside the donut. */
-  .legend { display:flex; flex-direction:column; gap:5px; max-height:200px;
-            overflow-y:auto; flex:1 1 200px; min-width:200px; }
-  /* min-width:0 on the flex chain lets the long song name shrink so text-overflow
-     ellipsis actually engages instead of pushing the legend past the card edge. */
-  .lgrow { display:flex; align-items:center; gap:8px; font-size:12.5px; min-width:0; }
-  .lgrow.clickable { cursor:pointer; }
-  .lgrow.clickable:hover .lgl { text-decoration:underline; }
-  .lgrow .sw { width:11px; height:11px; border-radius:3px; flex:0 0 auto; }
-  .lgrow .lgl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hb { display:flex; align-items:center; gap:9px; margin:5px 0; font-size:13px; }
-  .hb .hbl { flex:0 0 34%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .hb .hbbar { flex:1; height:14px; background:#00000033; border-radius:7px; overflow:hidden; }
-  .hb .hbfill { display:block; height:100%; border-radius:7px; min-width:2px; }
-  .hb .hbv { flex:0 0 auto; text-align:right; min-width:52px; }
-  .klegend { display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; margin-top:10px; }
-  .klegend span.k { display:inline-flex; align-items:center; gap:6px; }
-  .klegend .sw { width:11px; height:11px; border-radius:3px; }
-  #tip { position:fixed; z-index:50; display:none; pointer-events:none;
-         background:#0b0c10; border:1px solid #ffffff22; border-radius:8px;
-         padding:8px 10px; font-size:12.5px; line-height:1.45; max-width:320px;
-         box-shadow:0 6px 24px #000a; }
-  .empty { color:var(--muted); padding:24px; text-align:center; }
-  .scalebtn { padding:5px 12px; font-size:13px; }
-  .scalebtn.on { background:var(--accent); color:#fff; }
-  .filterbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .filterbar input, .filterbar select { width:auto; }
-  .filterbar .fgrow { flex:1 1 260px; min-width:200px; }
-  .tablewrap { max-height:540px; overflow:auto; border-radius:10px; }
-  .tablewrap table { font-size:13px; }
-  .tablewrap th { position:sticky; top:0; background:var(--panel); z-index:1; }
-  .tablewrap td.ellip { max-width:280px; overflow:hidden; text-overflow:ellipsis;
-                        white-space:nowrap; }
-</style>
-<div id="tip"></div>
-
-{% if msg %}<div class="panel" style="border-color:var(--good)">✓ {{ msg }}</div>{% endif %}
-<div class="panel">
-  <h1 style="margin-top:0">Dashboard</h1>
-  <div class="grid">
-    <div class="stat"><b>{{ stats.mentions }}</b><span class="muted">unique items</span></div>
-    <div class="stat"><b>{{ stats.raw }}</b><span class="muted">raw mentions</span></div>
-    <div class="stat"><b>{{ stats.fetched }}</b><span class="muted">resolved</span></div>
-    <div class="stat"><b>{{ stats.pending }}</b><span class="muted">pending</span></div>
-    <div class="stat"><b>{{ stats.needs_manual }}</b><span class="muted">needs manual</span></div>
-    <div class="stat"><b>{{ stats.songs }}</b><span class="muted">songs</span></div>
-    <div class="stat"><b>{{ stats.pool }}</b><span class="muted">in review pool</span></div>
-    <div class="stat" title="Items with at least one song added to a playlist"><b>{{ stats.items_added }}</b><span class="muted">items added</span></div>
-    <div class="stat" title="Different songs added to a playlist"><b>{{ stats.songs_added }}</b><span class="muted">songs added</span></div>
-    <div class="stat" title="Every song-to-playlist add: one song added to 2 playlists counts 2"><b>{{ stats.added }}</b><span class="muted">playlist adds</span></div>
-  </div>
+<div class="page-head">
+  <h1>Dashboard</h1>
+  <span class="chip finder-chip" title="The song finder works in the background, a few items at a time.">
+    <i class="dot {{ 'busy' if stats.pending else 'idle' }}"></i>
+    Song finder: {{ "{:,}".format(stats.pending) ~ " items to look up" if stats.pending else "nothing to look up" }}</span>
 </div>
-
-<div class="panel">
-  <div class="row">
-    <form method="post" action="/ingest"><button class="primary">Import / re-import sources</button></form>
-    <form method="post" action="/resolve-now"><button>Resolve a batch now</button></form>
-    <span class="muted">Worker: {{ "running" if worker.running else "idle" }}</span>
-  </div>
-</div>
-
+{% if msg %}<p class="notice">{{ msg }}</p>{% endif %}
 {% if not ytm_configured %}
-<div class="panel" style="border-color:var(--warn)">
-  ⚠️ YouTube Music isn't connected yet — search, dedup and adding are disabled.
-  <a href="/setup">Set it up →</a>
-</div>
+<p class="notice warn">YouTube Music isn't connected, so searching, spotting songs you already have and adding are off.
+  <a href="/setup#ytm">Set it up</a></p>
 {% endif %}
 
-<div class="panel">
-  <h2>Start sorting</h2>
-  <p class="muted">Pick a source to work through, or review everything.</p>
+<div class="dash-stats">
+  <section class="panel">
+    <h3 class="over">Backlog</h3>
+    <div class="stats">
+      <div title="Different links and notes, each counted once."><b>{{ "{:,}".format(stats.mentions) }}</b><span>unique items</span></div>
+      <div title="Every time something was sent, repeats included."><b>{{ "{:,}".format(stats.raw) }}</b><span>raw mentions</span></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h3 class="over">Finding songs</h3>
+    <div class="stats">
+      <div title="Items whose song was worked out."><b>{{ "{:,}".format(stats.fetched) }}</b><span>resolved</span></div>
+      <div title="Items the song finder hasn't looked at yet."><b>{{ "{:,}".format(stats.pending) }}</b><span>pending</span></div>
+      <div title="No song found; search and add these yourself."><b>{{ "{:,}".format(stats.needs_manual) }}</b><span>need manual</span></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h3 class="over">To review</h3>
+    <div class="stats">
+      <div title="Every song found so far."><b>{{ "{:,}".format(stats.songs) }}</b><span>songs</span></div>
+      <div title="Items Review can still show you."><b>{{ "{:,}".format(stats.pool) }}</b><span>in the review pool</span></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h3 class="over">Added</h3>
+    <div class="stats">
+      <div title="Items with at least one song added."><b>{{ "{:,}".format(stats.items_added) }}</b><span>items added</span></div>
+      <div title="Different songs added."><b>{{ "{:,}".format(stats.songs_added) }}</b><span>songs added</span></div>
+      <div title="Playlist adds: one song added to 2 playlists counts 2."><b>{{ "{:,}".format(stats.added) }}</b><span>playlist adds</span></div>
+    </div>
+  </section>
+</div>
+
+<section class="panel start-row">
+  <div class="grow">
+    <h2>Start reviewing</h2>
+    <p class="muted">{{ "{:,}".format(stats.pool) }} items waiting. Everything, one source, or your own filters.</p>
+  </div>
   <div class="row">
     <a class="btn primary" href="/review">Review all</a>
-    {% for src in sources %}
-      <a class="btn" href="/review?source_id={{ src.id }}">{{ src.name }}</a>
-    {% endfor %}
+    {% for sf in sources %}<a class="btn ghost" href="/review?source_id={{ sf.id }}">{{ sf.name }}</a>{% endfor %}
+    <a class="text-link" href="/review?choose=1">Choose what to review…</a>
   </div>
-</div>
+</section>
 
-<!-- ============================ EXPLORE ============================ -->
-<div class="panel">
-  <h2 style="margin-top:0">🔎 Explore items</h2>
-  <p class="muted" style="margin-top:0">Filter & search across everything — song name,
-    original title/caption/uploader/description, plain-text items, and more.</p>
-  <form method="get" action="/" class="filterbar">
-    <input type="text" name="q" value="{{ data.filters.q }}" class="fgrow"
-           placeholder="Search song, title, caption, uploader, artist, text…">
-    <select name="state" title="Where the item is at">
-      {% for val, label in data.filter_options.states %}
-        <option value="{{ val }}" {{ 'selected' if data.filters.state == val }}>{{ label }}</option>
-      {% endfor %}
-    </select>
-    <select name="kind">
-      <option value="">any kind</option>
-      {% for k in data.filter_options.kinds %}
-        <option value="{{ k }}" {{ 'selected' if data.filters.kind == k }}>{{ k }}</option>
-      {% endfor %}
-    </select>
-    <select name="status">
-      <option value="">any status</option>
-      {% for st in data.filter_options.statuses %}
-        <option value="{{ st }}" {{ 'selected' if data.filters.status == st }}>{{ st }}</option>
-      {% endfor %}
-    </select>
-    <select name="resolution_method">
-      <option value="">resolved via — any</option>
-      {% for me in data.filter_options.methods %}
-        <option value="{{ me }}" {{ 'selected' if data.filters.resolution_method == me }}>{{ me }}</option>
-      {% endfor %}
-    </select>
-    <select name="source_id">
-      <option value="">any source</option>
-      {% for src in data.filter_options.sources %}
-        <option value="{{ src.id }}" {{ 'selected' if data.filters.source_id == src.id }}>{{ src.name }}</option>
-      {% endfor %}
-    </select>
-    <span class="row" style="gap:4px;align-items:center">
-      <span class="muted">sends</span>
-      <input type="number" name="min_sends" min="1" style="width:64px"
-             value="{{ data.filters.min_sends if data.filters.min_sends is not none else '' }}" placeholder="min">
-      <span class="muted">–</span>
-      <input type="number" name="max_sends" min="1" style="width:64px"
-             value="{{ data.filters.max_sends if data.filters.max_sends is not none else '' }}" placeholder="max">
-    </span>
-    <span class="row" style="gap:4px;align-items:center" title="When the item was first sent (or, for notes, first imported)">
-      <span class="muted">first sent</span>
-      <input type="date" name="date_from" value="{{ data.filters.date_from }}" aria-label="First sent on or after">
-      <span class="muted">–</span>
-      <input type="date" name="date_to" value="{{ data.filters.date_to }}" aria-label="First sent on or before">
-    </span>
-    <select name="sort" title="Order of the list">
-      {% for val, label in data.filter_options.sorts %}
-        <option value="{{ val }}" {{ 'selected' if data.filters.sort == val }}>sort: {{ label }}</option>
-      {% endfor %}
-    </select>
-    <button class="primary">Filter</button>
-    {% if data.explore.active %}<a class="btn" href="/">Clear</a>{% endif %}
+<section class="panel" id="explore">
+  <h2>Explore items</h2>
+  <p class="muted">Search and filter everything: song, title, caption, uploader, artist, plain-text notes.</p>
+  <form method="get" action="/#explore" class="explore-form">
+    <div class="row nowrap search-row">
+      <input type="search" name="q" value="{{ fl.q }}" placeholder="Search song, title, caption, uploader, artist, text…" class="grow">
+      <button class="primary">Search</button>
+    </div>
+    <div class="filters">
+      {{ f.choice("state", "Where it's at", WHERE, fl.state, "todo") }}
+      {{ f.choice("kind", "Kind", kinds, fl.kind, "") }}
+      {{ f.choice("status", "Status", statuses, fl.status, "") }}
+      {{ f.choice("resolution_method", "Found by", methods, fl.resolution_method, "") }}
+      {{ f.choice("source_id", "Source", srcs, (fl.source_id|string if fl.source_id else ""), "") }}
+      {{ f.range("min_sends", "max_sends", "Times sent", fl.min_sends, fl.max_sends, "×",
+                 [("2 or more", 2, ""), ("3 or more", 3, ""), ("5 or more", 5, ""), ("Just once", 1, 1)]) }}
+      {{ f.dates("date_from", "date_to", "First sent", fl.date_from, fl.date_to, date_presets) }}
+      {{ f.choice("sort", "Order", dict(fo.sorts), fl.sort, "sends") }}
+    </div>
   </form>
 
-  <p class="muted" style="margin:12px 0 6px">
-    <b>{{ data.explore.total }}</b> matching item{{ '' if data.explore.total == 1 else 's' }}
-    {%- if data.explore.capped %} · showing the first {{ data.explore.shown }}, {{ data.explore.sort_label }}{% endif -%}
-    {%- if data.explore.active %} ·
-      {% for k, c in data.explore.by_kind %}<span class="pill">{{ k }} {{ c }}</span> {% endfor %}
+  <div class="row explore-sum">
+    <b>{{ "{:,}".format(ex.total) }} item{{ "" if ex.total == 1 else "s" }}</b>
+    {% if ex.capped %}<span class="muted">· showing the first {{ ex.shown }}, {{ ex.sort_label }}</span>{% endif %}
+    {% if ex.active %}{% for k, n in ex.by_kind %}<span class="chip">{{ k|kind }} {{ n }}</span>{% endfor %}{% endif %}
+    <span class="grow"></span>
+    {% if ex.active %}<a class="muted-link" href="/#explore">Clear filters</a>{% endif %}
+    {% if ex.waiting %}
+    <a class="btn" href="/review?{{ fq }}">Review the {{ "{:,}".format(ex.waiting) }} still waiting</a>
+    {% else %}
+    <button type="button" disabled>Nothing here left to review</button>
     {% endif %}
-  </p>
+  </div>
 
-  <div class="tablewrap">
+  {% if ex.rows %}
+  <div class="table-box explore-table">
     <table>
-      <tr>
-        <th>song / item</th><th>kind</th><th style="text-align:right">sends</th><th>first sent</th>
-        <th>source</th><th>resolved via</th><th>status</th><th></th>
-      </tr>
-      {% for it in data.explore.rows %}
+      <thead><tr><th>Song / item</th><th>Kind</th><th class="num">Sent</th><th>First sent</th><th>Source</th>
+        <th>Found by</th><th>Where it's at</th><th></th></tr></thead>
+      <tbody>
+      {% for r in ex.rows %}
+        {% if r.in_pool %}{% set where, tone, act, url = "In review", "accent", "Review", "/review?link_id=" ~ r.id %}
+        {% elif r.state == "needs_manual" or r.state == "failed" %}{% set where, tone, act, url = ("Needs manual" if r.state == "needs_manual" else "Failed"), "warn", "Review & add", "/review?force=1&link_id=" ~ r.id %}
+        {% elif r.state == "pending" %}{% set where, tone, act, url = "Looking it up", "muted", "Open", "/review?force=1&link_id=" ~ r.id %}
+        {% elif r.state == "added" %}{% set where, tone, act, url = "Added", "good", "Open", "/review?force=1&link_id=" ~ r.id %}
+        {% else %}{% set where, tone, act, url = "Decided", "muted", "Open", "/review?force=1&link_id=" ~ r.id %}{% endif %}
         <tr>
-          <td class="ellip" title="{{ it.t }}">{{ it.t }}</td>
-          <td><span class="pill">{{ it.k }}</span></td>
-          <td style="text-align:right">{{ it.m }}</td>
-          <td class="muted" style="white-space:nowrap" title="{{ it.first }}">{{ it.first[:10] }}</td>
-          <td class="muted ellip" title="{{ it.sources|join(', ') }}">{{ it.sources|join(', ') }}</td>
-          <td class="muted">{{ it.method }}</td>
-          <td><span class="pill" title="fetch status: {{ it.status }}">{{ it.state }}</span></td>
-          <td style="white-space:nowrap">{% if it.in_pool %}<a href="/review?link_id={{ it.id }}">Review →</a>
-              {%- elif it.status in ('needs_manual', 'failed') %}<a href="/review?link_id={{ it.id }}&force=1" title="Search and add the song(s) yourself">Review &amp; add →</a>
-              {%- else %}<a class="muted" href="/review?link_id={{ it.id }}&force=1">Open →</a>{% endif %}</td>
+          <td class="cut" title="{{ r.t }}">{{ r.t }}</td>
+          <td>{{ kind_pill(r.k) }}</td>
+          <td class="num mono">{{ r.m }}</td>
+          <td class="mono" title="{{ r.first }}">{{ r.first[:10] or "—" }}</td>
+          <td class="cut-s" title="{{ r.sources|join(', ') }}">{{ r.sources|join(", ") or "—" }}</td>
+          <td>{{ r.method }}</td>
+          <td><span class="pill {{ tone }}" title="Finder status: {{ STATUS.get(r.status, r.status) }}">{{ where }}</span></td>
+          <td class="act"><a href="{{ url }}">{{ act }} →</a></td>
         </tr>
-      {% else %}
-        <tr><td colspan="8" class="muted">No matching items. Try loosening the filters
-          (the first dropdown limits this to "{{ data.filters.state }}" items).</td></tr>
       {% endfor %}
+      </tbody>
     </table>
   </div>
-</div>
+  {% else %}
+  <p class="empty">No matching items. Try loosening the filters ("Where it's at" limits this to {{ WHERE[fl.state]|lower }}).</p>
+  {% endif %}
+</section>
 
-<!-- ============================ INSIGHTS ============================ -->
-<div class="panel" id="odds">
-  <h2 style="margin-top:0">Review pool — songs to be added, by send count</h2>
-  <form method="post" action="/picker/age-bias" class="agebox">
-    <label for="ageBias"><b>Favour older or newer items</b></label>
-    <div class="row" style="gap:10px;align-items:center;flex-wrap:nowrap">
-      <span class="muted" style="white-space:nowrap">newer</span>
-      <input type="range" id="ageBias" name="age_bias" min="-1" max="1" step="0.05" value="{{ data.age_bias }}" style="flex:1;min-width:0">
-      <span class="muted" style="white-space:nowrap">older</span>
+<section class="panel" id="odds">
+  <div class="odds-head">
+    <div class="grow">
+      <h2>What Review picks next</h2>
+      <p class="muted">One bar per item waiting in review. Taller = more likely to be shown next. Grouped by times sent
+        (most on the left); colour = kind. Hover for details, click to open it in Review.</p>
+      <div class="row">
+        <span class="muted">Bar height:</span>
+        <div class="seg" id="scaleSeg">
+          <button type="button" data-scale="global">Compared to the tallest bar</button>
+          <button type="button" data-scale="tier">Within each group</button>
+        </div>
+      </div>
     </div>
-    <p class="muted" style="margin:6px 0" id="ageText"></p>
-    <div class="row" style="gap:8px">
-      <button class="primary" id="ageApply" hidden>Apply to the picker</button>
-      <button type="button" class="btn" id="ageReset" hidden>Back to the saved setting</button>
-    </div>
-  </form>
-  <p class="muted" style="margin-top:0">
-    Each bar is one item waiting in review. <b>Bar height = its chance of being shown
-    next.</b> Items are grouped into send-count tiers (higher send-count on the left,
-    marked by the <b>N×</b> labels and divider lines); within a tier they're sorted by
-    chance. Scroll sideways → hover any bar for details. Bar colour = where it came from.
-    <b>Click a bar to jump to that item in review.</b>
-  </p>
-  <div class="row" style="gap:6px;margin-bottom:8px;align-items:center">
-    <span class="muted">Height scale:</span>
-    <button type="button" class="btn scalebtn" data-scale="global">Global max</button>
-    <button type="button" class="btn scalebtn" data-scale="tier">Per-tier max</button>
-    <span class="muted" id="scaleHint"></span>
+    <form method="post" action="/picker/age-bias" class="age-box">
+      <div class="row nowrap"><b>Random leans to</b></div>
+      <input type="range" id="ageBias" name="age_bias" min="-1" max="1" step="0.05" value="{{ data.age_bias }}">
+      <div class="row nowrap age-ends"><span class="muted">newer</span><span class="grow"></span><span class="muted">older</span></div>
+      <p class="muted" id="ageText"></p>
+      <p class="accent-note">Same setting as "Random leans to" in Review's "Choose what to review".</p>
+      <div class="row" id="ageBtns" hidden>
+        <button class="primary sm">Apply</button>
+        <button type="button" class="sm" id="ageReset">Back to the saved setting</button>
+      </div>
+    </form>
   </div>
-  <div class="scrollx"><canvas id="poolCanvas"></canvas></div>
-  <div class="klegend" id="kindLegend"></div>
+  <div class="pool-chart"><canvas id="poolCanvas"></canvas></div>
+  <div class="legend" id="kindLegend"></div>
+</section>
+
+<h2 class="steps-head">Numbers in detail</h2>
+<div class="dash-cards">
+  <section class="panel"><h3>Odds of being shown next</h3>
+    <p class="muted">Each slice is one item; small ones fold into "Others" (threshold or coverage, set in Preferences).
+      Shaped by times sent and by songs that appear in several items. Click to review.</p>
+    <div class="donut-wrap" id="probDonut"></div></section>
+  <section class="panel"><h3>Items at each times-sent count</h3>
+    <p class="muted">How many waiting items were sent that many times, and that group's share of picks.</p>
+    <div class="hbars" id="hist"></div></section>
+  <section class="panel"><h3>Items by kind</h3><p class="muted">Every unique item, by where it comes from.</p>
+    <div class="hbars" id="byKind"></div></section>
+  <section class="panel"><h3>Items by finding status</h3><p class="muted">Where each unique item is in finding its song.</p>
+    <div class="hbars" id="linkStatus"></div></section>
+  <section class="panel"><h3>Songs by status</h3><p class="muted">Found songs and their state.</p>
+    <div class="hbars" id="songStatus"></div></section>
+  <section class="panel"><h3>How songs were found</h3><p class="muted">Which method found each song.</p>
+    <div class="hbars" id="resMethod"></div></section>
+  <section class="panel"><h3>Playlist decisions</h3><p class="muted">Every song-to-playlist decision so far.</p>
+    <div class="hbars" id="decisions"></div></section>
+  <section class="panel"><h3>Where items come from</h3><p class="muted">Mentions per source, and unique items reached.</p>
+    <div class="hbars" id="bySource"></div></section>
+  <section class="panel"><h3>Your playlists</h3><p class="muted">Songs in each playlist, and how many were added from here.</p>
+    <div class="hbars" id="playlists"></div></section>
 </div>
 
-<div class="cards">
-  <div class="card">
-    <h3>Odds of being shown next</h3>
-    <p class="sub">Probability each item is the next one the picker serves. Low-probability
-      items fold into “Others” (threshold or coverage, set in Setup). Shaped by the
-      send-count curve (<code>picker_stepdown = {{ '%.2f'|format(data.stepdown) }}</code>)
-      <b>and</b> song affinity — items whose song appears in several pending items are
-      boosted, songs already in a playlist are damped. Click a slice or name to review it.</p>
-    <div class="donutwrap"><div id="probDonut"></div></div>
-  </div>
-
-  <div class="card">
-    <h3>How many items at each send count</h3>
-    <p class="sub">The review-pool distribution, and each send-count tier’s total share of picks.</p>
-    <div id="hist"></div>
-  </div>
-
-  <div class="card">
-    <h3>Items by kind</h3>
-    <p class="sub">Every unique item, by where/what it is.</p>
-    <div id="byKind"></div>
-  </div>
-
-  <div class="card">
-    <h3>Items by resolution status</h3>
-    <p class="sub">Where each unique item sits in the pipeline.</p>
-    <div id="linkStatus"></div>
-  </div>
-
-  <div class="card">
-    <h3>Songs by status</h3>
-    <p class="sub">Resolved detections and their state.</p>
-    <div id="songStatus"></div>
-  </div>
-
-  <div class="card">
-    <h3>How songs were resolved</h3>
-    <p class="sub">Which resolver produced each song.</p>
-    <div id="resMethod"></div>
-  </div>
-
-  <div class="card">
-    <h3>Playlist decisions</h3>
-    <p class="sub">Every song↔playlist decision recorded so far.</p>
-    <div id="decisions"></div>
-  </div>
-
-  <div class="card">
-    <h3>Where items come from</h3>
-    <p class="sub">Raw mentions per source (bar), and unique items reached.</p>
-    <div id="bySource"></div>
-  </div>
-
-  <div class="card">
-    <h3>Selected playlists</h3>
-    <p class="sub">Cached tracks per playlist (bar), and how many we’ve added into each.</p>
-    <div id="playlists"></div>
-  </div>
-</div>
-
-<script>
-const D = {{ data|tojson }};
-const PAL = ['#7c5cff','#34c77b','#e0a64a','#e0556a','#4aa8e0','#c77bd8','#7bd8c1','#d8c77b','#e08a4a','#8a90a0'];
-const KCOL = {yt_video:'#e0556a',yt_shorts:'#e07a4a',yt_music:'#e0556a',youtube:'#e0556a',
-              spotify:'#34c77b',ig_reel:'#c77bd8',ig_post:'#a86fd0',instagram:'#c77bd8',
-              text:'#4aa8e0',other:'#8a90a0'};
-const kcol = k => KCOL[k] || '#8a90a0';
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const pct = (v,dp) => (v*100).toFixed(dp==null ? (v<0.001?3:2) : dp) + '%';
-
-const TIP = document.getElementById('tip');
-function showTip(html, x, y){
-  TIP.innerHTML = html; TIP.style.display = 'block';
-  const pad = 14, w = TIP.offsetWidth, h = TIP.offsetHeight;
-  let tx = x + pad, ty = y + pad;
-  if (tx + w > window.innerWidth)  tx = x - w - pad;
-  if (ty + h > window.innerHeight) ty = y - h - pad;
-  TIP.style.left = Math.max(4,tx) + 'px'; TIP.style.top = Math.max(4,ty) + 'px';
-}
-function hideTip(){ TIP.style.display = 'none'; }
-
-// --- scrollable vertical-bar canvas with per-bar hover --------------------
-function barCanvas(canvas, values, tipFn, opts){
-  opts = opts || {};
-  const barW = opts.barW || 4, gap = opts.gap || 1, H = opts.h || 240;
-  const n = values.length;
-  if (!n){ canvas.parentElement.innerHTML = '<div class="empty">Nothing here yet.</div>'; return; }
-  const cssW = Math.max(n*(barW+gap), 1);
-  const dpr = window.devicePixelRatio || 1;
-  canvas.style.width = cssW+'px'; canvas.style.height = H+'px';
-  canvas.width = Math.round(cssW*dpr); canvas.height = Math.round(H*dpr);
-  const ctx = canvas.getContext('2d'); ctx.scale(dpr,dpr);
-  // Height scaling. 'global' (default): every bar vs the single tallest value —
-  // fallback 1 only if all zero (using concat([1]) crushed probability bars since
-  // every value is < 1). 'tier': each group scaled to ITS OWN max, so every tier's
-  // tallest bar fills the height (the top tier looks identical to global).
-  const globalMax = Math.max.apply(null, values) || 1;
-  let denomOf;
-  if (opts.scaleMode === 'tier' && opts.groups){
-    const g = opts.groups, tierMax = {};
-    for (let i=0;i<n;i++){ const k=g[i]; if(tierMax[k]==null || values[i]>tierMax[k]) tierMax[k]=values[i]; }
-    denomOf = i => tierMax[g[i]] || 1;
-  } else {
-    denomOf = () => globalMax;
-  }
-  const padTop = 8, padBot = 4, plot = H - padTop - padBot;
-  const colf = (typeof opts.color === 'function') ? opts.color : (()=>opts.color||'#7c5cff');
-  for (let i=0;i<n;i++){
-    const bh = Math.max((values[i]/denomOf(i))*plot, 2);
-    ctx.fillStyle = colf(i);
-    ctx.fillRect(i*(barW+gap), padTop+plot-bh, barW, bh);
-  }
-  // Tier dividers + labels: a vertical line and a "N×" tag wherever the group changes
-  // (used for the send-count tiers, since prob heights vary smoothly across them).
-  if (opts.groups){
-    const g = opts.groups, lab = opts.groupLabel || (v=>v);
-    ctx.font = '10px system-ui,sans-serif'; ctx.textBaseline = 'top';
-    for (let i=0;i<n;i++){
-      if (i===0 || g[i]!==g[i-1]){
-        const x = i*(barW+gap);
-        if (i>0){
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(x-gap/2, 0); ctx.lineTo(x-gap/2, H); ctx.stroke();
-        }
-        ctx.fillStyle = 'rgba(232,232,238,0.85)';
-        ctx.fillText(lab(g[i]), x+3, 1);
-      }
-    }
-  }
-  const idxAt = e => {
-    const r = canvas.getBoundingClientRect();
-    return Math.floor((e.clientX - r.left)/(barW+gap));
-  };
-  canvas.onmousemove = e => {
-    const i = idxAt(e);
-    if (i<0 || i>=n){ hideTip(); return; }
-    showTip(tipFn(i), e.clientX, e.clientY);
-  };
-  canvas.onmouseleave = hideTip;
-  if (opts.onClick){
-    canvas.style.cursor = 'pointer';
-    canvas.onclick = e => { const i = idxAt(e); if (i>=0 && i<n) opts.onClick(i); };
-  }
-}
-
-// --- SVG donut with hover + legend ----------------------------------------
-function arcRing(cx,cy,ro,ri,a0,a1){
-  const large = (a1-a0) > Math.PI ? 1 : 0;
-  const p = (r,a) => [cx+r*Math.cos(a), cy+r*Math.sin(a)];
-  const [x0,y0]=p(ro,a0),[x1,y1]=p(ro,a1),[x2,y2]=p(ri,a1),[x3,y3]=p(ri,a0);
-  return `M${x0} ${y0} A${ro} ${ro} 0 ${large} 1 ${x1} ${y1} `+
-         `L${x2} ${y2} A${ri} ${ri} 0 ${large} 0 ${x3} ${y3} Z`;
-}
-function donut(el, slices, fmt){
-  el.innerHTML = '';
-  const total = slices.reduce((a,s)=>a+s.value,0);
-  if (!slices.length || total<=0){ el.innerHTML = '<div class="empty">No data.</div>'; return; }
-  const NS='http://www.w3.org/2000/svg', size=190, r=size/2, ir=r*0.58;
-  const svg = document.createElementNS(NS,'svg');
-  svg.setAttribute('viewBox',`0 0 ${size} ${size}`);
-  svg.setAttribute('width',size); svg.setAttribute('height',size);
-  svg.style.flex='0 0 auto';
-  // clicking a slice/legend row (that maps to a single item) jumps to it in review
-  const go = sl => { if (sl.id != null) location.href = '/review?link_id=' + sl.id; };
-  let a0 = -Math.PI/2;
-  slices.forEach((sl,i)=>{
-    let frac = sl.value/total; if (frac>0.9999) frac=0.9999;
-    const a1 = a0 + frac*2*Math.PI;
-    const path = document.createElementNS(NS,'path');
-    path.setAttribute('d', arcRing(r,r,r-1,ir,a0,a1));
-    path.setAttribute('fill', PAL[i%PAL.length]);
-    if (sl.id != null){ path.style.cursor='pointer'; path.addEventListener('click', ()=>go(sl)); }
-    path.addEventListener('mousemove', e => showTip(
-      `<b>${esc(sl.label)}</b><br>${fmt(sl.value)} · ${pct(sl.value/total,1)}`+
-      (sl.id!=null?`<br><span class="muted">click to review →</span>`:''), e.clientX, e.clientY));
-    path.addEventListener('mouseleave', hideTip);
-    svg.appendChild(path);
-    a0 = a1;
-  });
-  const leg = document.createElement('div'); leg.className='legend';
-  slices.forEach((sl,i)=>{
-    const row = document.createElement('div');
-    row.className = 'lgrow' + (sl.id!=null ? ' clickable' : '');
-    row.innerHTML = `<span class="sw" style="background:${PAL[i%PAL.length]}"></span>`+
-      `<span class="lgl" title="${esc(sl.label)}">${esc(sl.label)}</span>`+
-      `<span class="muted">${pct(sl.value/total,1)}</span>`;
-    if (sl.id != null) row.addEventListener('click', ()=>go(sl));
-    leg.appendChild(row);
-  });
-  el.appendChild(svg); el.appendChild(leg);
-}
-
-// --- categorical horizontal bars ------------------------------------------
-function hbars(elId, rows, opt){
-  opt = opt || {};
-  const el = document.getElementById(elId); el.innerHTML='';
-  if (!rows.length){ el.innerHTML='<div class="empty">No data.</div>'; return; }
-  const max = Math.max.apply(null, rows.map(r=>r.value).concat([1]));
-  rows.forEach((r,i)=>{
-    const d = document.createElement('div'); d.className='hb';
-    d.innerHTML = `<span class="hbl" title="${esc(r.label)}">${esc(r.label)}</span>`+
-      `<span class="hbbar"><span class="hbfill" style="width:${r.value/max*100}%;`+
-      `background:${opt.color?opt.color(r,i):PAL[i%PAL.length]}"></span></span>`+
-      `<span class="hbv">${r.text!=null?r.text:r.value}</span>`;
-    el.appendChild(d);
-  });
-}
-const pairRows = arr => arr.map(([label,value])=>({label:String(label),value}));
-
-// === RENDER ===============================================================
-// Review-pool distribution — bar HEIGHT = pick chance (prob); grouped by send-count
-// tier (dividers + "N×" labels), sorted by chance within each tier. The Height-scale
-// toggle switches between one global max and a per-tier max (each tier fills the height).
-const poolTip = i=>{
-  const it = D.pool[i];
-  const oneIn = it.p>0 ? Math.round(1/it.p).toLocaleString() : '∞';
-  const more = it.n>1 ? ` <span class="muted">(+${it.n-1} more song${it.n>2?'s':''})</span>` : '';
-  const dupNote = it.dup>1 ? `<br><span class="muted">↑ this song is in ${it.dup} pending items</span>` : '';
-  const aiNote = it.already_in ? `<br><span class="muted">↓ already in a playlist</span>` : '';
-  return `<b>${esc(it.t)}</b>${more}<br><span class="muted">${esc(it.k)}${it.d?' · first sent '+esc(it.d):''}</span><br>`+
-    `sent <b>${it.m}×</b> · shown-next chance <b>${pct(it.p)}</b>`+ dupNote + aiNote +
-    `<br><span class="muted">≈ 1 in ${oneIn} picks</span><br>`+
-    `<span class="muted">click to review →</span>`;
-};
-const poolOpts = {barW:4, gap:1, h:240, color:i=>kcol(D.pool[i].k), groupLabel:m=>m+'×',
-    onClick:i=>{ const id=D.pool[i].id; if(id!=null) location.href='/review?link_id='+id; }};
-let poolScale = 'global';
-function renderPool(mode){
-  poolScale = mode;
-  poolOpts.scaleMode = mode;
-  poolOpts.groups = D.pool.map(x=>x.m);
-  barCanvas(document.getElementById('poolCanvas'), D.pool.map(x=>x.p), poolTip, poolOpts);
-  document.querySelectorAll('.scalebtn').forEach(b=>b.classList.toggle('on', b.dataset.scale===mode));
-  const hint = document.getElementById('scaleHint');
-  if (hint) hint.textContent = mode==='tier'
-    ? '— each send-count tier scaled to its own tallest bar'
-    : '— all bars scaled to the single tallest';
-  try { localStorage.setItem('poolScale', mode); } catch(e){}
-}
-try { poolScale = localStorage.getItem('poolScale') || 'global'; } catch(e){}
-renderPool(poolScale);
-document.querySelectorAll('.scalebtn').forEach(b=>{ b.onclick = ()=>renderPool(b.dataset.scale); });
-
-// kind legend under the pool chart (only kinds present in the pool)
-(function(){
-  const el = document.getElementById('kindLegend');
-  const kinds = Array.from(new Set(D.pool.map(x=>x.k)));
-  if (!kinds.length){ el.innerHTML='<span class="muted">Review pool is empty 🎉</span>'; return; }
-  el.innerHTML = kinds.map(k =>
-    `<span class="k"><span class="sw" style="background:${kcol(k)}"></span>${esc(k)}</span>`).join('');
-})();
-
-// Probability donut
-// pass prob_slices straight through (keeps each slice's `id` for click-to-review)
-donut(document.getElementById('probDonut'), D.prob_slices, v => pct(v,2));
-
-// Send-count histogram (most-sent first): #items + that tier's total pick share
-function renderHist(){
-  const el = document.getElementById('hist'); el.innerHTML='';
-  const rows = D.tier_hist.slice().sort((a,b)=>b.m-a.m);
-  if (!rows.length){ el.innerHTML='<div class="empty">Review pool is empty.</div>'; return; }
-  const max = Math.max.apply(null, rows.map(r=>r.c).concat([1]));
-  rows.forEach(t=>{
-    const d = document.createElement('div'); d.className='hb';
-    d.innerHTML = `<span class="hbl">${t.m}× sent</span>`+
-      `<span class="hbbar"><span class="hbfill" style="width:${t.c/max*100}%;background:#34c77b"></span></span>`+
-      `<span class="hbv">${t.c} <span class="muted">· ${pct(t.share)} of picks</span></span>`;
-    el.appendChild(d);
-  });
-}
-renderHist();
-
-// Age slider: previews the odds live (nothing saved); Apply saves it for the real picker.
-(function(){
-  const slider=document.getElementById('ageBias'), text=document.getElementById('ageText');
-  const apply=document.getElementById('ageApply'), reset=document.getElementById('ageReset');
-  const saved=+slider.value;
-  const describe=(v,split)=>{
-    const share=Math.round(Math.abs(v)*100);
-    const what = v===0 ? 'Off: the usual odds.'
-      : `${share}% of picks favour ${v>0?'older':'newer'} items, in a straight line by when they were first sent`
-        + (share===100?' (age alone decides).':'; the rest follow the usual odds.');
-    const half = split && split.average ? ` On average, a pick was first sent around ${split.average}.` : '';
-    return what+half;
-  };
-  text.textContent=describe(saved, D.age_split);
-  let timer=null, seq=0;
-  slider.addEventListener('input',()=>{
-    const v=+slider.value, changed=Math.abs(v-saved)>1e-9;
-    apply.hidden=!changed; reset.hidden=!changed;
-    text.textContent=describe(v,null)+' Updating…';
-    clearTimeout(timer);
-    timer=setTimeout(async()=>{
-      const mine=++seq;
-      try{
-        const r=await (await fetch('/dashboard/odds?age_bias='+v)).json();
-        if(mine!==seq) return;  // a newer position is already on its way
-        D.pool=r.pool; D.tier_hist=r.tier_hist; D.prob_slices=r.prob_slices;
-        renderPool(poolScale); renderHist();
-        donut(document.getElementById('probDonut'), D.prob_slices, v => pct(v,2));
-        text.textContent=describe(v,r.age_split)+(changed?' Preview only until you apply it.':'');
-      }catch(e){ text.textContent=describe(v,null)+' (preview failed)'; }
-    },150);
-  });
-  reset.onclick=()=>{ slider.value=saved; slider.dispatchEvent(new Event('input')); };
-})();
-
-// Categorical breakdowns
-hbars('byKind',     pairRows(D.by_kind),     {color:r=>kcol(r.label)});
-hbars('linkStatus', pairRows(D.link_status));
-hbars('songStatus', pairRows(D.song_status));
-hbars('resMethod',  pairRows(D.res_method));
-hbars('decisions',  pairRows(D.decisions));
-hbars('bySource',   D.by_source.map(s=>({label:s.name, value:s.mentions,
-                      text:`${s.mentions} <span class="muted">· ${s.links} items</span>`})));
-hbars('playlists',  D.playlists.map(p=>({label:p.name, value:p.cached,
-                      text:`${p.cached} <span class="muted">· +${p.added}</span>`})));
-</script>
+<div class="chart-tip" id="tip" hidden></div>
+<script type="application/json" id="dash-data">{{ data|tojson }}</script>
+<script type="module" src="/static/js/pages/dashboard.js"></script>
 {% endblock %}
