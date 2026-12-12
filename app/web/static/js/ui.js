@@ -8,6 +8,13 @@
  *  - Exports `post()` for the no-reload actions (fetch POST of a form or an object).
  */
 
+// Narrow windows: the Menu button opens the sidebar's links under the top bar.
+document.querySelector(".menu-btn")?.addEventListener("click", (e) => {
+  const side = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.currentTarget).closest(".side"));
+  const open = side.classList.toggle("open");
+  /** @type {HTMLElement} */ (e.currentTarget).setAttribute("aria-expanded", String(open));
+});
+
 // Boxes marked data-scroll-end open scrolled to the bottom (Logs: newest line).
 for (const el of document.querySelectorAll("[data-scroll-end]")) el.scrollTop = el.scrollHeight;
 

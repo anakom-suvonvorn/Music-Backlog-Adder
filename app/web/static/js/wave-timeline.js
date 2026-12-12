@@ -22,8 +22,11 @@ import { normalize, derive, snap, splitAt, changeNear, nextSong } from "./sectio
 
 /** @typedef {import("./sections.js").Section} Section */
 
-const STRIP = 20;        // px: the top strip for Shazam bars / clips
-const LANE = 14;         // px per clip lane in read-only mode
+// Sizes at a laptop-sized window; multiplied by rem() so the canvas scales with the page (base.css).
+const STRIP = 20;        // the top strip for Shazam bars / clips
+const LANE = 14;         // per clip lane in read-only mode
+/** How big 1rem is now, relative to 16px. */
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
 
 class WaveTimeline extends HTMLElement {
   constructor() {
@@ -97,14 +100,14 @@ class WaveTimeline extends HTMLElement {
 
   _top() {
     const D = this._data;
-    if (D && D.clips && D.clips.length) return 6 + LANE * (1 + Math.max(0, ...D.clips.map((/** @type {any} */ c) => c.lane || 0)));
-    return STRIP;
+    if (D && D.clips && D.clips.length) return (6 + LANE * (1 + Math.max(0, ...D.clips.map((/** @type {any} */ c) => c.lane || 0)))) * rem();
+    return STRIP * rem();
   }
 
   draw() {
     const D = this._data, cv = this.canvas;
     if (!D || !cv || !D.duration) return;
-    const W = this.clientWidth, H = parseInt(this.getAttribute("height") || "150", 10);
+    const W = this.clientWidth, H = Math.round(parseInt(this.getAttribute("height") || "150", 10) * rem());
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.height = `${H}px`;
     const c = /** @type {CanvasRenderingContext2D} */ (cv.getContext("2d"));
@@ -122,7 +125,7 @@ class WaveTimeline extends HTMLElement {
     if (!editable) {
       (D.parts || []).forEach((/** @type {number[]} */ p, /** @type {number} */ i) => {
         band(p[0], p[1], this._song(i + 1), 0.28);
-        this._label(c, String(i + 1), x(p[0]) + 5, top + 14, this._song(i + 1));
+        this._label(c, String(i + 1), x(p[0]) + 5, top + 14 * rem(), this._song(i + 1));
       });
       (D.gaps || []).forEach((/** @type {number[]} */ g) => band(g[0], g[1], this._css("--line"), 0.9));
     } else {
@@ -131,7 +134,7 @@ class WaveTimeline extends HTMLElement {
       if (this.open !== null) shown.push({ start: this.open, end: Math.max(this.open, this.playhead), song: nextSong(this._secs) });
       for (const s of shown) {
         band(s.start, s.end, this._song(s.song), 0.28);
-        this._label(c, String(s.song), x(s.start) + 5, top + 14, this._song(s.song));
+        this._label(c, String(s.song), x(s.start) + 5, top + 14 * rem(), this._song(s.song));
       }
       if (this._secs.length) derive(this._secs, D.duration).gaps.forEach((g) => band(g[0], g[1], this._css("--line"), 0.9));
     }
@@ -160,7 +163,7 @@ class WaveTimeline extends HTMLElement {
     if (D.clips && D.clips.length) this._drawClips(c, x);
     else (D.matches || []).forEach((/** @type {any} */ m) => {
       c.fillStyle = this._css("--accent"); c.globalAlpha = 0.75;
-      this._round(c, x(m.start) + 1, 5, Math.max(3, x(m.end) - x(m.start) - 2), 9, 3); c.fill(); c.globalAlpha = 1;
+      this._round(c, x(m.start) + 1, 5 * rem(), Math.max(3, x(m.end) - x(m.start) - 2), 9 * rem(), 3); c.fill(); c.globalAlpha = 1;
     });
 
     // Playhead.
@@ -172,14 +175,14 @@ class WaveTimeline extends HTMLElement {
   _drawClips(c, x) {
     const D = this._data;
     D.clips.forEach((/** @type {any} */ k, /** @type {number} */ i) => {
-      const y = 4 + LANE * (k.lane || 0), w = Math.max(6, x(k.end) - x(k.start) - 2), col = this._song((k.part || 0) + 1);
-      this._round(c, x(k.start) + 1, y, w, LANE - 3, 3);
+      const r = rem(), y = (4 + LANE * (k.lane || 0)) * r, w = Math.max(6, x(k.end) - x(k.start) - 2), col = this._song((k.part || 0) + 1);
+      this._round(c, x(k.start) + 1, y, w, (LANE - 3) * r, 3);
       if (k.hit) { c.fillStyle = col; c.fill(); }
       else { c.setLineDash([3, 2]); c.strokeStyle = this._css("--muted"); c.stroke(); c.setLineDash([]); }
       if (i === this.activeClip) { c.lineWidth = 2; c.strokeStyle = this._css("--text"); c.stroke(); c.lineWidth = 1; }
-      c.font = "700 9px Manrope, system-ui, sans-serif";
+      c.font = `700 ${Math.round(9 * r)}px Manrope, system-ui, sans-serif`;
       c.fillStyle = k.hit ? this._css("--panel") : this._css("--muted");
-      c.fillText(String(i + 1), x(k.start) + 4, y + 9);
+      c.fillText(String(i + 1), x(k.start) + 4, y + 9 * r);
     });
   }
 
@@ -206,7 +209,7 @@ class WaveTimeline extends HTMLElement {
   }
 
   /** @param {CanvasRenderingContext2D} c @param {string} s @param {number} x @param {number} y @param {string} col */
-  _label(c, s, x, y, col) { c.font = "700 12px Manrope, system-ui, sans-serif"; c.fillStyle = col; c.fillText(s, x, y); }
+  _label(c, s, x, y, col) { c.font = `700 ${Math.round(12 * rem())}px Manrope, system-ui, sans-serif`; c.fillStyle = col; c.fillText(s, x, y); }
 
   /** @param {CanvasRenderingContext2D} c @param {number} x @param {number} y @param {number} w @param {number} h @param {number} r */
   _round(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }

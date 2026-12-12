@@ -27,12 +27,15 @@
 <div class="shell">
   <aside class="side">
     <a class="brand" href="/">{{ logo() }}<span>music backlog<small>adder</small></span></a>
+    <button type="button" class="menu-btn" aria-expanded="false" aria-controls="side-menu">Menu</button>
+    <nav class="side-menu" id="side-menu">
     {% for title, items in frame.menu %}
       {% if title %}<h4>{{ title }}</h4>{% endif %}
       {% for it in items %}
         <a class="nav{{ ' on' if it.on }}" href="{{ it.href }}">{{ it.label }}{% if it.count is not none %}<span class="n">{{ it.count }}</span>{% endif %}</a>
       {% endfor %}
     {% endfor %}
+    </nav>
   </aside>
   <main class="main"><div class="wrap">{% block body %}{% endblock %}</div></main>
 </div>
