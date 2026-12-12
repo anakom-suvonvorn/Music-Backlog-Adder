@@ -1,32 +1,39 @@
+{#- AI activity: every AI call outside multi-song runs (those show in their run's details),
+    with what was asked and what came back. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
+{% set MODES = {"pure_only": "Off (code only)", "local": "Local AI only", "api": "Online AI only", "auto": "Local first, then online"} %}
+{% set TASKS = {"clean_query": "Turn a messy note into a song", "multi_song": "List the songs in a video", "classify_music": "Is this music?"} %}
+{% set WHO = {"local": "Local AI", "api": "Online AI"} %}
+{% block title %}AI activity{% endblock %}
 {% block body %}
-<div class="panel">
-  <h1 style="margin-top:0">LLM activity (except multi-song llm use)</h1>
-  <p class="muted">Mode: <b>{{ status.mode }}</b> ·
-     Local (Ollama): {% if status.ollama[0] %}<span style="color:var(--good)">on</span> ({{ status.ollama[1] }}){% else %}<span style="color:var(--bad)">off</span>{% endif %} ·
-     API: {% if status.api[0] %}<span style="color:var(--good)">key set</span>{% else %}<span class="muted">no key</span>{% endif %}</p>
-  <p class="muted">Every LLM call is cached here (input → output). Tasks: <b>clean_query</b>
-     (messy note → song), <b>multi_song</b> (a video with many songs → list), <b>classify_music</b>.</p>
+<div class="page-head"><h1>AI activity</h1><span class="count">{{ pg.total }} call{{ "" if pg.total == 1 else "s" }}</span>
+  <span class="grow"></span><a href="/setup">Change in Setup →</a></div>
+<p class="lead">The AI is only asked when the plain code steps can't find the song. Every answer is kept, so the same
+  question is never asked twice. Multi-song runs show their AI steps in the run's own details.</p>
+
+<div class="row status-line">
+  <span class="pill accent">AI mode: {{ MODES.get(status.mode, status.mode) }}</span>
+  {% if status.ollama[0] %}<span class="pill good">Local AI on · {{ status.ollama[1] }}</span>
+  {% else %}<span class="pill">Local AI off</span>{% endif %}
+  {% if status.api[0] %}<span class="pill good">Online AI key set</span>{% else %}<span class="pill">No online AI key</span>{% endif %}
 </div>
 
-<div class="panel">
-  <table>
-    <tr>
-      <th style="width:90px">when</th><th style="width:130px">task</th>
-      <th>input (what we asked)</th><th>output (what it returned)</th>
-    </tr>
-    {% for r in rows %}
-      <tr>
-        <td class="muted">{{ r.created_at.strftime("%m-%d %H:%M") }}</td>
-        <td><span class="tag">{{ r.task_type }}</span> <span class="muted">{{ r.mode_used }}</span></td>
-        <td style="max-width:300px"><code style="font-size:12px;white-space:pre-wrap;word-break:break-word">{{ r.input_json[:400] if r.input_json else "—" }}</code></td>
-        <td style="max-width:380px"><code style="font-size:12px;color:var(--good);white-space:pre-wrap;word-break:break-word">{{ r.result_json[:400] }}</code></td>
-      </tr>
-    {% else %}
-      <tr><td colspan="4" class="muted">No LLM calls yet (LLM runs only when mode ≠ pure_only and a pure-code step fails).</td></tr>
-    {% endfor %}
-  </table>
-  {{ m.pager(pg, "/llm?") }}
+<div class="list">
+  {% for c in calls %}
+  <div class="item ai-call">
+    <div class="ai-meta">
+      <b>{{ TASKS.get(c.r.task_type, c.r.task_type) }}</b>
+      <span class="sub">{{ c.r.created_at.strftime("%d %b %Y, %H:%M").lstrip("0") }} · {{ WHO.get(c.r.mode_used, c.r.mode_used) }}</span>
+    </div>
+    <div class="cols two grow">
+      <div><span class="label">Asked</span><pre class="code">{{ c.asked or "—" }}</pre></div>
+      <div><span class="label">Answered</span><pre class="code answer">{{ c.answered }}</pre></div>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty"><b>No AI calls yet.</b><br>They only happen when the AI mode in Setup is on and the plain code steps can't find a song.</div>
+  {% endfor %}
 </div>
+{{ m.pager(pg, "/llm?") }}
 {% endblock %}

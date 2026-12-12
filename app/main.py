@@ -943,8 +943,20 @@ def llm_page(request: Request, page: int = 1):
         # available_cached(): non-blocking. A raw Ollama probe blocks ~4.5s when it's
         # off (Windows loopback doesn't fast-refuse), which used to make this page slow.
         status = {"mode": mode, "ollama": local_ollama.available_cached(), "api": api_anthropic.available()}
+        import json as _json
+
+        def pretty(raw: str | None) -> str:
+            """Indented JSON when it is JSON, cut at 1200 characters (the page shows it in a box)."""
+            if not raw:
+                return ""
+            try:
+                raw = _json.dumps(_json.loads(raw), indent=2, ensure_ascii=False)
+            except ValueError:
+                pass
+            return raw if len(raw) <= 1200 else raw[:1200] + " …"
+        calls = [{"r": r, "asked": pretty(r.input_json), "answered": pretty(r.result_json)} for r in rows]
         return TEMPLATES.TemplateResponse(request, "llm.html",
-                                          {"rows": rows, "pg": pg, "status": status})
+                                          {"calls": calls, "pg": pg, "status": status})
 
 
 @app.get("/tags", response_class=HTMLResponse)
