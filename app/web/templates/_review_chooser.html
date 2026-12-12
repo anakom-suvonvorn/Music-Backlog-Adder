@@ -1,0 +1,66 @@
+{#- "Choose what to review" (Figma 34:170 frame F; review_pool.py, D45). A GET form to /review: the
+    ticked bins and filters become the pool. Opens from the chip next to Review's title (and with
+    ?choose=1, e.g. from the Dashboard). The count updates as you tick (GET /review/pool-count). -#}
+{% set KINDS = [("youtube", "YouTube"), ("instagram", "Instagram"), ("spotify", "Spotify"), ("text", "Text"), ("other", "Other")] %}
+<section class="panel chooser" id="chooser"{% if not choose %} hidden{% endif %}>
+  <form method="get" action="/review" id="chooserForm">
+    <div class="row nowrap"><h2 class="grow">Choose what to review</h2>
+      <button type="button" class="link muted-link" id="chooserClose">Close</button></div>
+    <div class="ch-grid">
+      <div>
+        <h3 class="over">From (tick any: "Everything" unticks the bins)</h3>
+        <div class="chips">
+          <label class="pchip"><input type="checkbox" id="chEverything" {{ "checked" if not pool.bin }}>Everything</label>
+          {% for b, label in (("manual", "Manual bin"), ("do_later", "Do later"), ("rabbit_hole", "Rabbit hole")) %}
+          <label class="pchip"><input type="checkbox" name="bin" value="{{ b }}" {{ "checked" if b in pool.bin }}>{{ label }}</label>
+          {% endfor %}
+        </div>
+        <h3 class="over">First sent</h3>
+        <div class="row nowrap"><input type="date" name="date_from" value="{{ pool.date_from or '' }}" aria-label="First sent from">
+          <span class="muted">to</span><input type="date" name="date_to" value="{{ pool.date_to or '' }}" aria-label="First sent to"></div>
+        <h3 class="over">Times sent</h3>
+        <div class="row nowrap"><input type="number" class="num-in" name="min_sends" min="1" placeholder="any" value="{{ pool.min_sends or '' }}" aria-label="At least">
+          <span class="muted">to</span><input type="number" class="num-in" name="max_sends" min="1" placeholder="any" value="{{ pool.max_sends or '' }}" aria-label="At most"></div>
+        <h3 class="over">Kind</h3>
+        <div class="chips">{% for k, label in KINDS %}<label class="pchip"><input type="checkbox" name="kind" value="{{ k }}" {{ "checked" if k in pool.kind }}>{{ label }}</label>{% endfor %}
+          {% for k in pool.kind if k not in KINDS|map("first")|list %}<label class="pchip"><input type="checkbox" name="kind" value="{{ k }}" checked>{{ k|kind }}</label>{% endfor %}</div>
+      </div>
+      <div>
+        <h3 class="over">Source</h3>
+        <div class="chips">{% for sf in chooser.sources %}<label class="pchip"><input type="checkbox" name="source_id" value="{{ sf.id }}" {{ "checked" if sf.id in pool.source_id }}>{{ sf.name }}</label>{% endfor %}</div>
+        <h3 class="over">Item tags (an item needs at least one of the ticked tags)</h3>
+        <div class="chips">
+          {% for t, n in chooser.tags %}<label class="pchip itag-chip" title="On {{ n }} item{{ '' if n == 1 else 's' }}"><input type="checkbox" name="tag" value="{{ t.id }}" {{ "checked" if t.id in pool.tag }}>{{ t.name }}</label>
+          {% else %}<span class="muted small">No item tags yet. Add them on an item ("+ Tag") or in <a href="/tags">Tags</a>.</span>{% endfor %}
+        </div>
+        <h3 class="over">Order</h3>
+        <div class="seg pick">
+          {% for o, label in (("random", "Random"), ("oldest", "Oldest first"), ("newest", "Newest first")) %}
+          <label class="{{ 'on' if (pool.order or 'random') == o }}"><input type="radio" name="order" value="{{ o }}" {{ "checked" if (pool.order or "random") == o }}>{{ label }}</label>
+          {% endfor %}
+        </div>
+        <div class="set-row lean-wrap" id="leanRow"{% if (pool.order or "random") != "random" %} hidden{% endif %}>
+        <div class="lean">
+          <span class="muted small">Random leans to</span>
+          <span class="small">newer</span>
+          <input type="range" name="pick_age_bias" data-setting min="-1" max="1" step="0.05" value="{{ chooser.age_bias }}" form="leanForm" aria-label="Random leans to newer or older">
+          <span class="small">older</span>
+        </div>
+        <p class="muted small">Same setting as "Random leans to" on the Dashboard. <span class="saved"></span></p>
+        </div>
+        {% for k in ("q", "state", "status", "resolution_method") if pool[k] %}<input type="hidden" name="{{ k }}" value="{{ pool[k] }}">{% endfor %}
+        {% if pool.q or pool.state or pool.status or pool.resolution_method %}
+        <p class="muted small">Also from the Dashboard's Explore:
+          {% if pool.q %}search "{{ pool.q }}" {% endif %}{% if pool.state %}· where it's at: {{ pool.state }} {% endif %}{% if pool.status %}· status {{ pool.status }} {% endif %}{% if pool.resolution_method %}· found by {{ pool.resolution_method }}{% endif %}
+          (Reset clears these).</p>
+        {% endif %}
+      </div>
+    </div>
+    <div class="row nowrap ch-foot">
+      <b id="poolCount" data-n="{{ chooser.count }}">{{ "{:,}".format(chooser.count) }} item{{ "" if chooser.count == 1 else "s" }} match</b>
+      <button class="primary big grow" id="poolGo"{% if not chooser.count %} disabled{% endif %}>Review these</button>
+      <a class="btn big" href="/review?choose=1">Reset</a>
+    </div>
+  </form>
+  <form id="leanForm" data-settings></form>
+</section>

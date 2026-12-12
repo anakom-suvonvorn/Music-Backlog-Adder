@@ -9,6 +9,9 @@
 {% block body %}
 <div class="page-head">
   <h1>{{ name }}</h1><span class="count">{{ rabbit_total if rabbit else do_later_total }} items</span>
+  <span class="grow"></span>
+  {% if review_n %}<a class="btn primary" href="/review?bin={{ tab if rabbit else 'do_later' }}">Review these {{ review_n }}</a>
+  {% else %}<button type="button" disabled title="Nothing in this bin has a song left to decide">Nothing here left to review</button>{% endif %}
 </div>
 <p class="lead">{% if rabbit %}Music to explore later: related songs, artists, playlists. Stays until you remove it.
   (The real rabbit-hole explorer is a later feature with its own page.)

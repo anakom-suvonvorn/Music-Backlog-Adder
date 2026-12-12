@@ -8,6 +8,7 @@
 <div class="page-head">
   <h1>Manual bin</h1><span class="count">{{ retry_total + exh_total }} items</span>
   <span class="grow"></span>
+  {% if review_n %}<a class="btn" href="/review?bin=manual&order=oldest" title="Opens each one in Review to search for its song and add it yourself">Review these {{ review_n }}</a>{% endif %}
   <form method="post" action="/manual/retry" data-busy="Trying again…">
     <button type="submit" title="Tries every item on the first tab again, one level harder when an AI mode is on (Setup)">Try again, harder</button>
   </form>

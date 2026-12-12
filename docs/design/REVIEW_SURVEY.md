@@ -62,3 +62,9 @@ Figma page "Step 2: site look", section 3b (frames A-H). The checklist frame H m
 - "Want this video itself?" only for YouTube sources (an Instagram reel's audio can't go to YT Music). Fixed in E.
 - Panels (Reject, Search) open in place of the "Not the right song?" row; Cancel brings it back (frame I). "Show video" opens the same player under the play row; "+ N more" shows every playlist chip (frame J).
 - **Must fix in the rebuild:** Rabbit hole (and any bin button that keeps you on the item) currently reloads the page and wipes ticks/likes/notes. Do it without a reload (JSON endpoint, like the labelling page's Do-later button) so the page state stays.
+
+## Built (2026-12-13, D45)
+Everything above has a place in `review.html` / `_review_chooser.html` / `pages/review.js`. Checked: "Remove" on a song you
+added uses the same `reject_<id>` field as Discard (the song is marked rejected, so it leaves the item); the card greys
+out with Undo until you press Confirm. Tags still live on the rejected song (the open question in frame C wasn't answered;
+item tags D43 now cover "a label for the item").

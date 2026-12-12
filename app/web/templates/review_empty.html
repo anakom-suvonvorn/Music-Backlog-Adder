@@ -1,12 +1,26 @@
+{#- Review with nothing left to show: for everything, or for the chosen pool (review_pool, D45). -#}
 {% extends "base.html" %}
+{% block title %}Review{% endblock %}
 {% block body %}
-<div class="panel">
-  <h1 style="margin-top:0">Nothing to review 🎉</h1>
-  <p class="muted">No resolved items are waiting{% if source_id %} for this source{% endif %}.</p>
-  <div class="row">
-    <a class="btn" href="/">Dashboard</a>
-    {% if source_id %}<a class="btn" href="/review">Review all sources</a>{% endif %}
-    <a class="btn" href="/manual">Check the manual bin</a>
-  </div>
+<div class="page-head review-head">
+  <h1>Review</h1>
+  <button type="button" class="pool-chip" id="poolChip" aria-expanded="{{ 'true' if choose else 'false' }}">{{ pool_label }}</button>
 </div>
+{% include "_review_chooser.html" %}
+<section class="panel empty-review">
+  {% if everything %}
+  <h2>Nothing left to review</h2>
+  <p class="muted">Every item with a song has been decided. New items show up here once the song finder works them out.</p>
+  {% else %}
+  <h2>Nothing here to review</h2>
+  <p class="muted">No item matches what you chose ({{ pool_label }}), or the ones that do are all decided.</p>
+  {% endif %}
+  <div class="row">
+    {% if not everything %}<a class="btn primary" href="/review">Review everything</a>
+    <button type="button" class="btn" id="openChooser">Choose something else</button>{% endif %}
+    <a class="btn ghost" href="/">Dashboard</a>
+    <a class="btn ghost" href="/manual">Manual bin</a>
+  </div>
+</section>
+<script type="module" src="/static/js/pages/review.js"></script>
 {% endblock %}

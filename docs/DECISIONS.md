@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-12 (D44)._
+_Last updated: 2026-12-13 (D45)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -319,3 +319,18 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Tradeoffs / gate:** custom elements are hand-written classes; the waveform timeline (draggable regions, shortcuts, playhead sync) is the hardest one. It is built first as the test. If it can't be kept readable, only that one widget may become a Vite-built island, recorded as a new D#.
 - **Acceptance test:** someone new can trace any button to its Python handler in under two minutes using file names and search.
 - **Preview mode** for building it: `MBA_PREVIEW=1` (`scripts/run_preview.py`, port 8079) runs a second copy on a database copy (`scripts/preview_db.py`) with no logins and no background work, next to the real app on 8077.
+
+## D45. Review picks from a chosen pool, carried as a query string (2026-12-13)
+**Context:** the owner wanted to review only a bin, or a filtered set like the Dashboard's Explore, in a chosen order
+(survey: REVIEW_SURVEY.md "How an item is chosen"). Review only knew "everything" or one `source_id`.
+**Decision:** `app/review_pool.py` turns query params into a pool (bins, the Explore filters reusing
+`analytics._filter_conditions`, kind families, sources, item tags, order) and picks from it. Random order uses the
+real picker odds (`picker.pool_pick_info`), so the Dashboard's odds still match. The pool travels as a tidy query
+string in the URL and in a hidden `pool` field on every Review form, replacing the hidden `source_id`
+(`/review?source_id=N` still works: it is just a pool). Unknown keys are dropped, so a redirect can only go to `/review?...`.
+**Bins and snooze:** Do later snoozes items, so a bin pool ignores snooze but serves un-snoozed items first, then the one
+whose snooze ends soonest; Skip then walks through the bin instead of repeating one item. Manual-bin items have no
+songs, so they open in the multi-song form to search and add by hand.
+**Also:** Rabbit hole on Review saves without a reload (`/review/bin` answers JSON when sent by fetch), fixing "Rabbit
+hole wipes my ticks".
+
