@@ -54,3 +54,16 @@ Last updated: 2026-12-12. Templates `multisong_list.html`, `multisong_debug.html
 - Runs list: every item gets the ↗ open-original link like the bins.
 - Run details: show every step opened up; Shazam clip rows use the full player (seek, volume, speed) for the clip being played; "12 s every 6 s" reworded (clips 12 s long, a new one every 6 s, so they overlap).
 - **Songs the AI concluded but not found on YouTube Music** (e.g. "Last Summer Whisper · Anri"): today they never reach Review. New: Review's multi-song page lists them as "Found in the video, not on YouTube Music" with "Search for it" (fills the search box with title + artist) and Copy.
+
+## Round 3 (2026-12-12): what the owner actually meant, and the real run data
+- **Corrections to round 2:** the "date" comment was about **Logs**, not History (History's day headings stay; the owner likes them). Logs now get a date line whenever the day changes ("── Today · Fri 12 Dec 2026 ──"), so a line shows only its time; hovering a line shows its full date. The "confused?" comment was about a note under the clip list, not "12 s every 6 s"; the long reworded sentence is gone.
+- **What a run's trace really holds** (checked in `app/multisong/pipeline.py` and real run #176 in the DB, not guessed):
+  - download: metadata only (title, uploader, length, caption). No log. Shown as a small label/value list.
+  - comments: source, the comments, or an error (Instagram often fails: "Expecting value…").
+  - ocr: frames extracted (1 per second, cap 120), frames with text, each frame's image + text, and the exact per-frame text sent to the AI (`per_frame`).
+  - shazam: mode (`smart`, `smart+fallback`, `exhaustive`). Smart = the detector cuts the audio into parts, skips no-music gaps (gap model), and listens to one 10 s clip per part (up to 3 tries for parts with no hit); the window/stride pairs (10 s / 5 s, 5 s / 2 s) only apply to the full sweep. Shown short, like today: "Smart · 4 parts · 10 s clips · skipped as no music: 0:51–1:04", or "Every clip · 10 s / 5 s · 5 s / 2 s · 120 clips".
+  - AI combine: "AI concluded N songs: "reasoning"", each song with its source + %, and fold-outs for the prompt and the raw answer.
+  - auto check: recognised x of y clips, songs heard, floor; held back or applied.
+- **Clip players sit in the clip's own row** (time | result | compact player: play/pause, time, seek, volume, speed), like today's one-line `<audio>`, not on a row underneath.
+- **Two undos on History's Check panel:** "Undo this add…" (out of the playlists, item back into the random pool) and "Undo and review it now" (the same, then opens that item's Review page to listen and add the right song by hand).
+- **Our own link icon replaces the ↗ arrow everywhere** (it rendered as an emoji, off-theme): a line icon of a box with an arrow leaving it, theme muted colour, accent on a soft tile on hover. One inline SVG in the app. Component "Open original (link icon)" on the board; all 22 arrows swapped.
