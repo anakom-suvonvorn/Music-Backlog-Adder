@@ -1,390 +1,101 @@
+{#- "Where is each song?" (Train > labelling). Figma section 9. The page's behaviour is in
+    static/js/pages/label.js; the timeline is <wave-timeline editable> (sections.js has the rules). -#}
 {% extends "base.html" %}
-{% block title %}Mark songs{% endblock %}
+{% from "_ui/icons.html" import icon, open_link %}
+{% from "_ui/filters.html" import choice, range, toggle %}
+{% block title %}Where is each song?{% endblock %}
 {% block body %}
-<style>
-  #timeline { width:100%; height:140px; display:block; border-radius:8px; background:var(--panel2); cursor:crosshair; touch-action:none; }
-  .secrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:var(--panel2); border-radius:8px; padding:4px 8px; margin:4px 0; }
-  .secrow select { width:auto; padding:2px 6px; }
-  .secrow button { padding:1px 8px; background:transparent; color:var(--muted); }
-  .swatch { display:inline-block; width:14px; height:14px; border-radius:3px; }
-  .legend i { display:inline-block; width:12px; height:8px; vertical-align:middle; margin-right:5px; }
-  #saveSongs:disabled { opacity:.45; cursor:not-allowed; }
-</style>
-<div class="panel">
-  <div class="row" style="justify-content:space-between">
-    <h2 style="margin:0">🏷 Where is each song?</h2>
-    <a href="/train">← back to Training</a>
-  </div>
-  <p class="muted" style="margin-bottom:6px">
-    Showing: <b>{{ sorts[f.sort] }}</b>{% for w in filter_words %} · {{ w }}{% endfor %}
-    ({{ matching }} video{{ '' if matching == 1 else 's' }} match).
-    So far: {{ labels.multi }} multi, {{ labels.single }} single, {{ labels.sectioned }} with songs marked.
-    {% if prev %}<a href="/train/multisong?link_id={{ prev }}">Change the last one</a>.{% endif %}</p>
-  <details {{ 'open' if not link }}>
-    <summary style="cursor:pointer">⚙ Filter and order</summary>
-    <form method="post" action="/train/multisong/filters" class="row" style="gap:12px;align-items:flex-end;margin-top:8px">
-      <label>Order<br><select name="sort">{% for k, v in sorts.items() %}<option value="{{ k }}" {{ 'selected' if f.sort == k }}>{{ v }}</option>{% endfor %}</select></label>
-      <label>Which videos<br><select name="state">{% for k, v in states.items() %}<option value="{{ k }}" {{ 'selected' if f.state == k }}>{{ v }}</option>{% endfor %}</select></label>
-      <label>Length, minutes<br>
-        <input type="number" name="min_minutes" id="minM" min="0" step="0.25" placeholder="from" style="width:5.5em"
-               value="{{ '%g' % f.min_minutes if f.min_minutes is not none else '' }}"> –
-        <input type="number" name="max_minutes" id="maxM" min="0" step="0.25" placeholder="to" style="width:5.5em"
-               value="{{ '%g' % f.max_minutes if f.max_minutes is not none else '' }}"></label>
-      <span class="row" style="gap:4px" id="lenPresets">
-        <button type="button" class="btn" data-lo="" data-hi="1">under 1</button>
-        <button type="button" class="btn" data-lo="1" data-hi="2">1–2</button>
-        <button type="button" class="btn" data-lo="2" data-hi="4">2–4</button>
-        <button type="button" class="btn" data-lo="4" data-hi="">4+</button>
-        <button type="button" class="btn" data-lo="" data-hi="">any</button></span>
-      <label>Talk / no music<br><select name="talk">{% for k, v in talks.items() %}<option value="{{ k }}" {{ 'selected' if f.talk == k }}>{{ v }}</option>{% endfor %}</select></label>
-      <label>Model's guess<br><select name="guess">{% for k, v in guesses.items() %}<option value="{{ k }}" {{ 'selected' if f.guess == k }}>{{ v }}</option>{% endfor %}</select></label>
-      <label style="align-self:center"><input type="checkbox" name="known_only" value="1" {{ 'checked' if f.known_only }}> Only known multi-song</label>
-      <span class="row" style="gap:6px"><button class="primary" type="submit">Apply</button>
-        <button type="submit" name="reset" value="1">Reset</button></span>
-    </form>
-    <p class="muted" style="margin:8px 0 0;font-size:.92em">
-      Every filter combines with the others. <b>"Labelled by you, songs not marked yet"</b> brings back videos you labelled
-      with "Multiple songs" or "Just one song" without marking where the songs play, so you can label quickly now and mark
-      the songs later. Labelling one of those again without marks counts as "checked" and takes it off that list.
-      Length and talk only know about videos whose audio has been analysed; "talk" is the share of seconds the gap model
-      hears as no music.</p>
-  </details>
+<div class="page-head">
+  <h1>Where is each song?</h1>
+  <span class="grow"></span>
+  <a href="/train">← Train</a>
 </div>
-<script>
-  document.querySelectorAll("#lenPresets button").forEach(b => b.addEventListener("click", () => {
-    document.getElementById("minM").value = b.dataset.lo; document.getElementById("maxM").value = b.dataset.hi;
-  }));
-</script>
+<p class="muted">{{ matching }} video{{ '' if matching == 1 else 's' }} match · so far {{ labels.multi }} multi,
+  {{ labels.single }} one song, {{ labels.sectioned }} with songs marked
+  {% if prev %}· <a href="/train/multisong?link_id={{ prev }}">Change the last one</a>{% endif %}</p>
+
+<form method="post" action="/train/multisong/filters" class="filters">
+  {{ choice("sort", "Order", sorts, f.sort, default="known") }}
+  {{ choice("state", "Which videos", states, f.state, default="new") }}
+  {{ range("min_minutes", "max_minutes", "Length", f.min_minutes, f.max_minutes, "min",
+           [("under 1", "", "1"), ("1–2", "1", "2"), ("2–4", "2", "4"), ("4+", "4", ""), ("any", "", "")], step="0.25") }}
+  {{ choice("talk", "Talk", talks, f.talk, default="any") }}
+  {{ choice("guess", "Model's guess", guesses, f.guess, default="any") }}
+  {{ toggle("known_only", "Only known multi-song", f.known_only) }}
+  <button type="submit" name="reset" value="1" class="link">Reset</button>
+</form>
+<p class="muted small">Filters combine and are kept for next time. "Labelled by you, songs not marked yet" brings back
+  videos you labelled quickly, so you can mark their songs later. Length and talk only know videos whose audio has been
+  analysed; talk is the share of seconds the gap model hears as no music.</p>
 
 {% if not link %}
-<div class="panel"><p class="muted" style="margin:0">{% if filter_words or f.state != "new" %}No video matches these filters. Change them or press Reset above.{% else %}Nothing to label yet. Items appear here once the screener has scored them.{% endif %}</p></div>
+<div class="panel empty">{% if filter_words or f.state != "new" %}No video matches these filters. Change them or press Reset.{% else %}Nothing to label yet. Videos appear here once the screener has scored them.{% endif %}</div>
 {% else %}
-<div class="panel">
-  <div class="row" style="justify-content:space-between">
-    <div><span class="tag">{{ link.kind }}</span>
-      {% if link.canonical_url %}<a href="{{ link.canonical_url }}" target="_blank">open original ↗</a>{% endif %}</div>
-    <span class="row" style="gap:8px"><span class="muted" id="pm"></span>
-      <button type="button" class="btn {{ 'good' if in_do_later }}" id="doLater"
-              title="Put this item in the Do-later bin to add its songs later; your marks here stay"
-              {{ 'disabled' if in_do_later }}>{% if in_do_later %}🕒 ✓ In Do-later bin{% else %}🕒 Do later{% endif %}</button></span>
+<div class="panel" id="labeller" data-link="{{ link.id }}">
+  <div class="row nowrap label-head">
+    <span class="kind">{{ link.kind|kind }}</span>
+    <div class="grow">
+      <div class="row nowrap"><h2>{{ meta_title or link.canonical_url or "Untitled" }}</h2>
+        {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}</div>
+      {% if saved and saved.label in ("multi", "single") %}<div class="muted small">You labelled this
+        "{{ "multiple songs" if saved.label == "multi" else "one song" }}"{% if saved.sections %}, {{ saved.sections|length }}
+        part{{ '' if saved.sections|length == 1 else 's' }} marked{% else %}, songs not marked yet{% endif %}.</div>{% endif %}
+    </div>
+    <span class="pill warn" id="pm" hidden></span>
+    <button type="button" id="doLater" {{ 'disabled' if in_do_later }}>{% if in_do_later %}{{ icon("check") }} In Do later{% else %}Do later{% endif %}</button>
   </div>
-  {% if meta_title %}<p class="muted">{{ meta_title }}</p>{% endif %}
-  {% if saved and saved.label in ("multi", "single") %}<p class="muted" style="margin:4px 0">You labelled this
-    <b>{{ "multiple songs" if saved.label == "multi" else "one song" }}</b>{% if saved.sections %}, with
-    {{ saved.sections|length }} section{{ '' if saved.sections|length == 1 else 's' }} marked{% else %}, songs not marked yet{% endif %}.</p>{% endif %}
 
-  <div id="loading" class="muted" style="margin:14px 0">Getting the audio…</div>
+  <p id="loading" class="muted">Getting the audio…</p>
+  <p id="failed" class="warn-text" hidden>Couldn't download this video's audio (it may be deleted or private). You can skip it.</p>
   <div id="ready" hidden>
-    <audio id="player" controls preload="auto" style="width:100%;margin:10px 0"></audio>
-    <canvas id="timeline" height="140" aria-label="Audio timeline. Drag across a song to mark where it plays."></canvas>
-    <p class="muted" style="margin:6px 0">Drag across each song to mark where it plays, and drag a song's edge to adjust it (where two songs meet, both move). Click to listen from there.
-      While listening you can press <b>S</b> where a song starts and again where it ends.
-      To cut a song in two, double-click inside it or press <b>C</b> at the playhead; to join two back into one, double-click the white line between them.
-      <b>Anything not covered by a song counts as no music</b> (talking, sound effects, silence).
-      If a song comes back after an interruption, give both parts the same number.</p>
-    <p class="muted legend" style="margin:6px 0">
-      <span style="white-space:nowrap"><i style="background:repeating-linear-gradient(45deg,var(--muted) 0 2px,transparent 2px 5px)"></i>no music</span> ·
-      <span style="white-space:nowrap"><i style="background:var(--ink);height:3px"></i>song change</span> ·
-      <span style="white-space:nowrap"><i style="background:var(--warn);height:3px"></i>model's guess</span> ·
-      <span style="white-space:nowrap"><i style="background:var(--accent)"></i>Shazam heard a song</span>
-      <label style="white-space:nowrap;margin-left:10px"><input type="checkbox" id="showCurves"> show what the detector sees</label>
-      <span id="curveKey" hidden> ·
-        <span style="white-space:nowrap"><i style="background:var(--warn);height:2px"></i>chance of a song change</span> ·
-        <span style="white-space:nowrap"><i style="background:#4cc3d9;opacity:.5"></i>chance of no music</span></span>
-    </p>
-    <div id="secList"></div>
-    <p id="summary" style="margin:8px 0"></p>
-    <div class="row" style="margin-top:8px">
-      <button type="button" class="btn" id="toggle">Song starts here (S)</button>
-      <button type="button" class="btn" id="split">✂ Split at playhead (C)</button>
-      <button type="button" class="btn" id="useModel" title="One song between each pair of orange lines">Start from the orange lines</button>
-      <button type="button" class="btn" id="useShazam" title="One part per song Shazam matched">Start from Shazam's matches</button>
-      <button type="button" class="btn" id="clearAll">Clear</button>
+    <audio-player id="player" big src="/detfiles/{{ link.id }}.mp3"></audio-player>
+    <wave-timeline id="timeline" player="player" editable height="150"></wave-timeline>
+    <div class="legend">
+      <span><i class="k-nomusic"></i>no music</span>
+      <span><i class="line k-change"></i>song change</span>
+      <span><i class="dash"></i>model's guess (before you mark)</span>
+      <span><i class="k-shazam"></i>Shazam heard a song</span>
+      <label class="switch"><input type="checkbox" id="showCurves"> Show what the detector sees</label>
+      <span id="curveKey" hidden><i class="line k-curve"></i>chance of a song change ·
+        <i class="k-curve-nm"></i>chance of no music</span>
+    </div>
+
+    <details class="panel flat howto" id="howto">
+      <summary>How to mark</summary>
+      <div class="keys">
+        <span><kbd>Drag</kbd> across a song to mark it</span>
+        <span><kbd>S</kbd> song starts here / ends here</span>
+        <span><kbd>Drag edge</kbd> to move it (touching songs move together)</span>
+        <span><kbd>C</kbd> cut a song in two at the playhead</span>
+        <span><kbd>Click</kbd> to listen from there</span>
+        <span><kbd>Double-click</kbd> inside = cut, on a line = join</span>
+      </div>
+      <p class="muted small">Anything not covered by a song counts as no music (talking, effects, silence). If a song comes back after a break, give both parts the same number.</p>
+    </details>
+
+    <div id="secList" class="stack"></div>
+    <p id="summary"></p>
+    <div class="row">
+      <button type="button" id="toggle">Song starts here (S)</button>
+      <button type="button" id="split">Cut at playhead (C)</button>
+      <button type="button" id="useModel">Start from the model's lines</button>
+      <button type="button" id="useShazam">Start from Shazam's matches</button>
+      <button type="button" class="link" id="clearAll">Clear</button>
     </div>
   </div>
-  <div id="failed" hidden><p style="color:var(--warn)">Couldn't download this video's audio (it may be deleted or private). You can skip it.</p></div>
 </div>
 
-<form method="post" action="/train/multisong/label" class="panel" id="labelForm" style="position:sticky;bottom:0;border-color:var(--good)">
+<form method="post" action="/train/multisong/label" class="panel sticky-bar" id="labelForm">
   <input type="hidden" name="link_id" value="{{ link.id }}">
   <input type="hidden" name="sections" id="sectionsField" value="">
   <input type="hidden" name="duration" id="durationField" value="0">
-  <div class="row">
-    <button class="good" type="submit" name="label" value="sections" id="saveSongs" hidden>💾 Save the songs</button>
-    <button class="good" type="submit" name="label" value="multi" id="quickMulti">🎶 Multiple songs (without marking them)</button>
-    <button class="primary" type="submit" name="label" value="single" id="quickSingle">🎵 Just one song</button>
-    <button type="submit" name="label" value="skip" title="Leave it for later: it comes back after you've labelled {{ skip_after }} more">⏭ Skip for now</button>
-    <button type="submit" name="label" value="unsure" title="Not used for training, and never shown again">🤷 Can't tell (don't show again)</button>
-  </div>
+  <button class="primary" type="submit" name="label" value="sections" id="saveSongs" hidden>Save the songs</button>
+  <button class="primary" type="submit" name="label" value="multi" id="quickMulti">Multiple songs (without marking)</button>
+  <button type="submit" name="label" value="single" id="quickSingle">Just one song</button>
+  <span class="grow"></span>
+  <button type="submit" name="label" value="skip" title="It comes back after you've labelled {{ skip_after }} more">Skip for now</button>
+  <button type="submit" name="label" value="unsure" class="link" title="Not used for training, and never shown again">Can't tell (don't show again)</button>
 </form>
-
-<script>
-(function(){
-  const LINK={{ link.id }};
-  const $=id=>document.getElementById(id);
-  const cv=$('timeline'), audio=$('player');
-  const COLORS=['#34c77b','#7c5cff','#e0a64a','#4cc3d9','#e0556a','#c58af9','#9ccc65','#ff8a65'];
-  const color=n=>COLORS[(n-1)%COLORS.length];
-  const TOUCH_S=3;  // same rule as signals.sections_to_labels
-  let D=null, secs=[], drag=null, open=null;
-  const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
-
-  $('doLater').onclick=async()=>{
-    const b=$('doLater'); b.disabled=true;
-    try{
-      const r=await fetch('/train/multisong/'+LINK+'/do-later',{method:'POST'});
-      if(!r.ok) throw 0;
-      b.textContent='🕒 ✓ In Do-later bin'; b.classList.add('good');
-    }catch(e){ b.disabled=false; b.textContent='🕒 Do later (failed, try again)'; }
-  };
-
-  // What the server will work out from the sections, shown before saving.
-  function derive(){
-    const s=secs.slice().sort((a,b)=>a.start-b.start), cuts=[], gaps=[];
-    for(let i=1;i<s.length;i++){
-      const a=s[i-1], b=s[i];
-      if(a.song===b.song) continue;
-      if(b.start-a.end<=TOUCH_S) cuts.push((a.end+b.start)/2); else cuts.push(a.end,b.start);
-    }
-    let at=0;
-    s.forEach(x=>{ if(x.start>at) gaps.push([at,x.start]); at=Math.max(at,x.end); });
-    if(D && D.duration>at && s.length) gaps.push([at,D.duration]);
-    return {cuts,gaps,songs:new Set(s.map(x=>x.song)).size};
-  }
-  function hatch(c){
-    const p=document.createElement('canvas'); p.width=p.height=6;
-    const g=p.getContext('2d'); g.strokeStyle=css('--muted'); g.globalAlpha=.55; g.beginPath(); g.moveTo(0,6); g.lineTo(6,0); g.stroke();
-    return c.createPattern(p,'repeat');
-  }
-  function draw(){
-    if(!D) return;
-    const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=140;
-    cv.width=W*dpr; cv.height=H*dpr;
-    const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H);
-    const x=t=>t/D.duration*W;
-    (D.segments||[]).forEach(g=>{ c.fillStyle=css('--accent'); c.globalAlpha=.55; c.fillRect(x(g.start)+1,3,Math.max(2,x(g.end)-x(g.start)-2),8); c.globalAlpha=1; });
-    const shown=secs.slice(); if(drag && drag.make) shown.push({start:Math.min(drag.a,drag.b),end:Math.max(drag.a,drag.b),song:drag.song});
-    if(open!==null) shown.push({start:open,end:Math.max(open,audio.currentTime||0),song:nextSong()});
-    shown.forEach(s=>{ c.fillStyle=color(s.song); c.globalAlpha=.32; c.fillRect(x(s.start),14,Math.max(2,x(s.end)-x(s.start)),H-14); c.globalAlpha=1;
-      c.fillStyle=color(s.song); c.font='bold 12px system-ui'; c.fillText(String(s.song),x(s.start)+4,28); });
-    const d=derive();
-    if(secs.length){ c.fillStyle=hatch(c); d.gaps.forEach(g=>c.fillRect(x(g[0]),14,Math.max(2,x(g[1])-x(g[0])),H-14)); }
-    c.fillStyle=css('--muted'); c.globalAlpha=.45;
-    const e=D.energy||[], bw=W/Math.max(1,e.length);
-    e.forEach((v,i)=>{ const h=v*(H-44); c.fillRect(i*bw,(H+14-h)/2,Math.max(1,bw-.5),h); });
-    c.globalAlpha=1;
-    if(curves) drawCurves(c,W,H);
-    if(!secs.length) (D.cuts||[]).forEach(t=>{ c.strokeStyle=css('--warn'); c.setLineDash([4,3]); c.beginPath(); c.moveTo(x(t),14); c.lineTo(x(t),H); c.stroke(); c.setLineDash([]); });
-    d.cuts.forEach(t=>{ c.strokeStyle=css('--ink'); c.lineWidth=2; c.beginPath(); c.moveTo(x(t),14); c.lineTo(x(t),H); c.stroke(); c.lineWidth=1; });
-    c.strokeStyle=css('--ink'); c.beginPath(); c.moveTo(x(audio.currentTime||0),0); c.lineTo(x(audio.currentTime||0),H); c.stroke();
-  }
-  // Owner's idea (2026-12-03): the detector's own curves under the marks, to see what it thinks.
-  // Bottom = 0%, top of the song area = 100%. No-music is per second (gap model), song change per step.
-  let curves=false;
-  try{ curves=localStorage.getItem('label_curves')==='1'; }catch(e){}
-  function drawCurves(c,W,H){
-    const y=v=>H-v*(H-16);
-    const nm=D.gap_probs||[];
-    if(nm.length){
-      c.fillStyle='#4cc3d9'; c.globalAlpha=.28; c.beginPath(); c.moveTo(0,H);
-      nm.forEach((v,i)=>{ const a=i/D.duration*W, b=Math.min(W,(i+1)/D.duration*W); c.lineTo(a,y(v)); c.lineTo(b,y(v)); });
-      c.lineTo(Math.min(W,nm.length/D.duration*W),H); c.closePath(); c.fill(); c.globalAlpha=1;
-    }
-    const pr=D.probs||[], st=D.probs_step||0.25;
-    if(pr.length){
-      c.strokeStyle=css('--warn'); c.lineWidth=1.5; c.beginPath();
-      pr.forEach((v,i)=>{ const px=Math.min(W,i*st/D.duration*W); i?c.lineTo(px,y(v)):c.moveTo(px,y(v)); });
-      c.stroke(); c.lineWidth=1;
-    }
-  }
-  function setCurves(on){
-    curves=on; $('showCurves').checked=on; $('curveKey').hidden=!on;
-    try{ localStorage.setItem('label_curves',on?'1':'0'); }catch(e){}
-    draw();
-  }
-  $('showCurves').onchange=()=>setCurves($('showCurves').checked);
-  const nextSong=()=>secs.reduce((m,s)=>Math.max(m,s.song),0)+1;
-  // Hand marks land a little off. Within a second of the video's ends, or of another song's edge,
-  // they mean exactly there; otherwise a stray half-second would count as no music.
-  function snap(t,skip){
-    skip=[].concat(skip||[]);
-    if(t<1) return 0;
-    if(D.duration-t<1) return D.duration;
-    for(const s of secs){ if(skip.includes(s)) continue; for(const e of [s.start,s.end]) if(Math.abs(t-e)<1) return e; }
-    return t;
-  }
-  function setSecs(list){
-    // Overlapping parts of the same song are one part.
-    const bySong={};
-    list.filter(s=>s.end-s.start>=0.5).forEach(s=>(bySong[s.song]=bySong[s.song]||[]).push({...s}));
-    let out=[];
-    Object.values(bySong).forEach(arr=>{ arr.sort((a,b)=>a.start-b.start); const m=[];
-      arr.forEach(s=>{ const l=m[m.length-1]; if(l && s.start<=l.end) l.end=Math.max(l.end,s.end); else m.push(s); }); out=out.concat(m); });
-    secs=out.sort((a,b)=>a.start-b.start);
-    // Number songs in the order they first play, so splits and merges don't leave "Song 18" in the middle.
-    const order={}; let n=0;
-    secs.forEach(s=>{ if(!(s.song in order)) order[s.song]=++n; });
-    secs.forEach(s=>{ s.song=order[s.song]; });
-    render();
-  }
-  function render(){
-    const box=$('secList'); box.innerHTML='';
-    const maxSong=nextSong();
-    secs.forEach((s,i)=>{
-      const row=document.createElement('div'); row.className='secrow';
-      const sw=document.createElement('span'); sw.className='swatch'; sw.style.background=color(s.song);
-      const sel=document.createElement('select'); sel.setAttribute('aria-label','Which song this part is');
-      for(let n=1;n<=maxSong;n++){ const o=document.createElement('option'); o.value=n; o.textContent='Song '+n+(n===maxSong?' (new)':''); if(n===s.song) o.selected=true; sel.append(o); }
-      sel.onchange=()=>{ s.song=+sel.value; setSecs(secs); };
-      const go=document.createElement('a'); go.href='#'; go.textContent=fmt(s.start)+'–'+fmt(s.end);
-      go.onclick=ev=>{ ev.preventDefault(); audio.currentTime=s.start; audio.play(); };
-      const rm=document.createElement('button'); rm.type='button'; rm.textContent='✕'; rm.setAttribute('aria-label','Remove the part at '+fmt(s.start));
-      rm.onclick=()=>setSecs(secs.filter((_,j)=>j!==i));
-      row.append(sw,sel,go);
-      if(i>0 && secs[i-1].song!==s.song){
-        const mg=document.createElement('button'); mg.type='button'; mg.textContent='⤒ same song as before';
-        mg.title='Joins it to the part before: one song if they touch, the same song interrupted if there is a gap';
-        mg.onclick=()=>{ s.song=secs[i-1].song; setSecs(secs); };
-        row.append(mg);
-      }
-      row.append(rm); box.append(row);
-    });
-    const d=derive();
-    $('summary').textContent=secs.length
-      ? d.songs+(d.songs===1?' song':' songs')+' · '+d.cuts.length+(d.cuts.length===1?' song change':' song changes')+' · '
-        +(d.gaps.length?'no music: '+d.gaps.map(g=>fmt(g[0])+'–'+fmt(g[1])).join(', '):'music all the way through')
-      : '';
-    $('sectionsField').value=JSON.stringify(secs.map(s=>({start:+s.start.toFixed(2),end:+s.end.toFixed(2),song:s.song})));
-    const marking=secs.length>0||open!==null;
-    $('saveSongs').hidden=!marking; $('saveSongs').disabled=!marking;
-    $('saveSongs').textContent='💾 Save the songs'+(secs.length?' ('+d.songs+(d.songs===1?' song)':' songs)'):'');
-    $('quickMulti').hidden=marking; $('quickSingle').hidden=marking;
-    draw();
-  }
-  function toggleSection(){
-    if(!D) return;
-    const t=audio.currentTime||0;
-    if(open===null){ open=t; $('toggle').textContent='Song ends here (S)'; render(); return; }
-    const a=open; open=null; $('toggle').textContent='Song starts here (S)';
-    setSecs(secs.concat([{start:snap(Math.min(a,t)),end:snap(Math.max(a,t)),song:nextSong()}]));
-  }
-  // Exactly what the orange lines show: a song between each pair, minus the suggested no-music parts.
-  function fromModel(){
-    const edges=[0].concat(D.cuts||[],[D.duration]); let parts=[];
-    for(let i=1;i<edges.length;i++) parts.push({start:edges[i-1],end:edges[i],song:i});
-    (D.gap_guess||[]).forEach(g=>{ parts=parts.flatMap(s=>{ if(g[1]<=s.start||g[0]>=s.end) return [s];
-      return [{...s,end:g[0]},{...s,start:g[1]}].filter(p=>p.end-p.start>=0.5); }); });
-    return parts;
-  }
-  function fromShazam(){
-    const ids={}; let n=0;
-    const parts=(D.segments||[]).map(g=>{ const k=(g.title||'').toLowerCase(); if(!ids[k]) ids[k]=++n; return {start:g.start,end:Math.min(g.end,D.duration),song:ids[k]}; })
-      .sort((p,q)=>p.start-q.start);
-    // Each match covers a 10 s window, so neighbours overlap; the change is somewhere in between.
-    for(let i=1;i<parts.length;i++){ const p=parts[i-1], q=parts[i];
-      if(q.start<p.end && p.song!==q.song){ const mid=(q.start+p.end)/2; p.end=mid; q.start=mid; } }
-    return parts;
-  }
-  function splitAt(t){
-    const s=secs.find(x=>x.start+0.5<t && t<x.end-0.5);
-    if(!s) return false;
-    setSecs(secs.filter(x=>x!==s).concat([{start:s.start,end:t,song:s.song},{start:t,end:s.end,song:nextSong()}]));
-    return true;
-  }
-  // The white line nearest t (within a few pixels), as the pair of parts either side of it.
-  function cutAt(t){
-    const px=D.duration/cv.clientWidth*6, s=secs.slice().sort((a,b)=>a.start-b.start);
-    for(let i=1;i<s.length;i++){ const a=s[i-1], b=s[i];
-      if(a.song===b.song) continue;
-      const lines=b.start-a.end<=TOUCH_S?[(a.end+b.start)/2]:[a.end,b.start];
-      if(lines.some(x=>Math.abs(x-t)<=px)) return [a,b];
-    }
-    return null;
-  }
-  const timeAt=ev=>{ const r=cv.getBoundingClientRect(); return Math.max(0,Math.min(D.duration,(ev.clientX-r.left)/r.width*D.duration)); };
-  // Every edge at the nearest edge's time, so where two songs meet both move together.
-  const edgeAt=ev=>{ const px=D.duration/cv.clientWidth*6, t=timeAt(ev); let best=null, bd=px;
-    secs.forEach(s=>['start','end'].forEach(w=>{ const d=Math.abs(t-s[w]); if(d<=bd){ bd=d; best=s[w]; } }));
-    if(best===null) return null;
-    const hits=[]; secs.forEach(s=>['start','end'].forEach(w=>{ if(Math.abs(s[w]-best)<0.05) hits.push({s,which:w}); }));
-    return hits; };
-  cv.addEventListener('pointerdown',ev=>{
-    if(!D || ev.button!==0) return;
-    cv.setPointerCapture(ev.pointerId);
-    const edge=edgeAt(ev);
-    drag=edge?{edge,x:ev.clientX}:{make:true,a:timeAt(ev),b:timeAt(ev),x:ev.clientX,song:nextSong()};
-  });
-  cv.addEventListener('pointermove',ev=>{
-    if(!D) return;
-    if(!drag){ cv.style.cursor=edgeAt(ev)?'ew-resize':'crosshair'; return; }
-    if(drag.edge){ drag.edge.forEach(h=>{ h.s[h.which]=timeAt(ev); }); } else drag.b=timeAt(ev);
-    draw();
-  });
-  cv.addEventListener('pointerup',ev=>{
-    if(!drag) return;
-    const d=drag; drag=null;
-    if(d.edge){
-      const moved=d.edge.map(h=>h.s), to=snap(d.edge[0].s[d.edge[0].which],moved);
-      d.edge.forEach(h=>{ h.s[h.which]=to; if(h.s.end<h.s.start){ const t=h.s.start; h.s.start=h.s.end; h.s.end=t; } });
-      setSecs(secs); return;
-    }
-    d.b=timeAt(ev);
-    if(Math.abs(ev.clientX-d.x)<5){ audio.currentTime=d.b; audio.play(); draw(); return; }
-    const a=snap(Math.min(d.a,d.b)), b=snap(Math.max(d.a,d.b));
-    setSecs(secs.concat([{start:a,end:b,song:d.song}]));
-  });
-  cv.addEventListener('pointercancel',()=>{ drag=null; draw(); });
-  cv.addEventListener('dblclick',ev=>{
-    if(!D) return;
-    const t=timeAt(ev), pair=cutAt(t);
-    if(pair){ pair[1].song=pair[0].song; setSecs(secs); return; }
-    splitAt(snap(t));
-  });
-  cv.addEventListener('contextmenu',ev=>{ ev.preventDefault(); if(D){ audio.currentTime=timeAt(ev); audio.play(); } });
-  audio.addEventListener('timeupdate',draw);
-  window.addEventListener('resize',draw);
-  // Capture phase on window: the audio player keeps focus after play/pause, and its built-in
-  // controls would swallow the keys before a normal document listener saw them.
-  // Only typing into a real text box blocks them: a range slider (some browsers' player
-  // controls are one) or a song-number dropdown shouldn't.
-  const typing=el=>el && (el.isContentEditable || el.tagName==='TEXTAREA' ||
-    (el.tagName==='INPUT' && !['range','checkbox','radio','button','submit'].includes(el.type)));
-  window.addEventListener('keydown',ev=>{
-    if(typing(ev.target) || typing(document.activeElement)) return;
-    if(ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const k=ev.key.toLowerCase();
-    if(k!=='s' && k!=='c') return;
-    ev.preventDefault(); ev.stopPropagation();
-    if(k==='s') toggleSection(); else if(D) splitAt(audio.currentTime||0);
-  },true);
-  // And don't keep focus on the player or a dropdown once used, so nothing else grabs the keys.
-  ['play','pause','seeked','volumechange'].forEach(e=>audio.addEventListener(e,()=>{ if(document.activeElement===audio) audio.blur(); }));
-  document.addEventListener('change',ev=>{ if(ev.target.tagName==='SELECT') ev.target.blur(); });
-  // Saving with a song still open means it ends here, rather than quietly losing it.
-  $('labelForm').addEventListener('submit',()=>{ if(open!==null) toggleSection(); });
-  $('toggle').onclick=toggleSection;
-  $('useModel').onclick=()=>setSecs(fromModel());
-  $('useShazam').onclick=()=>setSecs(fromShazam());
-  $('split').onclick=()=>{ if(D) splitAt(audio.currentTime||0); };
-  $('clearAll').onclick=()=>{ open=null; $('toggle').textContent='Song starts here (S)'; setSecs([]); };
-
-  async function load(){
-    const d=await (await fetch('/train/multisong/'+LINK+'/data')).json();
-    if(d.audio==='fetching'){ setTimeout(load,2000); return; }
-    $('loading').hidden=true;
-    if(d.audio==='failed'){ $('failed').hidden=false; return; }
-    D=d; $('ready').hidden=false;
-    $('durationField').value=d.duration.toFixed(2);
-    audio.src='/detfiles/'+LINK+'.mp3';
-    if(d.p_multi!=null) $('pm').textContent='model says '+Math.round(d.p_multi*100)+'% multi-song';
-    if(!(d.cuts||[]).length && !(d.gap_guess||[]).length) $('useModel').hidden=true;
-    if(!(d.segments||[]).length) $('useShazam').hidden=true;
-    setSecs(((d.saved||{}).sections||[]).map(s=>({...s})));
-    setCurves(curves);
-  }
-  load();
-})();
-</script>
 {% endif %}
 {% endblock %}
+{% block scripts %}{% if link %}<script type="module" src="/static/js/pages/label.js"></script>{% endif %}{% endblock %}

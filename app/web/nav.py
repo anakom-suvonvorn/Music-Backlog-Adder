@@ -25,6 +25,16 @@ MENU = [
                 ("Preferences", "/preferences", None), ("Setup", "/setup", None)]),
 ]
 
+# Item kinds (Link.kind) in words, for pills. kind_label() falls back to the code with spaces.
+KIND_LABELS = {"yt_video": "YouTube video", "yt_shorts": "YouTube short", "yt_music": "YouTube Music",
+               "ig_reel": "Instagram reel", "ig_post": "Instagram post", "text": "Text note",
+               "spotify": "Spotify", "other": "Link"}
+
+
+def kind_label(kind: str | None) -> str:
+    return KIND_LABELS.get(kind or "", (kind or "item").replace("_", " "))
+
+
 THEMES = ("tomato", "lime")
 MODES = ("light", "dark")
 # The colour names Preferences > Custom colours can override (themes.css documents each).

@@ -117,7 +117,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--button); }
 .chip.outline { background: transparent; border: 1px solid var(--text); }
 .chip button { padding: 0; background: none; border: 0; font-size: 12px; color: var(--muted); }
 .tag { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--raised); }
-.kind { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--button); }
+.kind { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--button); white-space: nowrap; }
 
 /* ---- lists and rows ---------------------------------------------------------------------- */
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }

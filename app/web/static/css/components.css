@@ -81,3 +81,24 @@ label.fbtn input { margin: 0; }
 .fbox .presets { margin-bottom: 8px; gap: 4px; }
 .fbox .range-in input { width: 80px; }
 .fbox .range-in + .row { margin-top: 8px; justify-content: flex-end; }
+.legend .k-nomusic { background: var(--line); }
+.legend .k-change { background: var(--text); }
+.legend .k-shazam { background: var(--accent); }
+.legend .k-curve { background: var(--warn); }
+.legend .k-curve-nm { background: var(--curve-nomusic); opacity: .5; }
+
+/* ---- labelling page (train_label.html) ------------------------------------------------------ */
+.label-head { align-items: flex-start; margin-bottom: 14px; }
+.label-head h2 { font-size: 18px; }
+#labeller audio-player { margin-bottom: 10px; }
+.howto { margin: 10px 0; }
+.howto .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; margin: 10px 0 6px; }
+.secrow { display: flex; gap: 10px; align-items: center; background: var(--raised); border-radius: 8px; padding: 6px 10px; }
+.secrow select { width: auto; padding: 3px 8px; }
+.secrow .time { font: 12px "JetBrains Mono", monospace; color: var(--button); }
+.secrow .rm { margin-left: auto; background: none; color: var(--muted); font-weight: 500; }
+.secrow .join { background: none; color: var(--muted); font-weight: 500; padding: 2px 6px; }
+#summary { margin: 10px 0; font-weight: 600; }
+.sticky-bar { position: sticky; bottom: 12px; display: flex; gap: 10px; align-items: center;
+  border-color: var(--good); box-shadow: 0 6px 20px var(--shade); }
+.sticky-bar .grow { flex: 1; }

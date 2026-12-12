@@ -35,9 +35,10 @@ from app.ytmusic import client
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "web" / "templates"))
 from app.db.models import tier_label  # noqa: E402
-from app.web.nav import ui_frame  # noqa: E402
+from app.web.nav import kind_label, ui_frame  # noqa: E402
 TEMPLATES.env.globals["tier_label"] = tier_label
 TEMPLATES.env.globals["ui_frame"] = ui_frame  # base.html: sidebar, counts, theme (D44)
+TEMPLATES.env.filters["kind"] = kind_label    # {{ link.kind|kind }} -> "Instagram reel"
 
 # Serve multi-song pipeline artifacts (OCR frames, audio clips) for the debug screen.
 from fastapi.staticfiles import StaticFiles  # noqa: E402
