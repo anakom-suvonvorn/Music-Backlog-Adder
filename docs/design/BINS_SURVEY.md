@@ -59,3 +59,7 @@ Last updated: 2026-12-12. Templates: `manual.html`, `bins.html` (Do later + Rabb
 - Raw URLs instead of titles, raw kind codes, number-only effort tiers, emoji, five pages that each
   look different, Manual retry gives no feedback, no "review just this bin" (now panel F does it),
   every Remove/Restore reloads the page.
+
+## Owner's notes on the mock (2026-12-12)
+- Manual bin also gets "Review these N": random from the bin, each item opens in search-and-add mode. Done.
+- Rabbit hole is only a list today (Review/Remove). The real explorer is a later feature with its own page; not designed now.
