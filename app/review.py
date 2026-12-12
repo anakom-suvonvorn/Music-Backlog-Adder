@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app import suggest
@@ -677,38 +677,55 @@ def reject_song(s: Session, song_id: int, note: str | None = None,
 
 # --- Rejection tags -------------------------------------------------------
 
-def list_tags(s: Session) -> list[RejectionTag]:
-    return s.scalars(select(RejectionTag).order_by(RejectionTag.name)).all()
+def _tag_models(kind: str):
+    """(tag table, join table, the join table's column naming what is tagged) for a tag kind
+    (D43): "reject" = why a detection was wrong, on the song; "item" = a label on the item."""
+    from app.db.models import ItemTag, LinkItemTag
+    if kind == "item":
+        return ItemTag, LinkItemTag, LinkItemTag.link_id
+    return RejectionTag, SongRejectionTag, SongRejectionTag.song_id
 
 
-def create_tag(s: Session, name: str, description: str | None = None) -> dict:
+def list_tags(s: Session, kind: str = "reject") -> list:
+    Tag, _, _ = _tag_models(kind)
+    return s.scalars(select(Tag).order_by(Tag.name)).all()
+
+
+def tag_use_counts(s: Session, kind: str = "reject") -> dict[int, int]:
+    """{tag_id: how many songs (reject) or items (item) carry it}."""
+    _, Join, _ = _tag_models(kind)
+    return dict(s.execute(select(Join.tag_id, func.count()).group_by(Join.tag_id)).all())
+
+
+def create_tag(s: Session, name: str, description: str | None = None, kind: str = "reject") -> dict:
+    Tag, _, _ = _tag_models(kind)
     name = (name or "").strip()
     if not name:
         return {"ok": False, "error": "empty name"}
-    existing = s.scalar(select(RejectionTag).where(RejectionTag.name == name))
+    existing = s.scalar(select(Tag).where(Tag.name == name))
     if existing:
         # Return the existing tag so the caller (e.g. inline creation in review) can
         # just select it instead of erroring on a harmless duplicate.
         return {"ok": False, "error": "exists", "id": existing.id, "name": existing.name}
-    tag = RejectionTag(name=name, description=(description or "").strip() or None)
+    tag = Tag(name=name, description=(description or "").strip() or None)
     s.add(tag)
     s.flush()  # populate tag.id for the caller (inline creation needs it)
     return {"ok": True, "id": tag.id, "name": tag.name}
 
 
 def update_tag(s: Session, tag_id: int, name: str | None = None,
-               description: str | None = None) -> dict:
-    """Edit a tag. Renaming updates it everywhere automatically — songs reference the
-    tag by id (SongRejectionTag.tag_id), not by name, so no rows need rewriting."""
-    tag = s.get(RejectionTag, tag_id)
+               description: str | None = None, kind: str = "reject") -> dict:
+    """Edit a tag. Renaming updates it everywhere automatically — songs/items reference the
+    tag by id, not by name, so no rows need rewriting."""
+    Tag, _, _ = _tag_models(kind)
+    tag = s.get(Tag, tag_id)
     if not tag:
         return {"ok": False, "error": "not found"}
     if name is not None:
         name = name.strip()
         if not name:
             return {"ok": False, "error": "empty name"}
-        clash = s.scalar(select(RejectionTag).where(
-            RejectionTag.name == name, RejectionTag.id != tag_id))
+        clash = s.scalar(select(Tag).where(Tag.name == name, Tag.id != tag_id))
         if clash:
             return {"ok": False, "error": "another tag already has that name"}
         tag.name = name
@@ -717,12 +734,36 @@ def update_tag(s: Session, tag_id: int, name: str | None = None,
     return {"ok": True}
 
 
-def delete_tag(s: Session, tag_id: int) -> dict:
-    tag = s.get(RejectionTag, tag_id)
+def delete_tag(s: Session, tag_id: int, kind: str = "reject") -> dict:
+    Tag, Join, _ = _tag_models(kind)
+    tag = s.get(Tag, tag_id)
     if tag:
-        for row in s.scalars(select(SongRejectionTag).where(SongRejectionTag.tag_id == tag_id)).all():
+        for row in s.scalars(select(Join).where(Join.tag_id == tag_id)).all():
             s.delete(row)
         s.delete(tag)
+    return {"ok": True}
+
+
+def tags_for_link(s: Session, link_id: int) -> list:
+    from app.db.models import ItemTag, LinkItemTag
+    return s.scalars(select(ItemTag).join(LinkItemTag, LinkItemTag.tag_id == ItemTag.id)
+                     .where(LinkItemTag.link_id == link_id).order_by(ItemTag.name)).all()
+
+
+def tag_link(s: Session, link_id: int, tag_id: int) -> dict:
+    from app.db.models import ItemTag, LinkItemTag
+    if not s.get(Link, link_id) or not s.get(ItemTag, tag_id):
+        return {"ok": False, "error": "not found"}
+    if not s.scalar(select(LinkItemTag).where(LinkItemTag.link_id == link_id, LinkItemTag.tag_id == tag_id)):
+        s.add(LinkItemTag(link_id=link_id, tag_id=tag_id))
+    return {"ok": True}
+
+
+def untag_link(s: Session, link_id: int, tag_id: int) -> dict:
+    from app.db.models import LinkItemTag
+    for row in s.scalars(select(LinkItemTag).where(LinkItemTag.link_id == link_id,
+                                                   LinkItemTag.tag_id == tag_id)).all():
+        s.delete(row)
     return {"ok": True}
 
 

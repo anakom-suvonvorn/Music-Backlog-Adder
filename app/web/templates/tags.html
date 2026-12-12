@@ -1,46 +1,47 @@
+{#- Tags (D43): two kinds, managed side by side. Reject tags say why a detection was wrong and
+    sit on the rejected song (picked in Review's Reject panel). Item tags are general labels on
+    the item itself (added in Review's item column). -#}
 {% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% set INFO = {
+  "reject": {"title": "Reject tags", "what": "song", "lead": "Why a detection was wrong. You pick them in Review's Reject panel; they stay on the rejected song, and Re-detect uses them to choose a stronger method.", "example": "e.g. wrong artist", "empty": "No reject tags yet. Add common reasons, like \"wrong song\" or \"remix not original\"."},
+  "item": {"title": "Item tags", "what": "item", "lead": "Your own labels on an item, whether or not anything was rejected. Add them in Review next to the item; you can also pick them when choosing what to review.", "example": "e.g. live version", "empty": "No item tags yet. Add one here or straight from Review."},
+} %}
+{% block title %}Tags{% endblock %}
 {% block body %}
-<div class="panel">
-  <h1 style="margin-top:0">Rejection tags</h1>
-  <p class="muted">Reusable reasons for rejecting a detection. When you reject, pick
-     any of these (and/or write a note). Future resolution/escalation can use them.</p>
-  <form method="post" action="/tags/create">
-    <div class="row">
-      <input type="text" name="name" placeholder="tag name (e.g. wrong song)" required style="max-width:240px">
-      <input type="text" name="description" placeholder="what this tag means (optional)">
-      <button class="primary" type="submit">Add tag</button>
-    </div>
-  </form>
-</div>
+<div class="page-head"><h1>Tags</h1></div>
+<p class="lead">Renaming a tag changes it everywhere it is used. Deleting one takes it off everything.</p>
+{{ m.notice(msg, err) }}
 
-<div class="panel">
-  <p class="muted">Edit a tag's name or description and Save. Renaming updates it on every
-     item that uses it automatically (items reference the tag by id, not its text).</p>
-  <table>
-    <tr><th>tag</th><th>description</th><th></th></tr>
-    {% for t in tags %}
-      <tr>
-        <td colspan="3" style="padding:0">
-          <form method="post" action="/tags/edit" class="row" style="gap:8px;margin:0;padding:7px 8px;align-items:center">
-            <input type="hidden" name="tag_id" value="{{ t.id }}">
-            <input type="text" name="name" value="{{ t.name }}" required style="max-width:240px">
-            <input type="text" name="description" value="{{ t.description or '' }}" placeholder="description (optional)" style="flex:1">
-            <button class="primary" type="submit">Save</button>
-          </form>
-        </td>
-      </tr>
-      <tr>
-        <td colspan="3" style="padding:0 8px 10px;border-bottom:1px solid #00000044">
-          <form method="post" action="/tags/delete" style="margin:0"
-                onsubmit="return confirm('Delete tag {{ t.name }}? (removes it from all items)')">
-            <input type="hidden" name="tag_id" value="{{ t.id }}">
-            <button class="bad" type="submit" style="padding:5px 10px;font-size:13px">Delete tag</button>
-          </form>
-        </td>
-      </tr>
-    {% else %}
-      <tr><td colspan="3" class="muted">No tags yet — add a few common reasons above.</td></tr>
-    {% endfor %}
-  </table>
+<div class="cols two tag-kinds">
+  {% for k in kinds %}{% set i = INFO[k.kind] %}
+  <section class="panel">
+    <h2>{{ i.title }} <span class="count">{{ k.tags|length }}</span></h2>
+    <p class="muted">{{ i.lead }}</p>
+    <form method="post" action="/tags/create" class="row tag-add">
+      <input type="hidden" name="kind" value="{{ k.kind }}">
+      <input type="text" name="name" placeholder="New tag ({{ i.example }})" required>
+      <input type="text" name="description" placeholder="What it means (optional)" class="grow">
+      <button class="primary" type="submit">Add</button>
+    </form>
+    <div class="list">
+      {% for t in k.tags %}{% set n = k.used.get(t.id, 0) %}
+      <form method="post" action="/tags/edit" class="item tag-row">
+        <input type="hidden" name="kind" value="{{ k.kind }}">
+        <input type="hidden" name="tag_id" value="{{ t.id }}">
+        <input type="text" name="name" value="{{ t.name }}" required aria-label="Name" class="tag-name">
+        <input type="text" name="description" value="{{ t.description or '' }}" placeholder="What it means (optional)" aria-label="What it means" class="grow">
+        {% if k.kind == "reject" and n %}<a class="used" href="/rejected?tag={{ t.id }}">{{ n }} song{{ "" if n == 1 else "s" }}</a>
+        {% else %}<span class="used muted">{{ n }} {{ i.what }}{{ "" if n == 1 else "s" }}</span>{% endif %}
+        <button type="submit" class="sm">Save</button>
+        <button type="submit" class="link danger" formaction="/tags/delete"
+                data-confirm-click="Delete the tag &quot;{{ t.name }}&quot;? It comes off {{ n }} {{ i.what }}{{ '' if n == 1 else 's' }}.">Delete</button>
+      </form>
+      {% else %}
+      <div class="empty">{{ i.empty }}</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
 </div>
 {% endblock %}

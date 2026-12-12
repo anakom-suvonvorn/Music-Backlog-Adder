@@ -69,6 +69,10 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("submit", (e) => {
   const form = /** @type {HTMLFormElement} */ (e.target);
+  // <button data-confirm-click="Sure?">: asks only when that button sent the form (e.g. a
+  // Delete next to a Save in the same form).
+  const by = /** @type {HTMLElement | null} */ (/** @type {SubmitEvent} */ (e).submitter);
+  if (by && by.dataset.confirmClick && !confirm(by.dataset.confirmClick)) { e.preventDefault(); return; }
   const q = form.dataset.confirm;
   if (q && !confirm(q)) { e.preventDefault(); return; }
   if (form.dataset.inline !== undefined) { e.preventDefault(); inlineSubmit(form); return; }

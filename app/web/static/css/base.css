@@ -91,6 +91,7 @@ button.danger, .btn.danger { background: transparent; border-color: var(--bad); 
 button.good { background: var(--good); color: var(--panel); }
 button.bad { background: var(--bad); color: var(--panel); }
 button.link, .btn.link { background: none; border: 0; padding: 0; color: var(--button); font-weight: 600; }
+button.link.danger, .btn.link.danger { color: var(--bad); }
 button.icon-btn, .btn.icon-btn { padding: 0.375rem; border-radius: 62.4375rem; }
 button.sm, .btn.sm { padding: 0.25rem 0.625rem; font-size: 0.75rem; }
 

@@ -288,6 +288,28 @@ class SongRejectionTag(Base):
     tag_id: Mapped[int] = mapped_column(ForeignKey("rejection_tags.id"))
 
 
+class ItemTag(Base):
+    """A general label on an item (D43), e.g. "live version", "ask a friend". Unlike a
+    RejectionTag it says nothing about a detection being wrong, and lives on the link."""
+
+    __tablename__ = "item_tags"
+    __table_args__ = (UniqueConstraint("name", name="uq_itemtag_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class LinkItemTag(Base):
+    __tablename__ = "link_item_tags"
+    __table_args__ = (UniqueConstraint("link_id", "tag_id", name="uq_link_itemtag"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id"), index=True)
+    tag_id: Mapped[int] = mapped_column(ForeignKey("item_tags.id"))
+
+
 class MultiSongRun(Base):
     """One run of the multi-song detection pipeline over a link, with the full
     step-by-step trace (tool I/O, LLM I/O, OCR frames, Shazam windows) for the
