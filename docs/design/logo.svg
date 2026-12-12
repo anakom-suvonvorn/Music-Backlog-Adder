@@ -1,0 +1,18 @@
+<!-- Music Backlog Adder logo: R2e, the simple record-player b+ (D42, chosen 2026-12-12).
+     100x100 box. The stem of the b is a tonearm (solid pivot, angled arm nudged 3 units right),
+     the bowl is a ring record with a real hole, the plus sits in the hole.
+     Colours come from CSS variables so the site's theme picker recolours it:
+       --logo-ink    arm, pivot, head, plus   (Ink #1A1A1A light / #F4F1EC dark)
+       --logo-accent the record ring          (Tomato #E4572E / #F06A43 dark; Lime #9DBB1E light / #C6E84F dark)
+       --logo-bg     the thin gap drawn around the arm where it crosses the record = page background
+     Inline it in templates so the variables apply. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100" role="img" aria-label="Music Backlog Adder">
+  <path fill-rule="evenodd" style="fill:var(--logo-accent,#E4572E)" d="M28,60 A28,28 0 1,0 84,60 A28,28 0 1,0 28,60 Z M42,60 A14,14 0 1,0 70,60 A14,14 0 1,0 42,60 Z"/>
+  <path style="fill:var(--logo-ink,#1A1A1A)" d="M54,52 H58 V58 H64 V62 H58 V68 H54 V62 H48 V58 H54 Z"/>
+  <g transform="translate(3,0)">
+    <path d="M22,16 V66 L33,78" fill="none" style="stroke:var(--logo-bg,#F4F1EC)" stroke-width="13" stroke-linejoin="round"/>
+    <path d="M22,16 V66 L33,78" fill="none" style="stroke:var(--logo-ink,#1A1A1A)" stroke-width="8" stroke-linejoin="round"/>
+    <path d="M27.6,81.7 L37.1,72.9 L43.9,80.2 L34.3,89 Z" style="fill:var(--logo-ink,#1A1A1A);stroke:var(--logo-bg,#F4F1EC)" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="22" cy="16" r="8" style="fill:var(--logo-ink,#1A1A1A)"/>
+  </g>
+</svg>

@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-11._
+_Last updated: 2026-12-12._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -292,3 +292,10 @@ Format per entry: **Problem → Decision → Reasoning → Alternatives → Trad
 - **Rejected (owner's words where given):** Ledger, Funnel, Chatter ("not related to chat"), Collage, Stamp ("text stamp too weird"), Counter, Bauhaus ("Google-coded, too abstract"), Seventies, Label, Bookmark; Pile, Groove, Pick, Margin note, Pixel archived once the record-player idea won. All kept on the Figma page "Set aside (11 Dec)", nothing deleted.
 - **Narrowed further (same day):** the owner's rule is an **angled arm and a hollow (ring) record middle**; straight arms or a solid middle look weird. Kept R2 Label ring and R7 Detailed, plus R2b/R2c (R2 with a hollow / ring pivot); R1, R3, R4, R8 set aside.
 - **Future:** pick the exact variant (and a simplified small-icon form if it is a detailed one: R7 blurs at 16 px), settle the name question (full "Music Backlog Adder" vs shorter), then derive the site palette and type from it before any template work.
+
+## D42. Final logo R2e; colours are the user's choice (light/dark, presets, custom) (2026-12-12)
+- **Context:** after seven comment rounds on the record-player b+ (D41) the owner stopped iterating: "let's go with the simplified one". They are undecided between the two colour schemes, so instead of picking one they want the app to let the user choose.
+- **Decision (logo):** **R2e** = ring record (outer r28, hole r14) with the plus in the hole, a **solid** pivot (holes in the pivot add detail and pull the eye up: R2b/R2c/R2d rejected), an angled arm resting on the record, the whole arm nudged **3 units right** of R2 (reads more as a b; 6 was too far). Source: `docs/design/logo.svg` (colours via CSS variables `--logo-ink`, `--logo-accent`, `--logo-bg`). The detailed R7c/R7e (no finger lift) are kept on the Figma board for a possible future "detailed" style option; not built now.
+- **Decision (colours):** a Preferences place in the app (Setup or its own page) with (1) **light / dark** mode, (2) a **colour preset** picker, starting with Tomato (Ink & Tomato) and Lime (Black & Lime), and (3) a **Custom** section that edits the underlying colours directly (background, surface, text, muted text, accent/primary, lines...). A preset only fills in those same values, so Custom shows and edits exactly what the picker sets. The whole site reads its colours from these variables (no hardcoded colours in templates).
+- **Later, maybe:** a "style" option (e.g. simple / detailed logo and matching look). Explicitly a far-future idea.
+- **Open:** the name question (keep "Music Backlog Adder" in the header, or shorter).
