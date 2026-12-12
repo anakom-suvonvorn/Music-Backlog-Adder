@@ -169,3 +169,6 @@ label.fbtn input { margin: 0; }
 .tag-row .used { font-size: 0.75rem; white-space: nowrap; width: 4.5rem; text-align: right; flex: none; }
 @media (max-width: 1700px) { .cols.two.tag-kinds { grid-template-columns: 1fr; } }
 @media (max-width: 980px) { .tag-row, .tag-add { flex-wrap: wrap; } .tag-row .tag-name, .tag-add input[name=name] { width: 100%; } }
+/* Multi-song runs */
+.runs .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runs .run-label { color: var(--text); }

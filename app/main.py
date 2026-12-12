@@ -711,7 +711,12 @@ def multisong_list(request: Request, page: int = 1):
             select(MultiSongRun, Link).join(Link, Link.id == MultiSongRun.link_id)
             .order_by(MultiSongRun.created_at.desc()).offset(pg.offset).limit(pg.per_page)
         ).all()
-        items = [{"run": r, "link": lk} for r, lk in rows]
+        from app.web import runs as runview
+        from app.web.items import item_views
+        views = item_views(s, [lk for _, lk in rows])
+        items = [{"run": r, "link": lk, "v": views[lk.id], "when": runview.when(r.created_at),
+                  "status": runview.status_of(r.status, r.summary), "summary": runview.short_summary(r.summary)}
+                 for r, lk in rows]
         return TEMPLATES.TemplateResponse(request, "multisong_list.html", {"items": items, "pg": pg})
 
 
