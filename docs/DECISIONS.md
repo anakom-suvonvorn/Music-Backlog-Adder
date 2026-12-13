@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-13 (D46)._
+_Last updated: 2026-12-13 (D47)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -343,4 +343,18 @@ hole wipes my ticks".
 before and after, no undefined names (symtable), every page 200 in preview. Paths that used `__file__` now use
 `config.ROOT` or the templates folder explicitly. `from app.main import TEMPLATES` still works.
 **Where new routes go:** the module for that area; a new area gets a new module added to the list in main.py.
+
+## D47. The guide follows the app's theme (2026-12-13)
+**Context:** the guide (`/guide/`, D32) had its own blue look and its own light/dark switch, so opening it from the app's
+menu felt like another product; the owner asked for it to follow the app's theme, and for the guide's logo to be the app's.
+**Decision:** every guide page loads the app's `/static/css/themes.css` and a tiny `GET /ui/theme.js` (routes/system.py)
+that sets `data-theme` / `data-mode` / `data-mode-pref` on `<html>` from Preferences and adds your own colours, before
+the page draws. `guide.css` makes its own names from the app's (`--fg`=`--text`, `--panel-2`=`--raised`, `--ok`=`--good`;
+links and highlights use `--link` = the app's `--button`, since `--accent` (the logo's record) is too light for text in
+Lime light). Fonts are the app's (Manrope, JetBrains Mono) and shadows are gone, as in the app. **Kept:** the nine
+part colours (`--c-*`), because every diagram uses them to mean a part of the app; the guide's layout, search and
+sidebar. Opened from disk (no app), a `:where(:root)` Tomato fallback applies and the guide's own light/dark/auto
+button stays; served by the app that button becomes a link to Preferences.
+**Also:** responses under `/static/` and `/guide` now carry `Cache-Control: no-cache` (a cheap 304 when unchanged):
+a browser had kept the old `guide.css` after an update, so the new logo drew its record black.
 

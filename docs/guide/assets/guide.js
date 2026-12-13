@@ -35,13 +35,21 @@
   G.onTheme = (fn) => { (G._themeFns = G._themeFns || []).push(fn); };
 
   // ------------------------------------------------------------------ theme
+  // Served by the app, the app's /ui/theme.js has already set data-theme / data-mode (and
+  // data-mode-pref) from Preferences, so the guide looks like the app. Opened from disk there is no
+  // app: then the guide's own light / dark / auto button decides, remembered in this browser.
+  const root = document.documentElement;
+  const fromApp = root.hasAttribute("data-mode-pref");
   function applyTheme(t) {
-    if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
-    else document.documentElement.removeAttribute("data-theme");
-    (G._themeFns || []).forEach((f) => { try { f(); } catch (e) { console.error(e); } });
+    if (fromApp) return;
+    const dark = t === "dark" || (t !== "light" && !!window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    root.setAttribute("data-mode", dark ? "dark" : "light");
   }
   applyTheme(G.store.get("theme"));
-  if (window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => applyTheme(G.store.get("theme")));
+  if (!fromApp && window.matchMedia) matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => applyTheme(G.store.get("theme")));
+  // Canvases draw with the colours of the moment: redraw them when the mode or theme flips.
+  new MutationObserver(() => (G._themeFns || []).forEach((f) => { try { f(); } catch (e) { console.error(e); } }))
+    .observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme"] });
 
   // ------------------------------------------------------------------ sidebar + page frame
   const here = (location.pathname.split("/").pop() || "index.html").replace(/\?.*$/, "") || "index.html";
@@ -54,7 +62,7 @@
 
     const side = G.h("nav", { class: "side", "aria-label": "Guide contents" });
     side.append(G.h("a", { class: "brand", href: "index.html", html:
-      `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="var(--logo-accent)" d="M28,60 A28,28 0 1,0 84,60 A28,28 0 1,0 28,60 Z M42,60 A14,14 0 1,0 70,60 A14,14 0 1,0 42,60 Z"/><path fill="var(--fg)" d="M54,52 H58 V58 H64 V62 H58 V68 H54 V62 H48 V58 H54 Z"/><g transform="translate(3,0)"><path d="M22,16 V66 L33,78" fill="none" stroke="var(--panel)" stroke-width="13" stroke-linejoin="round"/><path d="M22,16 V66 L33,78" fill="none" stroke="var(--fg)" stroke-width="8" stroke-linejoin="round"/><path d="M27.6,81.7 L37.1,72.9 L43.9,80.2 L34.3,89 Z" fill="var(--fg)" stroke="var(--panel)" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="16" r="8" fill="var(--fg)"/></g></svg>` +
+      `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="var(--logo-accent, #E4572E)" d="M28,60 A28,28 0 1,0 84,60 A28,28 0 1,0 28,60 Z M42,60 A14,14 0 1,0 70,60 A14,14 0 1,0 42,60 Z"/><path fill="var(--fg, #1A1A1A)" d="M54,52 H58 V58 H64 V62 H58 V68 H54 V62 H48 V58 H54 Z"/><g transform="translate(3,0)"><path d="M22,16 V66 L33,78" fill="none" stroke="var(--panel, #FFFFFF)" stroke-width="13" stroke-linejoin="round"/><path d="M22,16 V66 L33,78" fill="none" stroke="var(--fg, #1A1A1A)" stroke-width="8" stroke-linejoin="round"/><path d="M27.6,81.7 L37.1,72.9 L43.9,80.2 L34.3,89 Z" fill="var(--fg, #1A1A1A)" stroke="var(--panel, #FFFFFF)" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="16" r="8" fill="var(--fg, #1A1A1A)"/></g></svg>` +
       `<span><b>Music Backlog Adder</b><small>The system guide</small></span>` }));
 
     // search
@@ -85,18 +93,22 @@
       }
     }
     const tools = G.h("div", { class: "tools" });
-    const themeBtn = G.h("button", { type: "button", title: "Light, dark, or follow the system" });
-    const labels = { null: "◐ Theme: auto", light: "☀ Theme: light", dark: "☾ Theme: dark" };
-    const setLabel = () => (themeBtn.textContent = labels[G.store.get("theme")] || labels.null);
-    setLabel();
-    themeBtn.addEventListener("click", () => {
-      const cur = G.store.get("theme");
-      const next = cur === null || cur === "auto" ? "light" : cur === "light" ? "dark" : "auto";
-      G.store.set("theme", next);
-      applyTheme(next);
+    if (fromApp) {
+      tools.append(G.h("a", { class: "btn", href: "/preferences", title: "The guide uses the app's theme", style: "text-decoration:none;color:inherit" }, "◐ Theme: in Preferences"));
+    } else {
+      const themeBtn = G.h("button", { type: "button", title: "Light, dark, or follow the system" });
+      const labels = { null: "◐ Theme: auto", light: "☀ Theme: light", dark: "☾ Theme: dark" };
+      const setLabel = () => (themeBtn.textContent = labels[G.store.get("theme")] || labels.null);
       setLabel();
-    });
-    tools.append(themeBtn);
+      themeBtn.addEventListener("click", () => {
+        const cur = G.store.get("theme");
+        const next = cur === null || cur === "auto" ? "light" : cur === "light" ? "dark" : "auto";
+        G.store.set("theme", next);
+        applyTheme(next);
+        setLabel();
+      });
+      tools.append(themeBtn);
+    }
     if (location.protocol.startsWith("http")) tools.append(G.h("a", { class: "btn", href: "/", style: "text-decoration:none;color:inherit" }, "← Back to the app"));
     side.append(tools);
 

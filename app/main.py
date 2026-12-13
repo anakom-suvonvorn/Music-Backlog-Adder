@@ -59,7 +59,7 @@ if _guide_dir.exists():
 
 # High-frequency endpoints we DON'T log per-hit (progress polls, static, live search)
 # so app.log stays about real actions, not noise.
-_LOG_SKIP = ("/msfiles", "/detfiles", "/logs", "/guide", "/static")
+_LOG_SKIP = ("/msfiles", "/detfiles", "/logs", "/guide", "/static", "/ui/")
 
 
 def _skip_log(path: str) -> bool:
@@ -80,6 +80,10 @@ async def _log_requests(request: Request, call_next):
         # Full traceback for any unhandled request error.
         _log().exception("%s %s -> UNHANDLED ERROR (%.0fms)", request.method, path, ms)
         raise
+    if path.startswith(("/static/", "/guide")):
+        # Always ask before reusing a cached copy (a cheap 304 when unchanged): without this a
+        # browser kept an old guide.css after an update and the new logo drew its record black.
+        resp.headers.setdefault("Cache-Control", "no-cache")
     if not _skip_log(path):
         ms = (_t.perf_counter() - start) * 1000
         q = f"?{request.url.query}" if request.url.query else ""

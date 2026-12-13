@@ -80,8 +80,8 @@
       const r = RULES[k]; rsvg.innerHTML = "";
       const X0 = strip(rsvg, RSEGS, 20, 40, 860, 40, 90);
       if (r.view != null) {
-        rsvg.append(S("rect", { x: X0(r.view - 16), y: 30, width: X0(32) - X0(0), height: 60, fill: "var(--accent)", "fill-opacity": 0.12, stroke: "var(--accent)", "stroke-dasharray": "4 3" }));
-        rsvg.append(S("text", { x: X0(r.view), y: 24, "text-anchor": "middle", "font-size": 11, fill: "var(--accent)" }, "what the network can see from 20 s (±16 s)"));
+        rsvg.append(S("rect", { x: X0(r.view - 16), y: 30, width: X0(32) - X0(0), height: 60, fill: "var(--link)", "fill-opacity": 0.12, stroke: "var(--link)", "stroke-dasharray": "4 3" }));
+        rsvg.append(S("text", { x: X0(r.view), y: 24, "text-anchor": "middle", "font-size": 11, fill: "var(--link)" }, "what the network can see from 20 s (±16 s)"));
       }
       if (r.nm) RSEGS.forEach(([a, b, s]) => { if (s === null || s === "s") rsvg.append(S("rect", { x: X0(a), y: 92, width: X0(b) - X0(a), height: 10, fill: "var(--c-bg)", "fill-opacity": 0.55, rx: 2 })); });
       if (r.nm) rsvg.append(S("text", { x: 884, y: 101, "text-anchor": "end", "font-size": 10.5, class: "muted" }, "no-music output"));
@@ -107,7 +107,7 @@
     const f = S("g", { "data-k": "fwd" }); svg.append(f);
     ["M100 122H128", "M230 122H258", "M360 122H388", "M510 122C550 122 560 38 598 38", "M510 122C550 122 560 88 598 88", "M510 122H598", "M310 144C310 218 560 218 598 218"].forEach((d) => f.append(S("path", { d, class: "wire", "marker-end": "url(#valve-ah)" })));
     const l = S("g", { "data-k": "lessons" }); svg.append(l);
-    [["marks from the rule", 38], ["2+ songs? yes / no", 88], ["no music here? × 0.5", 138], ["same song? × 0.3", 218]].forEach(([t, y]) => { l.append(S("rect", { x: 770, y: y - 13, width: 180, height: 26, rx: 13, fill: "var(--accent-soft)", stroke: "var(--accent)" })); l.append(S("text", { x: 860, y: y + 4, "text-anchor": "middle", "font-size": 11.5 }, t)); });
+    [["marks from the rule", 38], ["2+ songs? yes / no", 88], ["no music here? × 0.5", 138], ["same song? × 0.3", 218]].forEach(([t, y]) => { l.append(S("rect", { x: 770, y: y - 13, width: 180, height: 26, rx: 13, fill: "var(--link-soft)", stroke: "var(--link)" })); l.append(S("text", { x: 860, y: y + 4, "text-anchor": "middle", "font-size": 11.5 }, t)); });
     const b = S("g", { "data-k": "back" }); svg.append(b);
     ["M598 44C560 44 550 130 512 130", "M598 94C560 94 556 130 512 130", "M598 140H512", "M388 132H362", "M258 132H232"].forEach((d) => b.append(S("path", { d, fill: "none", stroke: "var(--warn)", "stroke-width": 2, "stroke-dasharray": "5 4", "marker-end": "url(#valve-bh)" })));
     b.append(S("text", { x: 300, y: 84, "text-anchor": "middle", "font-size": 11.5, fill: "var(--warn)" }, "\"how to change\" flows back"));

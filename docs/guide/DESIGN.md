@@ -1,6 +1,6 @@
 # The system guide: design notes and how to keep it alive
 
-_Last updated: 2026-12-03 (experiments page rewritten; its scripts live in `assets/experiments-*.js`; `data/` IS committed)._
+_Last updated: 2026-12-13 (the guide follows the app's theme, D47)._
 
 This file explains how the guide in this folder was designed, and how to keep it accurate as the app grows. The guide itself is `index.html` (open it in a browser, or go to `/guide` in the running app).
 
@@ -82,7 +82,7 @@ Read on 2026-11-21, read-only: the FPGA Tetris project's `docs/learn/` (Markdown
 - **"Check it yourself"** at the end of pages: what to open in the app, or what to run, to see the thing being described (Krungsri).
 - **"Short on time? Read these two."** (Krungsri reading order) and **numbered reading order with "key takeaways"** (NextGen).
 - **Symptom → cause → fix troubleshooting** (NextGen `15-troubleshooting`), built here from `BUG_HISTORY.md`.
-- Light/dark colour tokens and a sticky side index on wide screens (Tetris).
+- Light/dark colour tokens and a sticky side index on wide screens (Tetris). Since 2026-12-13 the colours are the app's own theme (D47): pages load `/static/css/themes.css` + `/ui/theme.js`, `guide.css` derives its names from the app's; only the part colours `--c-*` are the guide's.
 
 **Done differently, and why:**
 - **Many small pages sharing one stylesheet and one script, not one 3,700-line HTML file** (Tetris). This guide has to be edited by future sessions every time the app changes; a page per topic keeps each edit small and safe.
@@ -98,7 +98,7 @@ Read on 2026-11-21, read-only: the FPGA Tetris project's `docs/learn/` (Markdown
 ```
 docs/guide/
   index.html … reference.html   21 pages, one per topic (order and titles: assets/pages.js)
-  assets/guide.css              the only stylesheet: colour tokens (one per part of the app), layout, components
+  assets/guide.css              the guide's stylesheet (after the app's themes.css): its names made from the app's colours, part colours, layout, components
   assets/guide.js               sidebar, search, theme, glossary panel + auto-underlining, step-through diagrams
   assets/widgets.js             shared interactive widgets: spectrogram viewer, threshold demo, picker simulator, tables
   assets/pages.js               THE list of pages (sidebar, prev/next, start-page map all read it)

@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Glossary · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/css/themes.css">
+<script src="/ui/theme.js"></script>
 <link rel="stylesheet" href="assets/guide.css">
 </head>
 <body>
@@ -51,7 +54,7 @@
   }
   input.addEventListener("input", filter);
   filter();
-  if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) { el.style.outline = "2px solid var(--accent)"; setTimeout(() => el.scrollIntoView({ block: "center" }), 40); } }
+  if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) { el.style.outline = "2px solid var(--link)"; setTimeout(() => el.scrollIntoView({ block: "center" }), 40); } }
 })();
 </script>
 </body>

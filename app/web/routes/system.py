@@ -135,3 +135,28 @@ def llm_page(request: Request, page: int = 1):
         calls = [{"r": r, "asked": pretty(r.input_json), "answered": pretty(r.result_json)} for r in rows]
         return TEMPLATES.TemplateResponse(request, "llm.html",
                                           {"calls": calls, "pg": pg, "status": status})
+
+
+@router.get("/ui/theme.js")
+def ui_theme_js():
+    """The app's colours for pages outside the app's frame: the guide (/guide/) loads this in its
+    <head> after themes.css, so it follows Preferences (theme, light/dark/system, your own
+    colours) like every app page does, without a flash of the wrong colours."""
+    from fastapi.responses import Response
+    from app.web.nav import theme
+    t = theme()
+    css = " ".join(':root[data-mode="%s"] { %s }' % (m, " ".join(f"--{k}:{v};" for k, v in cols.items()))
+                   for m, cols in t["custom"].items() if cols)   # names and colours checked by nav.custom_colours
+    js = """(function () {
+  var r = document.documentElement, mode = %s;
+  r.setAttribute("data-theme", %s);
+  r.setAttribute("data-mode-pref", mode);
+  var dark = window.matchMedia("(prefers-color-scheme: dark)");
+  var apply = function () { r.setAttribute("data-mode", mode === "system" ? (dark.matches ? "dark" : "light") : mode); };
+  apply();
+  if (mode === "system") dark.addEventListener("change", apply);
+  var css = %s;
+  if (css) { var s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
+})();
+""" % (json.dumps(t["mode"]), json.dumps(t["theme"]), json.dumps(css))
+    return Response(js, media_type="text/javascript", headers={"Cache-Control": "no-store"})

@@ -56,8 +56,8 @@
         svg.append(S("circle", { cx: x, cy: 26, r: 9, fill: `var(${k === "music" ? "--c-det" : "--c-web"})` }));
         svg.append(T(x, 48, k, { al: "middle", size: 10.5, cls: "muted" }));
         svg.append(T(x, 87, String(sc[i]), { al: "middle", size: 14, b: true }));
-        const up = S("path", { d: `M${x - 7} 68l7 -9l7 9z`, fill: "var(--accent)", style: "cursor:pointer" }); up.addEventListener("click", () => { sc[i] = Math.min(5, sc[i] + 1); draw(); });
-        const dn = S("path", { d: `M${x - 7} 96l7 9l7 -9z`, fill: "var(--accent)", style: "cursor:pointer" }); dn.addEventListener("click", () => { sc[i] = Math.max(-3, sc[i] - 1); draw(); });
+        const up = S("path", { d: `M${x - 7} 68l7 -9l7 9z`, fill: "var(--link)", style: "cursor:pointer" }); up.addEventListener("click", () => { sc[i] = Math.min(5, sc[i] + 1); draw(); });
+        const dn = S("path", { d: `M${x - 7} 96l7 9l7 -9z`, fill: "var(--link)", style: "cursor:pointer" }); dn.addEventListener("click", () => { sc[i] = Math.max(-3, sc[i] - 1); draw(); });
         svg.append(up, dn);
         const eh = (ex[i] / emax) * 40; svg.append(S("rect", { x: x - 12, y: 170 - eh, width: 24, height: eh, fill: "var(--line-strong)" }));
         svg.append(T(x, 184, ex[i] < 10 ? ex[i].toFixed(2) : ex[i].toFixed(0), { al: "middle", size: 10.5 }));
@@ -490,7 +490,7 @@
     "nm-tcn": "no-music, own time layers", "nm-tcn-valve": "no-music, own time layers + valve", "nm-proj": "no-music, own projection + time layers",
     "nm-w25": "no-music, lesson weight 0.25", "nm-w10": "no-music, lesson weight 0.1", "nm-proj-valve": "no-music, own projection + time layers + valve", "nm-only": "the separate no-music model",
     "div-readnm": "divider, read with the separate no-music model", "div-sepnm": "fair divider (no no-music inside)", "div-sepnm3": "fair divider, short pauses read as music" };
-  const COLS = { live: "--fg", nm: "--c-web", div: "--c-det", ins: "--c-review", "nm-head-valve": "--c-multi", "nm-tcn": "--c-sources", "nm-tcn-valve": "--c-resolve", "nm-proj": "--c-yt", "nm-w25": "--warn", "nm-w10": "--c-db", "nm-proj-valve": "--accent", "div-readnm": "--muted", "div-sepnm": "--ok", "div-sepnm3": "--bad" };
+  const COLS = { live: "--fg", nm: "--c-web", div: "--c-det", ins: "--c-review", "nm-head-valve": "--c-multi", "nm-tcn": "--c-sources", "nm-tcn-valve": "--c-resolve", "nm-proj": "--c-yt", "nm-w25": "--warn", "nm-w10": "--c-db", "nm-proj-valve": "--link", "div-readnm": "--muted", "div-sepnm": "--ok", "div-sepnm3": "--bad" };
   (function () {
     const svg = $("thr-svg"), SW = E.thr_sweep; if (!svg || !SW) return;
     const byRec = {};
