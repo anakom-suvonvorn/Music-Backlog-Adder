@@ -1,9 +1,14 @@
 # DETECTOR_EXPLAINED
 
 _A from-scratch guide to the multi-song detector: what it is, how it's built, how it learns, and where to change things._
-_Last updated: 2026-11-20. Numbers are from the live model `20261105-1749` and gap model `gaps-20261105-1753`._
+_Last updated: 2026-12-13. Numbers are from the live model `20261204-0456` (caption model `caption-20261204-0447`, live since 2026-12-04, D40) and gap model `gaps-20261105-1753`._
 
-`docs/MULTISONG_DETECTOR.md` holds the design history and results. This file explains how the detector works.
+`docs/MULTISONG_DETECTOR.md` holds the November design history and results; `docs/DETECTOR_WORK_EXPLAINED.md` and `docs/DETECTOR_ROADMAP.md` the December work. This file explains how the detector works.
+
+**Changed since this guide was first written (Nov 2026), in short:**
+- **The verdict (section 5)** is no longer a weighted sum: it's a small neural net (one layer of 16) that also gets a **caption sentence model**'s opinion and four **length** numbers (D38).
+- **The network (section 4)** has a sixth time layer, so each moment sees about ±32 s instead of ±16 s, and it was trained on cleaner song pieces, real talk/silence stretches and the sections you marked on the labelling page (D40).
+- **More labels:** 525 labelled videos (130 multi-song), up from 344. Numbers in 6.6 and 6.8 are the live model's.
 
 ---
 
@@ -94,7 +99,7 @@ Pitch is squeezed from 64 to 4 bands, but **time is never squeezed below one ste
 
 ### 4b. The TCN: comparing "before" with "after" (232k parameters)
 
-A song change only makes sense in context: the music before has to differ from the music after. The **temporal convolutional network** is five 1-D convolutions along time (kernel 5) with **dilations 1, 2, 4, 8, 16**. Dilation means the stencil skips steps: with dilation 16 it looks at steps −32, −16, 0, +16, +32. Stacking the five lets each step see about **±16 seconds** around itself (124 steps ≈ 32 s), while staying cheap.
+A song change only makes sense in context: the music before has to differ from the music after. The **temporal convolutional network** is six 1-D convolutions along time (kernel 5) with **dilations 1, 2, 4, 8, 16, 32** (five until D40). Dilation means the stencil skips steps: with dilation 16 it looks at steps −32, −16, 0, +16, +32. Stacking the six lets each step see about **±32 seconds** around itself, while staying cheap. (Parameter counts in this section are from the five-layer network; the sixth layer adds one more block of the same size.)
 
 Each block is *residual* (`x + f(x)`): it adds a correction to its input instead of replacing it, which makes deep stacks train reliably. Dropout (15%) randomly blanks parts during training so it can't memorize.
 
@@ -133,13 +138,17 @@ This gives 5 numbers: max, 95th percentile, number of strong peaks, peaks per 30
 
 They're there because audio can't see a "grid" video (one track playing, many songs shown on screen), but its caption often lists them.
 
-**The stack.** A **logistic regression** (a weighted sum of inputs squeezed through a sigmoid) over 16 numbers:
+**Length numbers (D38).** The clip head and the noisy-OR fill up on long videos just because there's more of them, so the verdict also gets 4 numbers: the video's length (log), how strong the 2nd and 3rd strongest peaks are (one strong peak is often just a single song's drop), and strong peaks per minute (`signals.length_features`).
+
+**Caption model (D38).** A small sentence model (e5-small, int8 ONNX, `detector/caption.py`) reads the title + caption and, with the 8 rules, gives one score for "this text lists several songs". It reads captions much better than the rules alone.
+
+**The verdict.** A small neural net (**MLP**: one hidden layer of 16) over 21 numbers:
 
 ```
-[logit(p_clip), logit(p_boundary), peaks/12]  +  5 novelty  +  8 caption   →   p_multi
+[logit(p_clip), logit(p_boundary), peaks/12]  +  5 novelty  +  8 caption rules  +  caption model  +  4 length   →   p_multi
 ```
 
-It learns how much to trust each clue. **Flagged if p_multi ≥ 0.672.**
+It learns how much to trust each clue, and (unlike the weighted sum it replaced) how clues combine: neither the caption model nor the length numbers helped alone, together they did. **Flagged if p_multi ≥ 0.326.** (Until 2026-12-02 this was a logistic regression over the first 16 numbers, flagged at 0.672.)
 
 ---
 
@@ -200,28 +209,29 @@ The stack (logistic regression) is also trained on out-of-fold predictions only.
 
 ### 6.6 Choosing thresholds
 
-- **p_multi threshold:** the lowest value that keeps **≥ 70% of flagged videos really multi-song**, which catches as many as possible. Now 0.672: precision .70, recall .62, flags 6.8% of singles.
-- **Smart Shazam:** replays the real recorded Shazam windows of held-out positives and tries probe thresholds × max gaps. It picks the **cheapest that still finds ≥ 90% of the songs** a full sweep finds. Now threshold 0.5, gap 15 s: 90% of songs using 61% of the windows.
+- **p_multi threshold:** the lowest value that keeps **≥ 70% of flagged videos really multi-song**, which catches as many as possible. Now 0.326: precision .70, recall .73, flags 10.1% of singles.
+- **Smart Shazam:** replays the real recorded Shazam windows of held-out positives and tries probe thresholds × max gaps. It picks the **cheapest that still finds ≥ 90% of the songs** a full sweep finds. Now threshold 0.5, gap 15 s: 90% of songs using 63% of the windows.
 
 ### 6.7 Export
 
 A final model is trained on everything and exported to **ONNX**, a portable format the app runs with `onnxruntime` (no torch in the app). The export is checked against the trained model (max difference < 0.001) or it won't deploy. `meta.json` holds the thresholds and the stack's weights.
 
-### 6.8 Current numbers (real held-out videos)
+### 6.8 Current numbers (real held-out videos; live model `20261204-0456`)
 
 | | AUC | AP | Recall at 80% precision |
 |---|---|---|---|
-| Novelty only | .727 | .411 | 2% |
-| Caption only | .694 | .541 | 24% |
-| Novelty + caption | .806 | .661 | 48% |
-| Neural (both heads) | .820 | .551 | 1% |
-| **Stack (everything)** | **.853** | **.741** | **51%** |
+| Novelty only | .745 | .471 | 0% |
+| Caption rules only | .689 | .564 | 25% |
+| Novelty + caption rules | .815 | .673 | 31% |
+| Neural (both heads) | .830 | .646 | 43% |
+| Stack (network + novelty + caption rules) | .865 | .784 | 62% |
+| **Live verdict (MLP + caption model + length)** | **.872** | **.774** | **62%** |
 
 - **AUC** is the chance a random multi video scores above a random single (0.5 = coin flip, 1 = perfect).
 - **AP** is precision averaged over all thresholds.
-- On its own, the network isn't better than the simple clues. It earns its place by adding to them in the stack, and by giving cut **times**.
+- On its own, the network is about as good as the simple clues together. It earns its place by adding to them in the verdict, and by giving cut **times**. The live verdict was chosen over the plain stack because it ranks the top of the list better on the app's real scoring path (automatic runs take the highest scores first, D40), even though its held-out AP here is about the same.
 
-Cut timing on real videos: 56% of Shazam cut intervals contain a predicted peak, and 39% of peaks fall outside any interval. On synthetic held-out clips at ±1.5 s: precision .68, recall .71.
+Cut timing on real videos (November model): 56% of Shazam cut intervals contain a predicted peak, and 39% of peaks fall outside any interval. The live model's own report (`metrics.json` `boundary_report_1s`, 162 labelled videos, matching within 1 s): 354 of 751 marked song changes have a peak, and 57% of peaks are at a marked change. On synthetic held-out clips at ±1.5 s: precision .68, recall .71.
 
 ---
 

@@ -2,6 +2,8 @@
 
 _Last updated: 2026-12-12. Source: `app/web/templates/review.html` (679 lines), routes in `app/main.py`, `app/review.py`, `app/picker.py`. Rule (owner, 2026-12-12): survey every feature before designing a page, and check the new design against this list so nothing is lost._
 
+> **Built 2026-12-13 (D44).** This survey describes the page *before* the redesign, as a record of what it had to keep. The routes it names are now in `app/web/routes/` (D46), not `app/main.py`.
+
 ## How an item is chosen
 - `/review` picks the next item at random, weighted by age (`pick_next`; the **age bias** slider "older ↔ newer" lives on the Dashboard, setting `pick_age_bias`). `/review?source_id=N` reviews one source; `/review?link_id=N` opens one item.
 - **Owner's request (2026-12-12): choose the pool.** Pick only from a bin (Manual / Do later / Rabbit hole) or from a filtered set like the Dashboard's Explore (first-sent date range, times sent range, kind, source), with an order (older / newer / random), similar to the labelling page's "filter and order" (D37). Needs back-end work (picker filters), not just a template.

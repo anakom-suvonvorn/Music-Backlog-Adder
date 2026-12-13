@@ -1,6 +1,7 @@
 # MULTISONG_DETECTOR
 
 _Design notes for auto-detecting multi-song videos and their transition points._
+_**History (Nov 2026).** How the detector works today: `DETECTOR_EXPLAINED.md`; the December work and the live model: `DETECTOR_WORK_EXPLAINED.md`, `DETECTOR_ROADMAP.md`, DECISIONS D33–D40._
 _Last updated: 2026-11-02._
 
 ---

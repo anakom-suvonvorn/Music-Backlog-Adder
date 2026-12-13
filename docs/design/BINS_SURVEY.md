@@ -5,6 +5,8 @@ Last updated: 2026-12-12. Templates: `manual.html`, `bins.html` (Do later + Rabb
 `/manual`, `/manual/retry`, `/bins`, `/bins/remove`, `/rejected`, `/rejected/restore`,
 `/rejected/redetect`, `/multisong/run`, `/ignored`, `/ignored/restore`. Every item below needs a place.
 
+> **Built 2026-12-13 (D44).** This survey describes the page *before* the redesign, as a record of what it had to keep. The routes it names are now in `app/web/routes/` (D46), not `app/main.py`.
+
 ## Shared
 - Pager (`m.pager`): first / prev / up to 5 page numbers / next / last, "page X / Y · N items";
   one page = just "N items". Same page size everywhere (`paging.PER_PAGE`).

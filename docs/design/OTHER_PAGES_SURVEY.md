@@ -3,6 +3,8 @@
 Last updated: 2026-12-12. Templates `multisong_list.html`, `multisong_debug.html`, `history.html`,
 `logs.html`, `llm.html`. Every item below needs a place.
 
+> **Built 2026-12-13 (D44).** This survey describes the page *before* the redesign, as a record of what it had to keep. The routes it names are now in `app/web/routes/` (D46), not `app/main.py`.
+
 ## Multi-song runs (`/multisong`)
 - Explanation (comments -> on-screen text -> windowed Shazam -> AI combine; start a run from Rejected
   "Find all songs").

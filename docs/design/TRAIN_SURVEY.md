@@ -6,6 +6,8 @@ Last updated: 2026-12-12. Templates `train.html` (108 lines), `train_label.html`
 `/train/multisong/{id}/data`, `/train/multisong/label`. Options: `app/multisong/detector/service.py`
 (SORTS, STATES, TALK, GUESS). Every item below needs a place.
 
+> **Built 2026-12-13 (D44).** This survey describes the page *before* the redesign, as a record of what it had to keep. The routes it names are now in `app/web/routes/` (D46), not `app/main.py`.
+
 ## Train (`/train`)
 - Title "Training": models the app learns from your decisions, one section each.
 - **Multi-song detector** section: message (`?msg=`, e.g. after training); 4 numbers: videos

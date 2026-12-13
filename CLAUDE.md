@@ -34,6 +34,8 @@ Doc index:
 | `docs/DETECTOR_EXPLAINED.md` | Plain-language guide to the multi-song detector + gap model: features, network, training, thresholds, where to change things. |
 | `docs/DETECTOR_ROADMAP.md` | The planned detector changes (owner's 2026-12-01 ideas + measured facts + phased plan). Read before any detector work. |
 | `docs/DETECTOR_WORK_EXPLAINED.md` | Plain-language story of detector phases 0-2 (2026-12) for the owner: what was tried, what shipped, why. Explain from this. |
+| `docs/design/` | The approved UI design: Figma file `mtZNsnFoRuCnoHMGYUnEz1` (page "Step 2: site look"), the per-page surveys made before the redesign, `logo.svg`, the draft `themes.css`. |
+| `docs/MULTISONG_DETECTOR.md` | The detector's November design history (how it works now: `DETECTOR_EXPLAINED.md`). |
 | `docs/guide/` | The owner's **visual, interactive system guide** (21 HTML pages, served at `/guide/`; `experiments.html` explains the 2026-12 detector experiments). Explains everything for a person, with generated data. How it's built and kept current: `docs/guide/DESIGN.md`. |
 
 (There is also a separate personal auto-memory under `~/.claude/.../memory/` with high-level pointers; the repo `docs/` is the detailed source of truth.)
@@ -74,10 +76,10 @@ Rule of thumb: if a future you with no memory would need it to avoid re-learning
 ## Coding conventions & style
 
 - **Match the surrounding code.** Terse, purposeful docstrings that explain *why* (often noting the bug/decision they encode). Comment density and naming follow existing modules.
-- **Routes are thin; logic lives in services** (`app/review.py`, `app/ytmusic/*`, `app/resolve/*`, `app/ingest/*`, `app/multisong/*`). Don't put business logic in `main.py` handlers.
-- **Mutations = form POST → 303 redirect** (with `?msg=`/`?err=`). JSON endpoints only for polling/live-search. No new SPA-style patterns.
-- **No build step.** Any dynamic UI is vanilla JS inline in the template. Keep it minimal.
-- **Settings are runtime** (`settings` table via `get_setting`/`set_setting`, seeded from `config.DEFAULT_SETTINGS`) — not hardcoded. New tunables go there + the Setup page.
+- **Routes are thin; logic lives in services** (`app/review.py`, `app/ytmusic/*`, `app/resolve/*`, `app/ingest/*`, `app/multisong/*`). Don't put business logic in the route handlers (`app/web/routes/*.py`, one module per area; `app/main.py` only starts the app and plugs them in, D46).
+- **Mutations = form POST → 303 redirect** (with `?msg=`/`?err=`). JSON endpoints for polling/live-search, plus the no-reload variant: the same route answers JSON when `shared._inline(request)` (header `X-Requested-With: fetch`, sent by `ui.js` `post()` / `<form data-inline>`), so a click doesn't lose what the user ticked (D44). No new SPA-style patterns.
+- **No build step, no inline CSS/JS (D44).** Styles: `app/web/static/css/` (`themes.css` colours, `base.css`, `components.css`), colours only through the theme variables (never a hex code), sizes in rem. Scripts: vanilla JS files in `app/web/static/js/` (one per shared part) and `static/js/pages/<page>.js`, each starting `// @ts-check`; data handed over in `<script type="application/json">`. Shared markup: macros in `templates/_ui/`. Check pages at ~1366, ~683 and 2560 px wide.
+- **Settings are runtime** (`settings` table via `get_setting`/`set_setting`, seeded from `config.DEFAULT_SETTINGS`) — not hardcoded. New tunables go there + `app/settings_spec.py` `SPEC` (what the value may be) + a `data-setting` field on Setup or Preferences (saves as it changes via `/settings/set`).
 - **DB schema changes:** add the column to `app/db/models.py` AND an idempotent `ALTER TABLE`/`CREATE INDEX` to `_MIGRATIONS` in `app/db/session.py` (SQLite; migrations are "add column, ignore if exists"). Backfill in `init_db` if needed.
 - **Background work** = a daemon thread + a module-level progress dict + a JSON poll endpoint + a progress bar (follow the `cache_progress` / multisong `_PROGRESS` pattern).
 - Windows environment: PowerShell primary, Bash available; the app path has spaces — quote carefully.
@@ -89,6 +91,7 @@ Rule of thumb: if a future you with no memory would need it to avoid re-learning
 - **The user drives; act when you have enough info, ask only when genuinely blocked.** For the multi-song accuracy work specifically, do NOT tune unprompted — the user inspects the debug screen and directs.
 - **Verify your changes for real:** run the code (scripts against the venv, `curl`/`Invoke-WebRequest` against the running server), and report actual results. Don't claim success from reading code alone. Use throwaway scripts in the scratchpad or `data/_*.txt` (then delete them).
 - **When mutating the real DB** (migrations, cleanups, repairs): do a **dry run first** (count/sample what would change, no writes), show it, then run for real. Prefer keeping user-decided data (real adds, confirmations, rejections). Clean up test data you create.
+- **Look at page changes in the preview copy** (`.claude/launch.json` "preview": `scripts/run_preview.py`, port 8079, its own DB copy, no worker), never by driving the owner's real app on 8077.
 - **Restart the server after Python changes** when testing (no `--reload` in prod launch). Stop via the Setup button or by killing pythonw; start via the launcher or `Start-Process pythonw run_server.py`.
 - Confirm before hard-to-reverse or outward-facing actions.
 

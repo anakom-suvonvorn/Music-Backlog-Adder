@@ -4,6 +4,8 @@ Last updated: 2026-12-12. Source: `app/web/templates/dashboard.html` (544 lines)
 `/resolve-now`, `/picker/age-bias`, `/dashboard/odds` in `app/main.py`, data from `app/analytics.py`.
 The Dashboard is the home page (`/`). Rule: every item below must have a place in the new design.
 
+> **Built 2026-12-13 (D44).** This survey describes the page *before* the redesign, as a record of what it had to keep. The routes it names are now in `app/web/routes/` (D46), not `app/main.py`.
+
 ## 1. Messages and warnings
 - Green message after an action (`?msg=`): import result ("Imported N new items (M new unique)" /
   "No new items"), resolve result ("Resolved a batch: {...}" / "Nothing pending" / "worker already

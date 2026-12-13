@@ -1,5 +1,6 @@
-/* DRAFT (2026-12-12, UI redesign step 2, waiting on the owner's comments on the Figma page
-   "Step 2: site look"). The four ready-made themes from D42. Nothing in the app uses this yet.
+/* DESIGN DRAFT (2026-12-12, UI redesign step 2, Figma page "Step 2: site look"). The four
+   ready-made themes from D42. The app's live copy is app/web/static/css/themes.css (D44), which
+   is the one to change; this file stays as the record of the approved design.
    Every template must read colours from these variables only; a preset just fills them in,
    and Preferences > Custom colours edits the same names one by one.
    Fonts: Manrope (everything), JetBrains Mono (times, IDs, percentages). */

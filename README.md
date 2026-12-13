@@ -1,120 +1,167 @@
 # Music Backlog Adder
 
-Turns a messy music backlog (LINE self-chat, iPhone notes, Obsidian note, links of
-every shape) into a fast review-and-add loop for YouTube Music. Ingests all sources,
-dedupes, resolves each item to a song with **minimal LLM use** (pure code first),
-checks against your existing playlists, and lets you listen + add with one click.
+A personal web app, run on your own computer, for working through a big music backlog: songs and
+videos you've sent yourself over the years (LINE chats, iPhone notes, an Obsidian note), from
+Instagram reels, YouTube videos, Spotify links and plain text. It reads every source, merges
+duplicates, works out which song (or songs) each item is, checks your YouTube Music playlists for
+songs you already have, and gives you a quick review loop: listen, pick playlists, add.
 
-See `…/.claude/plans/ok-so-i-have-lovely-diffie.md` for the full design.
+It is a single-user tool. Nothing runs in the cloud. The database and your sources stay in `data/`.
 
-## Status — Phase 1 MVP (built)
+## What it does
 
-Working now:
-- **Ingest** of LINE / iPhone / Obsidian, idempotent re-import (safe to re-drop a
-  fresh LINE export), URL canonicalization + dedup with send-count aggregation.
-- **Resolvers (pure code):** YouTube (oEmbed + chapter-split for compilations),
-  Spotify (oEmbed), plain text → search query. Instagram → manual bin (Phase 2).
-- **Effort tiers + escalating retry** scaffolding; **LLM seam** (`pure_only` live,
-  local/api/auto land in Phase 3).
-- **YouTube Music client** (search, playlist read → dedup cache, add, suggestion
-  bootstrap) — needs one-time auth (below).
-- **Review web UI:** weighted picker, embedded source/player, ranked playlists,
-  add / reject / do-later / rabbit-hole bin / note / manual-resolve.
-- **Background worker**, manual bin + "re-run at higher effort", add history.
+1. **Reads your sources** (`app/ingest/`): LINE exports, iPhone notes, an Obsidian note. Re-importing a
+   newer export only adds what's new. Links are normalised and merged, and the app counts how often you sent each one.
+2. **Finds the song** (`app/resolve/`), using plain code first. YouTube: title, chapters, oEmbed.
+   Spotify: oEmbed. Text: a search. Instagram reels: the audio is downloaded and recognised with
+   Shazam. Items it can't work out go to the **Manual bin**.
+3. **Matches it on YouTube Music** (`app/ytmusic/`) and checks a cached copy of your playlists, so
+   songs you already have are marked instead of offered again.
+4. **Review** (`/review`): one item at a time. You see the item (video, how often you sent it, your
+   notes and tags) and decide on its songs: add to playlists, like, reject with a reason, search
+   for a better match, skip, keep for later. You can review everything, or choose a pool (a bin,
+   dates, sources, kinds, item tags) and an order. Songs play in the page.
+5. **Several songs in one video** (`app/multisong/`): a small audio model guesses which videos hold
+   more than one song and where they change. For those, a pipeline reads comments, on-screen
+   text and Shazam windows, and a language model combines the evidence into a song list. Every
+   step is kept and can be inspected on the run's page.
+6. **Teaching the detector** (`/train`): mark where each song plays on a timeline; retrain from
+   the page.
 
-Deferred: Instagram fingerprinting (Phase 2), LLM paths + web search (Phase 3),
-auto-add mode UI + revert, rabbit-hole exploration (Phase 3), max-scrape (Phase 4).
+An add only counts once YouTube confirms it. If the connection is down, adding is switched off
+and everything else still works.
 
-## Setup
+## Pages
+
+| | |
+|---|---|
+| **Review**, **Dashboard** | The review loop; numbers, charts of the review pool, pick odds, Explore with filters |
+| **Manual bin**, **Do later**, **Rabbit hole** | Items with no song yet; items you put aside; items to explore further |
+| **Rejected**, **Ignored** | Rejected detections (restore, re-detect, find all songs); items hidden from review |
+| **Multi-song**, **Train** | Multi-song runs and their full trace; the detector's numbers and the labelling page |
+| **Tags**, **AI activity** | Reject reasons and item tags; every language-model call |
+| **History**, **Logs** | Every real add; the app's action log |
+| **Guide** | A visual, interactive guide to how the whole app works (`docs/guide/`, served at `/guide/`) |
+| **Preferences**, **Setup** | Look (Tomato or Lime, light or dark, your own colours) and behaviour; connections, sources, playlists and finder settings. Settings save as you change them. |
+
+## Requirements
+
+- Windows (the launchers are `.bat` files; the app itself is plain Python).
+- **Python 3.12**.
+- **ffmpeg** on `PATH` (audio and frames).
+- **Node.js** on `PATH`. yt-dlp needs it to download from YouTube, and the database browser uses it.
+- Optional: an **Anthropic API key** (the multi-song pipeline's final step; without it a local model or plain Shazam results are used), **Ollama** (local language model).
+
+## Install
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --no-deps tokenizers==0.23.3
+npm install
 ```
 
-### Secret / auth files (not in git)
+The second install is the caption model's tokenizer. Use `--no-deps`: its other dependency is only for downloading, which the app never does. `npm install` is only needed for the database browser.
 
-All credentials and the personal backlog live outside the repo (see `.gitignore`).
-Each secret file has a committed `*.example.*` template — copy it and fill in your
-own values (details in **Connect YouTube Music** below):
+### Secret files (not in git)
 
-| real file (gitignored) | template | what it is |
+Credentials and your backlog never go into the repo (see `.gitignore`). Each secret file has a
+committed `*.example.*` template: copy it and fill in your own values.
+
+| File (gitignored) | Template | What it is |
 |---|---|---|
-| `oauth_client.json` | `oauth_client.example.json` | Google OAuth client id/secret |
-| `dataapi_token.json` | `dataapi_token.example.json` | YouTube Data API refresh token (written by `scripts/setup_dataapi.py`) |
-| `browser_auth.json` | `browser_auth.example.json` | YT Music browser-cookie auth (fallback) |
-| `instagram_cookies.txt` | `instagram_cookies.example.txt` | Instagram cookies for yt-dlp (reels) |
-| `anthropic_key.txt` | `anthropic_key.example.txt` | Anthropic API key (optional; multi-song combine) |
+| `oauth_client.json` | `oauth_client.example.json` | Google OAuth client (YouTube Data API v3) |
+| `dataapi_token.json` | `dataapi_token.example.json` | Your YouTube login token, written by Setup's reconnect (or `scripts/setup_dataapi.py`) |
+| `browser_auth.json` | `browser_auth.example.json` | YouTube Music browser cookies (only for the cookie modes) |
+| `instagram_cookies.txt` | `instagram_cookies.example.txt` | Instagram cookies for yt-dlp (needed for reels) |
+| `anthropic_key.txt` | `anthropic_key.example.txt` | Anthropic API key (optional) |
 
-The `data/` folder (DB, logs, cache, and your `data/sources/` files) is also
-gitignored and recreated at runtime — re-add your sources via **Setup → Sources**.
+`data/` (database, logs, downloaded audio, the detector's files, your source files in
+`data/sources/`) is gitignored too and is created when the app first runs.
 
-### Run the app
+## Run
+
+- **`Start Music Backlog Adder.bat`**: starts the app without a window (if it isn't running yet) and
+  opens http://localhost:8077.
+- **Stop:** Setup → App → **Stop the app**. There is no console window to close. After updating the
+  Python code, stop and start it again; page and style changes only need a reload.
+- **`Open DB Studio.bat`**: Drizzle Studio, a browser view of the database (port 4983).
+- By hand: `.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8077`.
+- **Preview copy** for working on pages: `.\.venv\Scripts\python.exe scripts\run_preview.py` runs on port
+  8079 with its own copy of the database (`scripts/preview_db.py` refreshes it), without logins or background work.
+
+First time: add your source files in **Setup → Sources**, connect YouTube Music (below), pick your
+playlists in **Setup → Playlists**, then open **Review**.
+
+### Command line
+
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8077
-```
-Open http://127.0.0.1:8077 . Click **Import / re-import sources** on the dashboard,
-then go to **Review**.
-
-### CLI (no server)
-```powershell
-.\.venv\Scripts\python.exe manage.py import
-.\.venv\Scripts\python.exe manage.py resolve 300
+.\.venv\Scripts\python.exe manage.py import        # read all sources
+.\.venv\Scripts\python.exe manage.py resolve 300   # resolve up to 300 pending items
 .\.venv\Scripts\python.exe manage.py stats
+.\.venv\Scripts\python.exe manage.py ytmusic-test  # check the YouTube Music connection
 ```
 
-### Connect YouTube Music (pluggable auth — pick a mode in Setup)
+## Connect YouTube Music
 
-Four interchangeable auth modes (set via **Setup → Auth method**, stored as
-`ytm_auth_mode`):
+Pick a mode in **Setup → YouTube Music** (setting `ytm_auth_mode`). Song search always uses
+`ytmusicapi` without logging in, which is free and has no quota. The modes differ in how playlists are read and added to.
 
-| mode | how | durability | notes |
+| Mode | How | Lasts | Notes |
 |---|---|---|---|
-| **hybrid** ⭐ | free `yt-dlp` search + official Data API adds | durable (refresh token) | recommended; only adds use quota (~200/day) |
-| **oauth** | official Data API v3 for everything | durable | search uses quota (~100/day) |
-| **cookie_manual** | paste browser cookies | expires fast (re-paste) | unlimited search/adds |
-| **cookie_auto** | Playwright auto-cookie | best-effort | needs one-time browser login |
+| **hybrid** (recommended, in use) | official YouTube Data API for playlists and adds | about a week per login (Google "testing" apps), then reconnect in Setup | adds cost quota (~200 a day) |
+| **oauth** | Data API for everything | same | uses more quota |
+| **cookie_manual** | pasted browser cookies | until Google rotates them | no quota |
+| **cookie_auto** | Playwright fetches cookies | best effort | `pip install playwright`, `playwright install chromium`, `scripts/setup_auto_cookie.py` |
 
-**Recommended setup (hybrid/oauth — durable, never re-paste):**
-1. One-time Google Cloud: enable **YouTube Data API v3**, an OAuth consent screen
-   (External + add yourself as Test user), and an OAuth client (the device-flow /
-   "TVs and Limited Input" client works). Put its id/secret in `oauth_client.json`.
-2. Device login (prints a URL + code; approve in your browser):
-   ```powershell
-   $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe scripts\setup_dataapi.py
-   ```
-   Writes `dataapi_token.json` (auto-renewing refresh token).
-3. In Setup pick **hybrid** (or **oauth**), then **Sync my playlists → select → Save**.
+For hybrid/oauth, do this once in Google Cloud: enable **YouTube Data API v3**, set up an OAuth
+consent screen (External, with yourself as a test user) and create an OAuth client of type "TVs and
+Limited Input". Put its id and secret in `oauth_client.json`. Then use **Setup → YouTube Music →
+Reconnect**: it shows a code to approve in your browser and saves the token. Do the same when
+the login expires.
 
-**cookie_manual** (fallback, no quota): capture request headers from a
-`music.youtube.com` `/youtubei/v1/` POST → paste into `data/_headers_raw.txt` →
-`python scripts\setup_ytmusic.py`. Keep ALL cookies incl. `__Secure-*PSIDTS`
-(they're required). Expires when Google rotates the session (can be minutes).
+## Training the detector (optional)
 
-**cookie_auto** (best-effort): `pip install playwright` + `playwright install
-chromium`, then `python scripts\setup_auto_cookie.py` and log in once.
+Training uses its own environment with PyTorch, kept apart from the app's:
 
-Verify any mode: `.\.venv\Scripts\python.exe manage.py ytmusic-test`
+```powershell
+uv venv .venv-train --python 3.12
+uv pip install --python .venv-train -r requirements-train.txt
+```
 
-## Phase 0 spike results (verified against the real data)
-- ✅ Ingest: 3,830 mentions → 3,218 unique links; re-import is idempotent (0 new).
-- ✅ Pure-code resolve: YouTube/Spotify/text resolve to songs; compilation
-  chapter-split wired via yt-dlp.
-- ⚠️ **Instagram needs login cookies** even to read a caption. Phase 2's default
-  strategy must use `yt-dlp --cookies-from-browser`; without it, reels fall to the
-  manual bin (current Phase 1 behavior).
-- ⏳ `ytmusicapi` / `shazamio` are unofficial — isolated behind their own modules.
+`requirements-train.txt` gives the extra command that swaps in the GPU build of torch. The **Retrain** buttons on `/train`
+run `scripts/detector_train.py` / `scripts/gap_train.py` in that environment and show the log live.
 
-## Layout
+## Project layout
+
 ```
 app/
-  ingest/     parsers (line, obsidian, iphone) + dedup runner
-  normalize/  URL canonicalization + link-kind detection
-  resolve/    resolvers (youtube, spotify, text, instagram), classify, runner
-  ytmusic/    ytmusicapi wrapper + match/dedup + suggestion bootstrap
-  llm/        single llm_resolve() seam (pure/local/api/auto)
-  web/        Jinja templates
-  picker.py suggest.py workers.py review.py main.py
-manage.py     CLI
-scripts/      Phase 0 spikes
+  main.py          starts the app: middleware, startup, file mounts, plugs in the routes
+  web/routes/      every URL, one file per area (review, bins, dashboard, multisong, train, tags, settings, system)
+  web/templates/   the pages (Jinja); _ui/ holds shared pieces
+  web/static/      css/ (themes, base, components) and js/ (one file per shared part, pages/ per page)
+  web/             page helpers: side menu + theme (nav.py), list rows (items.py), run steps (runs.py)
+  ingest/          source parsers (LINE, iPhone, Obsidian) and the import runner
+  normalize/       URL clean-up and link kinds
+  resolve/         finding the song: one resolver per kind, Instagram download + Shazam, retries
+  ytmusic/         search, matching, playlist cache, adding, liking, login backends, connection health
+  multisong/       the multi-song pipeline; detector/ = the audio model, gap model, screener
+  llm/             the one language-model entry point (local / API / cache)
+  db/              tables (models.py), connection, migrations, settings helpers (session.py)
+  review.py picker.py review_pool.py analytics.py workers.py settings_spec.py ...
+scripts/           detector training and harvest, auth setup, preview mode, the guide's data builder, experiments
+docs/              the project's memory (below); docs/guide/ = the interactive guide
+manage.py          command line
+run_server.py      windowless start (used by the launcher)
 ```
+
+## Documentation
+
+- **`docs/guide/`**: the interactive guide, also at http://localhost:8077/guide/. Start here to understand the app.
+- `docs/NEXT_SESSION.md`: current state and next steps.
+- `docs/PROJECT_STATE.md`: features, components, database, data scale.
+- `docs/ARCHITECTURE.md`: how every flow works.
+- `docs/DECISIONS.md` (D1…) and `docs/BUG_HISTORY.md` (B1…): why it's built this way, and every bug solved.
+- `docs/DETECTOR_EXPLAINED.md`: the multi-song detector in plain language.
+- `docs/design/`: the approved UI design (Figma) and the surveys behind it.
+- `CLAUDE.md`: working rules for AI coding sessions on this project.

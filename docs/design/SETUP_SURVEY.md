@@ -5,6 +5,8 @@ Last updated: 2026-12-12. Template `setup.html` (468 lines); routes `/setup*` in
 auth-mode, sync-playlists, refresh-caches, stop-server, oauth/start, oauth/poll, source/update,
 source/add, verify-added, select-playlists, settings). Every item below needs a place.
 
+> **Built 2026-12-13 (D44).** This survey describes the page *before* the redesign, as a record of what it had to keep. The routes it names are now in `app/web/routes/` (D46), not `app/main.py`.
+
 ## Top
 - Message after any action (`?msg=`): LLM test result, N songs queued for re-matching, N failed queued,
   reels queued, auth mode set, playlists synced, caches refreshing, source updated (+N new items,

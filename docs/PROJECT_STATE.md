@@ -83,7 +83,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - Configurable in Setup: OCR fps / max-frames, and **multiple Shazam window/stride passes**.
 - **Keeps a live detection**: on an item that's still undecided the run only adds songs, and finding one song or none leaves the item as it was. (D24)
 
-**Multi-song detector** (`app/multisong/detector/`, full write-up in `docs/MULTISONG_DETECTOR.md`)
+**Multi-song detector** (`app/multisong/detector/`; how it works: `docs/DETECTOR_EXPLAINED.md`; November history: `docs/MULTISONG_DETECTOR.md`)
 - A small audio model (ONNX, CPU) predicts "is this multi-song" and where the cuts are. Trained on real clips spliced together and judged on real held-out videos. (D25) Live network since 2026-12-04 (`20261204-0456`, D40): clean pieces + real pauses + the owner's marked sections as pieces, 6 time layers (±32 s), 449,523 weights, trained on 525 labelled videos; a plain retrain (the /train button) repeats the live model's recipe (`train_options` in `meta.json`).
 - **Verdict** (the final multi/single call): since 2026-12-02 a small MLP over the network's outputs, cheap audio and caption signals, the **caption sentence model**'s score and 4 length inputs (D38); before that a logistic regression (D34). The **caption sentence model** (`detector/caption.py`): multilingual-e5-small as int8 ONNX (118 MB, `data/detector/caption/`) + an LR, read with onnxruntime + `tokenizers`; trained by `scripts/caption_train.py`, exported by `scripts/caption_export.py`.
 - **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
@@ -95,10 +95,10 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - One read-only `dashboard_data(s)` aggregate feeding dependency-free vanilla-JS charts (canvas / SVG / CSS bars, shared hover tooltip — no chart library, consistent with D1).
 - **Review-pool distribution**: side-scrolling bar per reviewable item, **height = its real next-pick chance**; grouped into send-count tiers (higher-send on the left, drawn with divider lines + `N×` labels), sorted by chance within each tier; colour = kind. A **Height-scale toggle** (on the chart, remembered in `localStorage`) switches bar scaling between one **global max** and a **per-tier max** (each tier's tallest bar fills the height — reveals within-tier shape despite the heavy skew).
 - **Next-pick probability donut** with a configurable "Others" fold — `others_mode`: `threshold` (fold items below `others_threshold` share, default 1%) or `coverage` (show the top items covering ~`others_coverage` of the chart, whole tie-groups at a time, `others_buffer` overshoot tolerance). Plus a **send-count histogram** (tier share) and horizontal-bar breakdowns by kind / link status / song status / resolution method / playlist decision / source / playlist.
-- **Age slider** (top of the review-pool panel): favour older or newer items by when they were first sent; previews the odds live, **Apply** saves `pick_age_bias` for the real picker, and it shows the average first-sent date of a pick. (D30)
+- **Age slider** (the pick-odds card; Review's chooser has the same "leans newer / older" setting): favour older or newer items by when they were first sent; previews the odds live, **Apply** saves `pick_age_bias` for the real picker, and it shows the average first-sent date of a pick. (D30)
 - The pick-chance replicates the picker exactly (tier weights `(1-picker_stepdown)^i`, normalized, split within tier; `picker_top_chance` cancels; snooze excluded as transient).
 - **Click-to-review**: clicking a pool bar / donut slice / legend name jumps to that item at `/review?link_id=<id>` (the "Others" bucket isn't clickable). Analytics carries the link `id` on pool items and individual slices.
-- **🔎 Explore panel**: a server-rendered filter bar + results table (`analytics.explore_items`, GET params on `/`). Filters: full-text search (`q` — spans song title/artist/album/context, link `text_key`, `canonical_url`, the raw `metadata_json` = video title/caption/uploader/description, and `user_note`), kind, resolution method, source, status, a send-count **range** (`min_sends`–`max_sends`, either end open), and a **first-sent date range** (`date_from`–`date_to`, inclusive, either end open; `app/item_dates.py`, D30) — combinable (AND). **Sort**: most sent (default), newest first, oldest first; each row shows its first-sent date. Shows exact match count, top 300 by send count, per-match by-kind breakdown, each row's source(s)/resolution/status and a Review→ link when it's in the pool. The overview charts stay **global/unfiltered** (pick-chance is a global property). A **state** filter defaults to "to review" (`analytics.DEFAULT_STATE`), so finished items stay out of the way unless asked for, and every row with a song to review or a `needs_manual` item links into review.
+- **Explore panel** (filter boxes; "Review the N still waiting" opens Review on the same filters, D45): a server-rendered filter bar + results table (`analytics.explore_items`, GET params on `/`). Filters: full-text search (`q` — spans song title/artist/album/context, link `text_key`, `canonical_url`, the raw `metadata_json` = video title/caption/uploader/description, and `user_note`), kind, resolution method, source, status, a send-count **range** (`min_sends`–`max_sends`, either end open), and a **first-sent date range** (`date_from`–`date_to`, inclusive, either end open; `app/item_dates.py`, D30) — combinable (AND). **Sort**: most sent (default), newest first, oldest first; each row shows its first-sent date. Shows exact match count, top 300 by send count, per-match by-kind breakdown, each row's source(s)/resolution/status and a Review→ link when it's in the pool. The overview charts stay **global/unfiltered** (pick-chance is a global property). A **state** filter defaults to "to review" (`analytics.DEFAULT_STATE`), so finished items stay out of the way unless asked for, and every row with a song to review or a `needs_manual` item links into review.
 
 **Add history**
 - A single review action that added one song to several playlists shows as **one row** with playlist pills + "· N playlists" (adjacent `AddHistory` rows sharing song+action+mode within 120s are grouped). **Pagination is by group, not raw row** (group the whole history, then slice), so one action's adds are never split across a page boundary.
@@ -161,7 +161,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 ---
 
-## 8. Database overview (18 tables)
+## 8. Database overview (21 tables)
 
 Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `songs` → (`song_playlists`) → `playlists`.**
 
@@ -177,7 +177,8 @@ Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `s
 - **`bins`** — do_later / rabbit_hole memberships.
 - **`suggestion_stats`** — learned (feature_type, feature_value, playlist_id) → counts; `bootstrap_count` (baseline from existing playlists) kept separate from `add_count`/`reject_count` (live).
 - **`llm_cache`** — memoized LLM results; `input_hash` (unique), `input_json`, `result_json`, `mode_used`.
-- **`rejection_tags`** + **`song_rejection_tags`** — reusable reject reasons (M:N).
+- **`rejection_tags`** + **`song_rejection_tags`** — reusable reject reasons, on a song (M:N).
+- **`item_tags`** + **`link_item_tags`** — your own labels on an item (e.g. "anime"), set on Review, managed on Tags, usable to choose what to review (D43, D45).
 - **`multisong_runs`** — one row per detection run; `trace_json`, `result_json`, `progress_json`, `status`.
 - **`detector_scores`** — the detector's latest opinion per link; `p_multi`, `is_multi`, `cuts_json`, `model_version`, `auto_at` (when it auto-ran).
 - **`audio_facts`** — per video with a spectrogram: `duration_s`, `nomusic_share` (gap model or silence at 0.5). Written by `score_link`, the labelling page and `scripts/backfill_audio_facts.py`; read by the labelling filters (D37).
@@ -207,12 +208,18 @@ Local secret files (gitignored, NOT in the repo): `oauth_client.json`, `dataapi_
 - Multi-song accuracy is imperfect on messy inputs (see §5).
 - General LLM resolution is paused (text-only produces garbage).
 - IG comment scraping is unreliable.
-- The detector has seen few YouTube videos, and its cut timing is approximate (see `docs/MULTISONG_DETECTOR.md`).
+- The detector has seen few YouTube videos, and its cut timing is approximate (see `docs/DETECTOR_EXPLAINED.md`).
 - Re-import is **add-only** — deleting a line from a source file does NOT remove its mention/link (only additions propagate).
 - The venv's `pythonw.exe` is a launcher stub → the running app shows as **2 pythonw processes** (launcher + real server). Normal; the stop button kills both.
 
 ---
 
-## 11. Real data scale (as of last check)
+## 11. Real data scale (as of last check, 2026-12-13)
 
-3 sources · ~4,940 links · 33 playlists (9 with cache; ~8 selected) · thousands of cached playlist tracks. Explore on 2026-11-02: 4,461 to review (3,070 reviewable + 1,391 manual), 474 decided, 4 ignored, 1 not music. Song `resolution_method` is shazam-dominated (IG reels). Backlog has ~339 same-videoId twin groups (snapshot 2026-08-14). Detector data: see `docs/MULTISONG_DETECTOR.md`.
+- **Sources:** 3 files (LINE, iPhone notes, Obsidian) → 9,711 mentions → **4,940 items** (3,485 Instagram reels, 390 IG posts, 710 text notes, 187 YouTube shorts, 158 YouTube videos, 3 YT Music, 1 Spotify, 6 other).
+- **Item state:** 3,543 found (have songs), 871 in the Manual bin, 520 failed to fetch, 5 ignored, 1 not music. Review pool ~2,870 waiting.
+- **Songs:** 4,266 resolved, 150 rejected, 13 not found on YouTube Music, 12 discarded. Decisions: 1,095 added through the app, 1,952 already in a playlist (sync), 226 confirmed; 1,116 add-history rows.
+- **Playlists:** 36 on the account, 9 selected; 9,197 cached playlist tracks. Auth mode `hybrid`.
+- **Bins:** 142 Do later open (24 finished), 16 Rabbit hole.
+- **Multi-song:** 200 runs (183 done, 17 failed); detector `20261204-0456` has scored 2,248 videos; 392 labels from the labelling page (training set 525 videos incl. tagged ones, 130 multi-song).
+- Song `resolution_method` is Shazam-dominated (IG reels). Backlog has ~339 same-videoId twin groups (snapshot 2026-08-14).
