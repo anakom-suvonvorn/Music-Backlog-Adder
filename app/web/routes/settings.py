@@ -106,11 +106,13 @@ def setup_page(request: Request, msg: str | None = None):
         from app.multisong import pipeline as _msp
         ms_windows = _msp._shazam_pairs(s)  # [(window, stride), ...] for the UI
         from app.db.models import RawMention as _RM
+        # "last_new" = when this file last brought in new items (the newest mention's time).
+        # last_imported_at changes on every re-read, even one that finds nothing new.
         sources_info = [
-            {"src": sf,
-             "mentions": s.scalar(select(func.count()).select_from(_RM)
-                                  .where(_RM.source_file_id == sf.id)) or 0}
+            {"src": sf, "mentions": n, "last_new": newest}
             for sf in s.scalars(select(SourceFile).order_by(SourceFile.id)).all()
+            for n, newest in [s.execute(select(func.count(), func.max(_RM.created_at))
+                                        .where(_RM.source_file_id == sf.id)).one()]
         ]
         from app import config as _cfg
         ig_ready = _cfg.IG_COOKIES_PATH.exists()

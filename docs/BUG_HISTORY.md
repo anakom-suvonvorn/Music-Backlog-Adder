@@ -245,3 +245,10 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Fix:** `<audio-player>` got `reload()` (a file player asks for the file again, past any cached answer). `label.js` calls it once the data says the audio is ready, if the page had to wait or the player has no length.
 - **Verification:** preview copy, item 4940 (no audio yet): the page waited ~10 s, the first request had failed, the reload gave 0:44 and the player worked.
 - **Lesson:** a page that waits for something to be made must not let a part of it ask for that thing before it exists, or must ask again after.
+
+## B35. Every source said "last imported 12 Dec 2026, 08:05"
+- **Symptoms:** (owner, 2026-12-13) Setup → Sources showed the same recent date and time for all three files, though no newer file had been given for any of them in weeks.
+- **Root cause:** two things. (1) `import_source` sets `last_imported_at = now` on every read, also a re-read that finds nothing new; the Dashboard's "Import / re-import sources" button had been pressed on 2026-12-12 15:05 (app.log: `POST /ingest`, "No new items — sources already imported"), so all three got that time. (2) Setup printed the stored UTC time as is, so 15:05 local showed as 08:05.
+- **Fix:** Setup now shows "new items last added <date>" = the newest mention's `created_at` for that file (LINE 1 Nov 2026, iPhone and Obsidian 13 Jun 2026), plus "last checked <date, time>" = `last_imported_at`, both through a new `|local` Jinja filter (`routes/shared.py`, UTC → this computer's zone). No data changed.
+- **Verification:** preview copy: the three rows read "new items last added 1 Nov 2026 / 13 Jun 2026 / 13 Jun 2026 · last checked 12 Dec 2026, 15:05".
+- **Lesson:** a "last done" date should be stamped by the thing the person means (new items came in), not by any run of the code; and stored UTC times must be shown in local time.

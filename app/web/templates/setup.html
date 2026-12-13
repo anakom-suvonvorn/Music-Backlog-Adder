@@ -83,7 +83,8 @@
       <div class="item">
         <div class="grow"><b>{{ it.src.name }}</b>
           <div class="sub">{{ KINDS.get(it.src.kind, it.src.kind) }} · {{ "{:,}".format(it.mentions) }} items ·
-            last imported {{ it.src.last_imported_at.strftime("%d %b %Y, %H:%M").lstrip("0") if it.src.last_imported_at else "never" }}</div></div>
+            {% if it.last_new %}new items last added {{ it.last_new|local("%d %b %Y") }}{% else %}nothing imported yet{% endif %}
+            {%- if it.src.last_imported_at %} · last checked {{ it.src.last_imported_at|local }}{% endif %}</div></div>
         <form method="post" action="/setup/source/update#sources" enctype="multipart/form-data" data-busy="Importing…">
           <input type="hidden" name="source_id" value="{{ it.src.id }}">
           <label class="btn file-btn">Update with a newer file…<input type="file" name="file" required data-autosubmit></label>
