@@ -126,7 +126,7 @@ howto.addEventListener("toggle", () => localStorage.setItem("label_howto", howto
 $("labelForm").addEventListener("submit", () => { if (tl.open !== null) tl.markAt(player.currentTime); });
 
 // ---- load --------------------------------------------------------------------------------------
-let tries = 0;
+let tries = 0, waited = false;
 async function load() {
   /** @type {any} */
   let d;
@@ -138,8 +138,11 @@ async function load() {
     else $("loading").textContent = "Couldn't get this video's data. Reload the page to try again.";
     return;
   }
-  if (d.audio === "fetching") { setTimeout(load, 2000); return; }
+  if (d.audio === "fetching") { waited = true; setTimeout(load, 2000); return; }
   $("loading").hidden = true;
+  // The player asked for the audio when the page opened. If the server was still downloading it,
+  // that answer was "not found": the player showed 0:00 and couldn't play until a hard reload.
+  if (waited || !(player.duration > 0)) player.reload();
   if (d.audio === "failed") { $("failed").hidden = false; return; }
   $("ready").hidden = false;
   $("durationField").value = d.duration.toFixed(2);

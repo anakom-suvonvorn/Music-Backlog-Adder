@@ -1,5 +1,6 @@
 {#- The frame of every page (D44): sidebar + main column. Pages fill {% block body %}, and may add
-    {% block head %} (their own CSS) and {% block scripts %} (their own <script type="module">).
+    {% block head %} (their own CSS), {% block scripts %} (their own <script type="module">) and
+    {% block main_class %} (e.g. " split-scroll": the page fits the window, each side scrolls on its own).
     Colours come from static/css/themes.css; Preferences can override single colours, which are
     written into the :root block below. -#}
 {%- from "_ui/icons.html" import sprite -%}
@@ -36,7 +37,7 @@
     {% endfor %}
     </nav>
   </aside>
-  <main class="main"><div class="wrap">{% block body %}{% endblock %}</div></main>
+  <main class="main{% block main_class %}{% endblock %}"><div class="wrap">{% block body %}{% endblock %}</div></main>
 </div>
 <script type="module" src="/static/js/ui.js"></script>
 {% block scripts %}{% endblock %}

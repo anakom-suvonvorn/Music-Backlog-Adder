@@ -559,3 +559,28 @@ yt-player.open .yt-video { height: auto; aspect-ratio: 16 / 9; margin-top: 0.5re
 .confirm-box { padding: 0.75rem 0.9rem; }
 .confirm-box .big { padding: 0.6rem 1rem; }
 .confirm-box p { margin-top: 0.35rem; }
+
+/* Side-by-side pages whose two sides scroll on their own (Review, Tags; <main class="main split-scroll">).
+   When the sides sit next to each other and the window is tall enough, the page fits the window: the
+   head (title, buttons, messages) stays put and each side has its own scrollbar. When the sides stack
+   (narrower windows), the page scrolls as one, as before. Review's chooser, when open, also puts the
+   page back to one scroll, since it needs the room. */
+@media (min-width: 1101px) and (min-height: 560px) {
+  .main.split-scroll:has(.review-grid):not(:has(#chooser:not([hidden]))) {
+    height: 100vh; height: 100dvh; padding-bottom: 1rem; display: flex; flex-direction: column; }
+  .main.split-scroll:has(.review-grid):not(:has(#chooser:not([hidden]))) > .wrap {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+  .main.split-scroll:not(:has(#chooser:not([hidden]))) .review-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .main.split-scroll:not(:has(#chooser:not([hidden]))) .review-grid > .item-col,
+  .main.split-scroll:not(:has(#chooser:not([hidden]))) .review-grid > .decide-col {
+    max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .main.split-scroll .review-grid > .decide-col { padding-right: 0.25rem; }
+}
+@media (min-width: 1701px) and (min-height: 560px) {
+  .main.split-scroll:has(.tag-kinds) { height: 100vh; height: 100dvh; padding-bottom: 1rem; display: flex; flex-direction: column; }
+  .main.split-scroll:has(.tag-kinds) > .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+  .main.split-scroll .tag-kinds { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .main.split-scroll .tag-kinds > .panel { max-height: 100%; min-height: 0; display: flex; flex-direction: column; }
+  .main.split-scroll .tag-kinds > .panel > .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
+

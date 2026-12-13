@@ -9,7 +9,8 @@
  *  Any child elements are kept and shown at the end of the bar (extra buttons).
  *
  *  Only one player plays at a time on a page. Volume is remembered across pages.
- *  Methods: play(), pause(), toggle(), seek(seconds). Properties: currentTime, duration, paused.
+ *  Methods: play(), pause(), toggle(), seek(seconds), reload() (a file player: fetch the file again,
+ *  e.g. once the server has finished making it). Properties: currentTime, duration, paused.
  *  Events: "tick" (detail {t, duration}) several times a second while playing and after a seek,
  *  "play", "pause".
  */
@@ -52,8 +53,9 @@ class FileEngine {
   constructor(src, onChange) {
     this.a = new Audio();
     this.a.preload = "metadata";
+    this.src = src;
     this.a.src = src;
-    for (const ev of ["play", "pause", "timeupdate", "loadedmetadata", "seeked", "ended", "ratechange"])
+    for (const ev of ["play", "pause", "timeupdate", "loadedmetadata", "durationchange", "seeked", "ended", "ratechange"])
       this.a.addEventListener(ev, onChange);
   }
   play() { return this.a.play(); }
@@ -62,6 +64,11 @@ class FileEngine {
   get time() { return this.a.currentTime; }
   set time(t) { this.a.currentTime = t; }
   get duration() { return this.a.duration || 0; }
+  /** Ask for the file again, past any copy the browser kept (a "not found" from before it existed). */
+  reload() {
+    this.a.src = this.src + (this.src.includes("?") ? "&" : "?") + "r=" + Date.now();
+    this.a.load();
+  }
   /** @param {number} v */ setVolume(v) { this.a.volume = v; }
   /** @param {number} r */ setRate(r) { this.a.playbackRate = r; }
 }
@@ -249,6 +256,7 @@ class AudioPlayer extends HTMLElement {
     return this.engine?.play();
   }
   pause() { this.engine?.pause(); }
+  reload() { if (this.engine instanceof FileEngine) { this.engine.reload(); this._sync(); } }
   toggle() { if (this.paused) this.play(); else this.pause(); }
   /** @param {number} t seconds from the start of the file */
   seek(t) {
