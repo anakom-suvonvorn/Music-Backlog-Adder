@@ -50,7 +50,9 @@ svg.icon.line { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-line
 .side a.nav.on { background: var(--soft); font-weight: 700; }
 .side a.nav .n { font: 0.6875rem "JetBrains Mono", monospace; color: var(--muted); }
 .main { padding: 1.75rem 2rem 5rem; min-width: 0; }
-.main > .wrap { max-width: 80rem; }
+/* Capped so rows and lines of text stay readable on very wide screens; centred, so the space left over
+   is shared on both sides instead of all on the right. */
+.main > .wrap { max-width: 80rem; margin: 0 auto; }
 
 /* ---- page header ------------------------------------------------------------------------- */
 .page-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1.125rem; }
