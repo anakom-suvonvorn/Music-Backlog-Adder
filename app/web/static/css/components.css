@@ -264,6 +264,9 @@ dl.facts dd.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-ori
 .theme-card input { position: absolute; opacity: 0; pointer-events: none; }
 .theme-preview { display: flex; align-items: center; gap: 0.35rem; background: var(--bg); border-radius: 0.4rem; padding: 0.6rem; height: 3.5rem; }
 .theme-preview svg { width: 1.75rem; height: 1.75rem; }
+/* The logo colours are set once on :root (themes.css), so inside a card they would show the theme in
+   use; set them again here so each card shows its own theme. */
+.theme-preview { --logo-ink: var(--text); --logo-accent: var(--accent); --logo-bg: var(--bg); }
 .theme-preview i { width: 0.5rem; height: 0.5rem; border-radius: 50%; }
 .theme-preview .d1 { background: var(--panel); border: 1px solid var(--line); }
 .theme-preview .d2 { background: var(--text); }
