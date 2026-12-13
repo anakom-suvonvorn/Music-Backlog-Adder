@@ -54,7 +54,7 @@
 
     const side = G.h("nav", { class: "side", "aria-label": "Guide contents" });
     side.append(G.h("a", { class: "brand", href: "index.html", html:
-      `<svg class="logo" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="var(--accent)"/><circle cx="14" cy="20" r="7" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="14" cy="20" r="2" fill="#fff"/><path d="M21 20V6l7 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
+      `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" fill="var(--logo-accent)" d="M28,60 A28,28 0 1,0 84,60 A28,28 0 1,0 28,60 Z M42,60 A14,14 0 1,0 70,60 A14,14 0 1,0 42,60 Z"/><path fill="var(--fg)" d="M54,52 H58 V58 H64 V62 H58 V68 H54 V62 H48 V58 H54 Z"/><g transform="translate(3,0)"><path d="M22,16 V66 L33,78" fill="none" stroke="var(--panel)" stroke-width="13" stroke-linejoin="round"/><path d="M22,16 V66 L33,78" fill="none" stroke="var(--fg)" stroke-width="8" stroke-linejoin="round"/><path d="M27.6,81.7 L37.1,72.9 L43.9,80.2 L34.3,89 Z" fill="var(--fg)" stroke="var(--panel)" stroke-width="3" stroke-linejoin="round"/><circle cx="22" cy="16" r="8" fill="var(--fg)"/></g></svg>` +
       `<span><b>Music Backlog Adder</b><small>The system guide</small></span>` }));
 
     // search

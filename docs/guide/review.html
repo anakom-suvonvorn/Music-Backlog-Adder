@@ -50,9 +50,14 @@
 </figure>
 
 <h3 id="simulator">Try it: the picker with your real pool</h3>
-<p>Your actual review pool (counts, send numbers, duplicate flags and ages only; no titles) <span class="badge-gen">generated <span data-gen-date></span></span>. Drag the sliders to see what each setting does to the odds. Nothing here changes the app; the real settings are on the Setup page and the dashboard.</p>
+<p>Your actual review pool (counts, send numbers, duplicate flags and ages only; no titles) <span class="badge-gen">generated <span data-gen-date></span></span>. Drag the sliders to see what each setting does to the odds. Nothing here changes the app; the real settings are on the Preferences page and the dashboard.</p>
 <figure class="diagram" id="sim"></figure>
 <div class="callout"><b>Reading the bars.</b> Each bar is a send-count tier: its height is the chance the next pick comes from that tier, and the number under it is how many items are in it. Notice how few items the top tiers have: a 16× item can be hundreds of times likelier than a 1× item, yet most picks still come from the big 1× tier, simply because it holds most items.</div>
+
+<h2 id="pool"><span class="names">app/review_pool.py · /review?bin=…&amp;order=… · POST field pool · D45</span>Choosing what to review</h2>
+<p>Normally Review draws from <b>everything</b> waiting. The chip next to the page title opens a chooser that narrows it down to a <b>pool</b>: one or more bins (Manual, Do later, Rabbit hole), the Dashboard's Explore filters (first-sent dates, times sent), kinds of link, sources, item tags (an item matches if it has any of the ticked tags), and an <b>order</b>: random (the picker's odds above, with the "leans newer / older" slider), oldest first or newest first. The count updates as you tick (<code>/review/pool-count</code>).</p>
+<p>The pool is just the address: <code>/review?bin=do_later&amp;kind=instagram&amp;order=oldest</code>. Every Review button sends it back in a hidden <code>pool</code> field, so Add, Skip and the rest keep you in the same pool. Anything the app doesn't recognise is dropped (<code>_review_url</code>), so a redirect can only ever go to a Review address. The Dashboard's "Review the N still waiting" and the bins' "Review these N" buttons are links into a pool.</p>
+<div class="callout"><b>Bins and snoozes.</b> Do later snoozes the items you file there, so a bin pool ignores snoozes: it serves items that aren't snoozed first, then the one whose snooze ends soonest. Skip then walks through the bin instead of showing the same item again. Manual-bin items have no songs yet, so they open in the multi-song form, ready to search and add by hand.</div>
 
 <h2 id="decided"><span class="names">picker._DECIDED · song_playlists · build_card</span>What makes an item "done"</h2>
 <p>An item stays in review while it has <b>any</b> song that is resolved, matched and undecided. A song becomes decided when:</p>
@@ -67,10 +72,10 @@
 <p>No. The detected song keeps its own row and how it was found (<code>shazam</code>, say). A song you add by hand is a <b>new</b> song row with <code>resolution_method = manual</code>, joined to the same item. The item now has two songs, so review shows it in the multi-song layout with the header "1 detected song + 1 you added". Nothing is overwritten. One side effect: the detector's automatic training data only uses an item as a "single song" example when it has exactly one live song, so after your addition this item simply drops out of that pool. It doesn't become a "multi" example, and your hand labels on <code>/train/multisong</code> always win.</p>
 
 <h2 id="card"><span class="names">review.build_card · review.html · D16</span>The review card, and its two layouts</h2>
-<p><code>build_card</code> gathers everything for one item: the embedded video or reel, the caption and title, where and how often you sent it, your note, any bins it's in, the detector's hint, and for each matched song its player, the playlists it's already in, and your other playlists ranked by <a href="youtube.html#suggest">the suggester</a>.</p>
+<p>The page has two columns: the item on the left (its video, where and how often you sent it, item tags, your note), the decision on the right. <code>build_card</code> gathers everything for one item: the embedded video or reel, the caption and title, where and how often you sent it, your note, any bins it's in, the detector's hint, and for each matched song its player, the playlists it's already in, and your other playlists ranked by <a href="youtube.html#suggest">the suggester</a>.</p>
 <div class="split">
   <div class="card"><h4>One song: the quick layout</h4><p>Tick playlists → <b>Add</b> (or <b>♥ Like</b>), and the next item loads. <b>Reject</b> with tags and a note. A search box can <b>replace</b> the detection or <b>add another</b> song alongside. Built first; you said it was already great, so it stays as it is.</p></div>
-  <div class="card"><h4>Several songs: one form for the whole item</h4><p>Per song: playlists to add, ♥, discard, a note. Plus a note for the item, a search to add missing songs, and one <b>Confirm &amp; next</b> that does it all, with an "Adding 2 of 5" overlay. <b>Reject whole item</b> sends it to the Rejected page.</p></div>
+  <div class="card"><h4>Several songs: one form for the whole item</h4><p>Per song: playlists to add, ♥, discard, a note. Each song shows its three best-fitting playlists ("+ N more" for the rest). Plus a note for the item, songs the finder named but couldn't find on YouTube Music (with Copy and "Search for it"), a search to add missing songs, and one <b>Confirm &amp; next</b> that does it all, with an "Adding 2 of 5" overlay. <b>Reject whole item</b> sends it to the Rejected page.</p></div>
 </div>
 <div class="callout story"><b>Don't merge the two layouts (B15, D16)</b><p>A refactor once replaced the single-song layout with the general multi-song form, "for consistency". Single-song review got slower and worse, and songs already in a playlist disappeared from view. It was reverted, and the rule is now written down: one song → the original layout; more than one → the combined form.</p></div>
 
@@ -82,9 +87,10 @@
   <tr><td><b>Reject</b></td><td>Rejects the detection, with optional tags and note. Shows on the Rejected page, where it can be restored or re-detected.</td><td><code>songs.status = rejected</code> + tag rows</td></tr>
   <tr><td><b>Skip</b></td><td>Hides the item for a while (see snooze below), then the next item.</td><td><code>links.snoozed_until_pick</code> or <code>_ts</code></td></tr>
   <tr><td><b>Do later</b></td><td>Files it in the Do-later bin <i>and</i> snoozes it. It leaves the bin by itself once you finish the item (every song decided, the whole item rejected, or Ignore).</td><td><code>bins</code> row + snooze; finishing sets the row to <code>done</code></td></tr>
-  <tr><td><b>Rabbit hole</b></td><td>Files it in the Rabbit-hole bin (press again to remove). Stays on the item.</td><td><code>bins</code> row (toggle)</td></tr>
+  <tr><td><b>Rabbit hole</b></td><td>Files it in the Rabbit-hole bin (press again to remove). Saves without reloading, so your ticks stay.</td><td><code>bins</code> row (toggle)</td></tr>
   <tr><td><b>Ignore</b></td><td>Hides it from review for good (restorable on the Ignored page).</td><td><code>links.fetch_status = ignored</code></td></tr>
-  <tr><td><b>Note</b></td><td>Saves your note on the item.</td><td><code>links.user_note</code></td></tr>
+  <tr><td><b>Note</b></td><td>Saves your note on the item, without reloading.</td><td><code>links.user_note</code></td></tr>
+  <tr><td><b>+ Tag</b> (item tags)</td><td>Finds an item tag or makes a new one, and puts it on the item, without reloading. Item tags can choose a pool (above).</td><td><code>link_item_tags</code> (+ <code>item_tags</code>)</td></tr>
   <tr><td><b>Search → Replace / Add another</b></td><td>Swap the detection for the song you found, or add it alongside.</td><td>new song (<code>manual</code>); old one discarded on replace</td></tr>
   <tr><td><b>Confirm &amp; next</b> (multi)</td><td>Applies every per-song choice and manual addition in one go.</td><td>all of the above per song</td></tr>
   <tr><td><b>Reject whole item</b> (multi)</td><td>Rejects every shown song; for a multi-song-run item, goes back to its original rejected detection.</td><td>songs rejected / run reverted</td></tr>
@@ -106,6 +112,7 @@
   <div class="card"><h4>Rejected</h4><p>Rejected detections with their tags. <b>Restore &amp; review</b> un-rejects and opens the item; <b>Find all songs</b> for multi-tagged ones.</p></div>
   <div class="card"><h4>Ignored</h4><p>Items you hid for good, restorable.</p></div>
   <div class="card"><h4>Manual bin</h4><p>Items the app couldn't work out, most-sent first. <b>Review &amp; add</b> opens them in review with a search; <b>Retry</b> tries again.</p></div>
+  <div class="card"><h4>"Review these N"</h4><p>Do later, Rabbit hole and the Manual bin each have a button that opens Review on just that bin (a pool, above).</p></div>
   <div class="card"><h4>History</h4><p>Every real add, grouped when one action added to several playlists.</p></div>
 </div>
 
@@ -114,7 +121,9 @@
   <li><code>app/review.py</code>: <code>build_card</code>, <code>add_song_to_playlists</code>, <code>resolve_item</code> (multi form), <code>reject_song</code>, <code>snooze_link</code>, <code>bin_item</code>, <code>manual_replace</code> / <code>manual_add</code>.</li>
   <li><code>app/analytics.py</code>: the dashboard's numbers (it calls <code>pool_pick_info</code> too).</li>
   <li><code>app/item_dates.py</code>: when each item was first sent (for the age slider).</li>
-  <li><code>app/web/templates/review.html</code>: both layouts, the search, the overlay.</li>
+  <li><code>app/review_pool.py</code>: turning the address into a pool, counting it and picking from it.</li>
+  <li><code>app/web/routes/review.py</code>: every <code>/review</code> route.</li>
+  <li><code>app/web/templates/review.html</code> (both layouts), <code>_review_chooser.html</code> (the chooser), <code>static/js/pages/review.js</code> (the chooser count, the panels, the search, the overlay, saving without reloading), <code>static/js/yt-player.js</code> (the song players: one plays at a time).</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
   <li>Dashboard → the review-pool chart: one bar per item, height = its real chance of being next. Click a bar to open that item.</li>

@@ -70,8 +70,8 @@
 
 <h2 id="fastapi"><span class="names">fastapi · uvicorn · jinja2 · python-multipart</span>The web part: FastAPI, Uvicorn and Jinja</h2>
 <div class="callout analogy"><b>a restaurant again.</b> Uvicorn is the front door and the person who takes orders off the street. FastAPI reads each order ("GET /review") and sends it to the right cook (a Python function). Jinja is the plating: it takes the cooked data and arranges it into a page.</div>
-<p>A <span class="t" data-t="route">route</span> in this app looks like this (simplified from <code>app/main.py</code>):</p>
-<pre><code>@app.post("/review/skip")                       # when the browser POSTs to /review/skip…
+<p>A <span class="t" data-t="route">route</span> in this app looks like this (simplified from <code>app/web/routes/review.py</code>):</p>
+<pre><code>@router.post("/review/skip")                    # when the browser POSTs to /review/skip…
 def review_skip(link_id: int = Form(...)):      # …call this, with the form's link_id
     with get_session() as s:                    # open the database
         review.snooze_link(s, link_id)          # the real work lives in a service
@@ -85,15 +85,17 @@ def review_skip(link_id: int = Form(...)):      # …call this, with the form's 
 <p>More in <a href="web.html">How a click becomes a page</a>.</p>
 
 <h2 id="browser"><span class="names">HTML · CSS · vanilla JavaScript</span>The browser side: plain HTML, CSS and JavaScript</h2>
-<p>The browser gets ready-made <span class="t" data-t="html">HTML</span> from the server. Styling (<span class="t" data-t="css">CSS</span>) and the small amount of <span class="t" data-t="js">JavaScript</span> live inside each template. There is <b>no React, no build step, no bundler</b>: what's in the template file is exactly what the browser runs.</p>
+<p>The browser gets ready-made <span class="t" data-t="html">HTML</span> from the server. Styling (<span class="t" data-t="css">CSS</span>) lives in three shared files and the <span class="t" data-t="js">JavaScript</span> in small files, one per shared part or page, all in <code>app/web/static/</code> (D44). There is <b>no React, no build step, no bundler</b>: what's in the template file is exactly what the browser runs.</p>
 <p>JavaScript is used only where a plain page can't do the job:</p>
 <ul>
   <li>progress bars that ask the server for updates every second (<span class="t" data-t="polling">polling</span>);</li>
   <li>the live song search in review, and the "Adding 2 of 5" overlay;</li>
   <li>the dashboard charts (drawn by hand on a canvas, no chart library);</li>
-  <li>the labelling timeline on <code>/train/multisong</code>, with its keyboard shortcuts.</li>
+  <li>the labelling timeline on <code>/train/multisong</code>, with its keyboard shortcuts;</li>
+  <li>saving a setting the moment you change it, and buttons that change one thing without reloading the page (so ticks you've made stay);</li>
+  <li>the song players (YouTube's own player, loaded on first use) and Review's "choose what to review" count.</li>
 </ul>
-<div class="callout why"><b>Why no framework?</b> For one person's tool on one machine, a framework adds a toolchain, a build step and a second copy of the app's state in the browser, with bugs that come from keeping the two in sync. Plain forms are slower to make fancy but easy to follow: every action is one request you can read in <code>main.py</code>. Decision <a href="history.html#D1">D1</a>.</div>
+<div class="callout why"><b>Why no framework?</b> For one person's tool on one machine, a framework adds a toolchain, a build step and a second copy of the app's state in the browser, with bugs that come from keeping the two in sync. Plain forms are slower to make fancy but easy to follow: every action is one request you can read in <code>app/web/routes/</code>. Decision <a href="history.html#D1">D1</a>.</div>
 
 <h2 id="sqlite"><span class="names">sqlalchemy · SQLite · data/backlog.db</span>The database: SQLite through SQLAlchemy</h2>
 <p><span class="t" data-t="sqlite">SQLite</span> is a database that is just a file, <code>data/backlog.db</code>. No database server to install or keep running; copying the file is a backup.</p>
@@ -140,7 +142,7 @@ def review_skip(link_id: int = Form(...)):      # …call this, with the form's 
 <h2 id="learning">If you want to learn it properly, in this order</h2>
 <ol>
   <li><b>Python basics</b>: functions, lists and dicts, classes, <code>with</code> blocks, imports. Enough to read <code>app/review.py</code>.</li>
-  <li><b>How the web works</b>: <span class="t" data-t="http">HTTP requests</span>, GET vs POST, forms, status codes, redirects. Then read <a href="web.html">How a click becomes a page</a> next to <code>app/main.py</code>.</li>
+  <li><b>How the web works</b>: <span class="t" data-t="http">HTTP requests</span>, GET vs POST, forms, status codes, redirects. Then read <a href="web.html">How a click becomes a page</a> next to <code>app/web/routes/</code>.</li>
   <li><b>SQL</b>: tables, rows, keys, <code>select … where … join</code>. Open Drizzle Studio and look at real rows while reading <a href="database.html">The database</a>.</li>
   <li><b>SQLAlchemy sessions</b>: what commit and flush mean. This is where most of this app's subtle bugs lived.</li>
   <li><b>Threads</b>: what it means for two things to run at once, and why locks exist (<a href="background.html">Background work</a>).</li>

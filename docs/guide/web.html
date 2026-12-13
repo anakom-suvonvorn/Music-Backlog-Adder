@@ -15,7 +15,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>Every click is an <span class="t" data-t="http">HTTP request</span> to <code>127.0.0.1:8077</code>. FastAPI finds the matching function in <code>app/main.py</code> (a <b>route</b>), which opens the database, calls a service to do the work, and answers. Opening a page answers with HTML built by a Jinja template. Pressing a button that changes something <b>POSTs a form</b>, and the answer is a <b>303 redirect</b> to the next page, so reloading can never repeat the action. A handful of routes answer with JSON instead, for the parts of a page that update live.</p>
+  <p>Every click is an <span class="t" data-t="http">HTTP request</span> to <code>127.0.0.1:8077</code>. FastAPI finds the matching function in <code>app/web/routes/</code> (a <b>route</b>), which opens the database, calls a service to do the work, and answers. Opening a page answers with HTML built by a Jinja template. Pressing a button that changes something <b>POSTs a form</b>, and the answer is a <b>303 redirect</b> to the next page, so reloading can never repeat the action. A handful of routes answer with JSON instead, for the parts of a page that update live.</p>
 </div>
 
 <h2 id="a-request"><span class="names">POST /review/add → review_add → review.add_song_to_playlists → 303 → GET /review</span>One request, step by step: pressing Add</h2>
@@ -50,7 +50,7 @@
   </div>
   <div class="stepper"><ol class="steps">
     <li data-hl="L-browser m1"><b class="st">The browser sends the form</b><p>You ticked a playlist and pressed <b>Add</b>. The browser POSTs the form's fields: <code>song_id=7301</code>, <code>playlist_ids=4</code>, plus an <code>op_id</code> the page made up so it can show progress. Meanwhile the page's JavaScript starts asking <code>/review/op-progress?op=…</code> about three times a second, to show "Adding 1 of 1".</p></li>
-    <li data-hl="L-route m2"><b class="st">Uvicorn hands it to FastAPI</b><p>The logging middleware notes the start time. FastAPI matches <code>POST /review/add</code> to <code>review_add</code> in <code>app/main.py</code>, turns the form fields into Python values (<code>song_id: int</code>, <code>playlist_ids: list[int]</code>) and calls it.</p></li>
+    <li data-hl="L-route m2"><b class="st">Uvicorn hands it to FastAPI</b><p>The logging middleware notes the start time. FastAPI matches <code>POST /review/add</code> to <code>review_add</code> in <code>app/web/routes/review.py</code>, turns the form fields into Python values (<code>song_id: int</code>, <code>playlist_ids: list[int]</code>) and calls it.</p></li>
     <li data-hl="L-route L-service m3"><b class="st">The route calls the service</b><p>The route opens a database session (<code>with get_session() as s:</code>) and calls <code>review.add_song_to_playlists</code>. The route itself decides nothing.</p></li>
     <li data-hl="L-service L-db m4"><b class="st">Check what's already there</b><p>The service first <b>flushes</b> the session, then asks the database which playlists this song is already in. The flush matters: sessions here don't flush on their own, and a just-created row would otherwise be invisible (bug <a href="history.html#B14">B14</a>).</p></li>
     <li data-hl="L-service L-yt m5"><b class="st">Ask YouTube</b><p>For each ticked playlist it isn't already in, it calls the YouTube Data API to insert the videoId. This is the slow part, roughly half a second each.</p></li>
@@ -66,11 +66,11 @@
   </ol></div>
 </figure>
 
-<h2 id="routes"><span class="names">app/main.py · @app.get · @app.post</span>Routes: every URL the app answers</h2>
+<h2 id="routes"><span class="names">app/web/routes/ · APIRouter · @router.get · @router.post</span>Routes: every URL the app answers</h2>
 <p>A <span class="t" data-t="route">route</span> is a URL plus the function that answers it. There are three kinds:</p>
 <div class="cards">
   <div class="card"><h4><span class="chip ok">page</span></h4><p>A GET that answers with HTML: <code>/review</code>, <code>/setup</code>, <code>/train</code>. Safe to reload.</p></div>
-  <div class="card"><h4><span class="chip warn">action</span></h4><p>A POST that changes something, then redirects: <code>/review/add</code>, <code>/review/skip</code>, <code>/setup/settings</code>.</p></div>
+  <div class="card"><h4><span class="chip warn">action</span></h4><p>A POST that changes something, then redirects: <code>/review/add</code>, <code>/review/skip</code>, <code>/bins/remove</code>.</p></div>
   <div class="card"><h4><span class="chip info">data</span></h4><p>A GET (or POST) that answers with JSON for JavaScript: progress, live search, label data.</p></div>
 </div>
 <p><span class="badge-gen">Generated from the running app's route table, <span data-gen-date></span></span></p>
@@ -87,14 +87,14 @@
 <div class="callout why"><b>Decision D1.</b> Plain forms and redirects mean every action is one readable function and no state lives in the browser. The price is a full page load per action, which on your own machine is about a tenth of a second.</div>
 
 <h2 id="templates"><span class="names">app/web/templates/ · base.html · _macros.html · TemplateResponse</span>Templates: how pages are built</h2>
-<p>Each page is a Jinja template. They all extend <code>base.html</code>, which has the shared styles and the top menu, and fill in its <code>body</code> block:</p>
+<p>Each page is a Jinja template. They all extend <code>base.html</code>, which has the side menu and links the shared CSS and JavaScript, and fill in its <code>body</code> block:</p>
 <pre><code>{% extends "base.html" %}
 {% block body %}
-  {% if msg %}&lt;div class="flash ok"&gt;{{ msg }}&lt;/div&gt;{% endif %}
+  {% if msg %}&lt;p class="notice"&gt;{{ msg }}&lt;/p&gt;{% endif %}
   …the page…
 {% endblock %}</code></pre>
 <p>The route passes data in: <code>TEMPLATES.TemplateResponse(request, "review.html", {"card": card, …})</code>. Jinja escapes everything by default, so a song title containing <code>&lt;</code> can't break the page. Templates are re-read on every request, so editing one shows up on the next reload; editing Python needs a restart.</p>
-<div class="callout"><b>The biggest templates</b> are <code>review.html</code> (≈680 lines: the single-song and multi-song forms, live search, the progress overlay) and <code>dashboard.html</code> (≈540: charts drawn by hand on a canvas). Each carries its own CSS and JavaScript inside.</div>
+<div class="callout"><b>The look is shared, not per page</b> (D44, December 2026). Templates hold no CSS and no script: three files in <code>static/css/</code> style every page (<code>themes.css</code> = the colours of Tomato and Lime, light and dark; <code>base.css</code> = text, buttons, fields; <code>components.css</code> = every shared part), and pages are built from the macros in <code>templates/_ui/</code> (icons, logo, filter boxes, list rows). Sizes are in rem, so the whole app scales with the screen. The biggest page is Review: <code>review.html</code> (≈300 lines) plus <code>static/js/pages/review.js</code> (≈380).</div>
 
 <h2 id="json"><span class="names">JSONResponse · fetch()</span>The few JSON endpoints</h2>
 <p>When a page needs to update without reloading, its JavaScript asks a <span class="t" data-t="json">JSON</span> endpoint and redraws a part of itself:</p>
@@ -104,10 +104,13 @@
   <li><b>Likes</b>: <code>/review/like-check</code> asks YouTube after the page has loaded, so a slow answer never delays the page (<a href="history.html#B17">B17</a>).</li>
   <li><b>The labelling page</b> saves Do-later and loads label data as JSON, because a reload would lose the marks you haven't saved.</li>
   <li><b>Dashboard odds preview</b>: <code>/dashboard/odds</code> recomputes the pick odds while you drag the age slider.</li>
+  <li><b>Review's chooser</b>: <code>/review/pool-count</code> says how many items match while you tick bins and filters.</li>
+  <li><b>Settings</b>: <code>POST /settings/set</code> saves one setting the moment you change it (Setup and Preferences have no Save button) and says why if it refused the value.</li>
+  <li><b>Buttons that don't reload</b>: some ordinary form routes also answer JSON when the page sends them in the background (header <code>X-Requested-With: fetch</code>): Remove/Restore in the bins with an Undo, and on Review Rabbit hole, item tags and the note, so what you've ticked stays ticked.</li>
 </ul>
 
 <h2 id="javascript">Where the JavaScript lives</h2>
-<p>Inside the templates, in <code>&lt;script&gt;</code> tags near the bottom, written plainly with no libraries. The patterns repeat: <code>fetch()</code> a URL, read the JSON, update the page; or <code>setInterval</code> to poll. To find what a button does, search the template for its <code>id</code>.</p>
+<p>In <code>app/web/static/js/</code>, one file per shared part (<code>ui.js</code>: popovers, Copy buttons, background form posts; <code>settings.js</code>: saving settings; <code>yt-player.js</code>, <code>audio-player.js</code>, <code>wave-timeline.js</code>: the players and the timeline) and one per page in <code>pages/</code>. Plain JavaScript with no libraries and no build step; each file starts with <code>// @ts-check</code> so an editor flags mistakes. The patterns repeat: <code>fetch()</code> a URL, read the JSON, update the page; or <code>setInterval</code> to poll. To find what a button does, search the page's file for its <code>id</code> or <code>data-</code> attribute.</p>
 
 <h2 id="async"><span class="names">def vs async def · run_in_threadpool</span>Why a slow click doesn't freeze the app</h2>
 <p>FastAPI runs ordinary <code>def</code> routes on a pool of worker threads, so several requests can be in progress at once: a slow add doesn't stop the progress poll from being answered. An <code>async def</code> route runs on the single event loop instead, and if it does something slow directly, <b>everything</b> waits. That happened once: "Confirm &amp; next" froze the whole app (<a href="history.html#B23">B23</a>). Now that route hands its work to the thread pool with <code>run_in_threadpool</code>.</p>
@@ -119,7 +122,7 @@
 <p>Three folders are served straight from disk: <code>/msfiles</code> (multi-song run artifacts: OCR frames, audio clips), <code>/detfiles</code> (audio for the labelling page) and <code>/guide</code> (this guide).</p>
 
 <div class="incode"><b>In the code</b><ul>
-  <li><code>app/main.py</code>: every route, the middleware, startup, the mounts.</li>
+  <li><code>app/main.py</code>: the middleware, startup, the mounts, and plugging in the routes. <code>app/web/routes/*.py</code>: every route, one file per area; <code>shared.py</code>: what they share (<code>TEMPLATES</code>, <code>_inline</code>).</li>
   <li><code>app/web/templates/base.html</code>: the frame and menu every page shares.</li>
   <li><code>app/logsetup.py</code>: the app log.</li>
 </ul></div>

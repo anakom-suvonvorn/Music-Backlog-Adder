@@ -15,15 +15,15 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>All the app's code is in <code>app/</code>, one folder per job. <code>app/main.py</code> holds every URL the app answers; each route hands the real work to a "service" module (<code>review.py</code>, <code>picker.py</code>, <code>resolve/</code>, <code>ytmusic/</code>…). <code>app/db/</code> defines the tables. Pages are templates in <code>app/web/templates/</code>. Standalone programs, like training the detector, are in <code>scripts/</code>. Your data and secrets are in <code>data/</code> and a few root files, none of which go into git.</p>
+  <p>All the app's code is in <code>app/</code>, one folder per job. <code>app/main.py</code> starts the app and plugs in the routes; the URLs themselves live in <code>app/web/routes/</code>, one file per area of the app (Review, bins, Setup and settings…). Each route hands the real work to a "service" module (<code>review.py</code>, <code>picker.py</code>, <code>resolve/</code>, <code>ytmusic/</code>…). <code>app/db/</code> defines the tables. Pages are templates in <code>app/web/templates/</code>, styled by three CSS files and made interactive by small JavaScript files in <code>app/web/static/</code>. Standalone programs, like training the detector, are in <code>scripts/</code>. Your data and secrets are in <code>data/</code> and a few root files, none of which go into git.</p>
 </div>
 
 <h2 id="folders">The folders, and what calls what</h2>
 <figure class="diagram">
   <div class="scroll">
   <svg id="deps-svg" data-arrows viewBox="0 0 900 360" style="min-width:680px" role="img" aria-label="Which folders call which">
-    <g class="p-web"><rect class="pbox" x="330" y="10" width="240" height="50" rx="9"/><text x="450" y="32" text-anchor="middle" font-weight="700" class="mono">app/main.py</text><text x="450" y="50" text-anchor="middle" font-size="12">every route · startup</text></g>
-    <g class="p-web"><rect class="pbox" x="620" y="10" width="270" height="50" rx="9"/><text x="755" y="32" text-anchor="middle" font-weight="700" class="mono">app/web/templates/</text><text x="755" y="50" text-anchor="middle" font-size="12">the pages (Jinja + inline JS)</text></g>
+    <g class="p-web"><rect class="pbox" x="330" y="10" width="240" height="50" rx="9"/><text x="450" y="32" text-anchor="middle" font-weight="700" class="mono">app/web/routes/</text><text x="450" y="50" text-anchor="middle" font-size="12">every route (main.py: startup)</text></g>
+    <g class="p-web"><rect class="pbox" x="620" y="10" width="270" height="50" rx="9"/><text x="755" y="32" text-anchor="middle" font-weight="700" class="mono">app/web/templates/ · static/</text><text x="755" y="50" text-anchor="middle" font-size="12">the pages (Jinja) + CSS + JS files</text></g>
     <path class="wire" d="M570 35H618"/>
     <g class="p-bg"><rect class="pbox" x="10" y="10" width="270" height="50" rx="9"/><text x="145" y="32" text-anchor="middle" font-weight="700" class="mono">app/workers.py · screener.py</text><text x="145" y="50" text-anchor="middle" font-size="12">background threads</text></g>
     <path class="wire" d="M450 60V96"/><path class="wire" d="M145 60V96"/>
@@ -42,10 +42,10 @@
     <path class="wire dash noarrow" d="M650 224H755V280"/>
   </svg>
   </div>
-  <figcaption>Arrows point from the caller to what it uses. Services also use each other (review uses ytmusic to add; multisong uses ytmusic to match). <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+  <figcaption>Arrows point from the caller to what it uses. Services also use each other (review uses ytmusic to add; multisong uses ytmusic to match). <span class="badge-hand">Hand-drawn, checked against the code 2026-12-13</span></figcaption>
 </figure>
 
-<div class="callout analogy"><b>a building directory.</b> <code>main.py</code> is the reception desk: it knows which office handles every request, but does no work itself. Each folder in <code>app/</code> is an office. <code>app/db/</code> is the filing room everyone shares.</div>
+<div class="callout analogy"><b>a building directory.</b> <code>app/web/routes/</code> is the reception desk (one counter per area, <code>main.py</code> opens the building): it knows which office handles every request, but does no work itself. Each folder in <code>app/</code> is an office. <code>app/db/</code> is the filing room everyone shares.</div>
 
 <h2 id="size">Where the code is</h2>
 <p>Lines of code per folder <span class="badge-gen">generated <span data-gen-date></span></span>:</p>
@@ -78,7 +78,7 @@
   // Hand-written: what each folder is for (the file list itself is generated).
   const FOLDERS = {
     "": ["web", "The project root: launchers, the command-line tool, requirements, and the instructions for Claude."],
-    "app": ["web", "The application. main.py has every route; the loose modules are services used by several routes."],
+    "app": ["web", "The application. main.py starts it and plugs in the routes; the loose modules are services used by several routes."],
     "app/db": ["db", "The tables (models.py) and the database connection, migrations and settings helpers (session.py)."],
     "app/ingest": ["sources", "Reading your source files. One parser per kind; runner.py turns what they read into mentions and links."],
     "app/normalize": ["sources", "Turning messy URLs and text into one stable key per item."],
@@ -88,7 +88,13 @@
     "app/llm": ["resolve", "Language-model plumbing: one entry point, prompts, the local (Ollama) and API (Claude) paths, a cache."],
     "app/multisong": ["multi", "The multi-song pipeline: download, comments, OCR, Shazam windows, the final LLM pass."],
     "app/multisong/detector": ["det", "The neural detector as the app runs it: features, the ONNX model, the gap model, scoring, the screener."],
-    "app/web/templates": ["web", "The pages. Jinja templates with their own CSS and JavaScript inside; base.html is the shared frame and menu."],
+    "app/web": ["web", "Helpers the pages share: what each item looks like in a list (items.py), a run's steps in plain words (runs.py), the side menu and its counts (nav.py)."],
+    "app/web/routes": ["web", "Every URL the app answers, one file per area (D46). shared.py holds what they all use (templates, small helpers); main.py plugs them in."],
+    "app/web/templates": ["web", "The pages. Jinja templates; base.html is the shared frame and side menu. No CSS or JavaScript inside (D44): those are files in static/."],
+    "app/web/templates/_ui": ["web", "Shared pieces the pages are built from: icons, the logo, filter boxes, form parts (Jinja macros)."],
+    "app/web/static/css": ["web", "The whole look in three files: themes.css (the colours of each theme), base.css (text, buttons, fields), components.css (every shared part and page layout)."],
+    "app/web/static/js": ["web", "Small JavaScript files, one per shared part: ui.js (popovers, copy, no-reload posts), settings.js (saving a setting the moment it changes), the players and the timeline."],
+    "app/web/static/js/pages": ["web", "One JavaScript file per page that needs one (review.js, dashboard.js, setup.js…)."],
     "scripts": ["det", "Standalone programs: detector harvest and training, gap training, auth setup, one-off migrations, and this guide's generator."],
   };
   const byDir = {};

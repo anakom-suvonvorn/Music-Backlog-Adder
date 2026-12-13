@@ -18,7 +18,7 @@
   <p>The app is <b>one Python program</b> on your computer. It's a website (you click, it answers with pages) plus a few <b>background helpers</b> that keep working while you click. Everything it knows lives in <b>one database file</b>. It talks to the outside world for four things: downloading reels and videos, recognising songs (Shazam), finding songs on YouTube Music, and adding them to your playlists.</p>
 </div>
 
-<h2 id="layers"><span class="names">app/main.py · app/*.py · data/backlog.db</span>The app in layers</h2>
+<h2 id="layers"><span class="names">app/web/routes/ · app/*.py · data/backlog.db</span>The app in layers</h2>
 <p>Most apps, this one included, are built in layers. Each layer only talks to the ones next to it, which keeps each part simple and swappable.</p>
 <figure class="diagram">
   <div class="scroll">
@@ -26,7 +26,7 @@
     <g class="p-review"><rect class="pbox" x="250" y="10" width="400" height="56" rx="10"/><text x="450" y="34" text-anchor="middle" font-weight="700" class="ptext">You, in a browser tab</text><text x="450" y="53" text-anchor="middle" font-size="12.5">pages drawn from HTML; a little JavaScript for live bits</text></g>
     <path class="wire" d="M430 66V96"/><path class="wire" d="M470 96V66"/>
     <text x="400" y="86" text-anchor="end" font-size="12" class="muted">click = request</text><text x="500" y="86" font-size="12" class="muted">page = response</text>
-    <g class="p-web"><rect class="pbox" x="150" y="98" width="600" height="70" rx="10"/><text x="450" y="122" text-anchor="middle" font-weight="700" class="ptext">The web layer: app/main.py (≈70 routes)</text><text x="450" y="142" text-anchor="middle" font-size="12.5">FastAPI turns each URL into a Python function; Jinja templates turn data into HTML.</text><text x="450" y="159" text-anchor="middle" font-size="12.5">Routes stay thin: they call a service and redirect.</text></g>
+    <g class="p-web"><rect class="pbox" x="150" y="98" width="600" height="70" rx="10"/><text x="450" y="122" text-anchor="middle" font-weight="700" class="ptext">The web layer: app/web/routes/ (90 routes, one file per area)</text><text x="450" y="142" text-anchor="middle" font-size="12.5">FastAPI turns each URL into a Python function; Jinja templates turn data into HTML.</text><text x="450" y="159" text-anchor="middle" font-size="12.5">Routes stay thin: they call a service and redirect.</text></g>
     <path class="wire" d="M450 168V196"/>
     <g class="p-resolve"><rect class="pbox" x="20" y="198" width="860" height="112" rx="10"/><text x="450" y="220" text-anchor="middle" font-weight="700" class="ptext">Services: where the real work is done</text></g>
     <g font-size="12.5">
@@ -47,7 +47,7 @@
     <rect class="box2" x="230" y="414" width="440" height="26" rx="6" fill="none" style="fill:none"/>
   </svg>
   </div>
-  <figcaption>Click a service to open its page. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+  <figcaption>Click a service to open its page. <span class="badge-hand">Hand-drawn, checked against the code 2026-12-13</span></figcaption>
 </figure>
 <div class="callout analogy"><b>a restaurant.</b> The browser is the diner. The web layer is the waiter: takes the order, brings the plate, doesn't cook. The services are the kitchen stations. The database is the pantry and the order book. The background helpers are the prep cooks working between orders, and the outside services are suppliers.</div>
 <p>Why "routes stay thin": when the logic lives in a service, the same work can be started from a button, from the background worker, or from the command line (<code>manage.py</code>) without copying it. It's also where to look when something behaves oddly: the route tells you which service, and the service tells you what really happened.</p>

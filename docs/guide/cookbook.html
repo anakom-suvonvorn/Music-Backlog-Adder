@@ -15,14 +15,15 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>Most changes follow a pattern the code already uses: a route in <code>main.py</code> that calls a service, a template that extends <code>base.html</code>, a setting in three places, a column in two. Follow the pattern rather than inventing a new one. And respect the nine rules at the bottom of this page: each one was bought with a real bug.</p>
+  <p>Most changes follow a pattern the code already uses: a route in <code>app/web/routes/</code> that calls a service, a template that extends <code>base.html</code> with its JavaScript in its own file, a setting in three places, a column in two. Follow the pattern rather than inventing a new one. And respect the nine rules at the bottom of this page: each one was bought with a real bug.</p>
 </div>
 
-<h2 id="setting"><span class="names">config.DEFAULT_SETTINGS · setup.html · main.setup_page · main.setup_settings</span>Add a setting you can change on the Setup page</h2>
+<h2 id="setting"><span class="names">config.DEFAULT_SETTINGS · settings_spec.SPEC · data-setting · POST /settings/set</span>Add a setting you can change in the app</h2>
+<p>Settings save the moment you change them; there is no Save button. A setting goes on <b>Setup</b> if it's about connections and finding songs, or on <b>Preferences</b> if it's about how the app looks and behaves for you.</p>
 <ol>
   <li><code>app/config.py</code>: add <code>"my_setting": "default"</code> to <code>DEFAULT_SETTINGS</code>, with a comment saying what it does. New and existing databases get it at the next start.</li>
-  <li><code>app/web/templates/setup.html</code>: add the input field (<code>name="my_setting"</code>) where it belongs.</li>
-  <li><code>app/main.py</code>, three spots: add the key to <code>settings_keys</code> in <code>setup_page</code> (so the page shows the current value); add a parameter <code>my_setting: str = Form(default="…")</code> to <code>setup_settings</code>; add it to the dict that <code>setup_settings</code> saves.</li>
+  <li><code>app/settings_spec.py</code>: add it to <code>SPEC</code> with what it may hold: <code>("choice", (…))</code>, <code>("number", lo, hi)</code>, <code>("whole", lo, hi)</code> or <code>("text", max_len)</code>. <code>POST /settings/set</code> refuses anything else, so a typo can't save nonsense.</li>
+  <li>The page: in <code>setup.html</code> or <code>preferences.html</code>, add the field with <code>name="my_setting"</code> and the attribute <code>data-setting</code>. <code>static/js/settings.js</code> sees every change to such a field, saves it and shows a "Saved" tick (or the reason it was refused). For Preferences also add the key to <code>keys</code> in <code>preferences_page</code> (<code>app/web/routes/settings.py</code>) so the page shows the current value; Setup reads every key in <code>SPEC</code> already.</li>
   <li>Where it's used: <code>get_setting(s, "my_setting", "default")</code>. Settings are text; convert carefully (<code>float(…)</code> inside a try).</li>
 </ol>
 
@@ -35,17 +36,20 @@
 </ol>
 <div class="callout warn"><b>When changing real data</b> (a clean-up, a repair): dry run first. Count and sample what would change, show it, then run it for real, and keep anything you decided (adds, confirmations, rejections). That's the project's rule.</div>
 
-<h2 id="page"><span class="names">@app.get · TemplateResponse · base.html</span>Add a page</h2>
+<h2 id="page"><span class="names">APIRouter · TemplateResponse · base.html · nav.MENU</span>Add a page</h2>
 <ol>
-  <li><code>app/main.py</code>: a route <code>@app.get("/thing", response_class=HTMLResponse)</code> that opens a session, gathers data (from a service), and returns <code>TEMPLATES.TemplateResponse(request, "thing.html", {…})</code>.</li>
-  <li><code>app/web/templates/thing.html</code>: starts with <code>{% extends "base.html" %}</code> and fills <code>{% block body %}</code>. CSS and any JavaScript go inside it.</li>
-  <li><code>base.html</code>: add a link in the top menu if it should be there.</li>
+  <li>The route, in the file for its area in <code>app/web/routes/</code> (or a new file there, added to the list at the bottom of <code>app/main.py</code>): <code>@router.get("/thing", response_class=HTMLResponse)</code> that opens a session, gathers data (from a service), and returns <code>TEMPLATES.TemplateResponse(request, "thing.html", {…})</code>.</li>
+  <li><code>app/web/templates/thing.html</code>: starts with <code>{% extends "base.html" %}</code> and fills <code>{% block body %}</code>. Build it from the shared parts (<code>_ui/</code> macros, the classes in <code>components.css</code>) so it follows every theme. No <code>style=</code> and no inline script (D44): new styles go in <code>components.css</code>, using the theme's colour names (<code>var(--accent)</code>, never a hex code).</li>
+  <li>JavaScript, if it needs any: <code>static/js/pages/thing.js</code> starting with <code>// @ts-check</code>, loaded in <code>{% block scripts %}</code> with <code>&lt;script type="module"&gt;</code>. Data for it goes in a <code>&lt;script type="application/json"&gt;</code> block (see <code>dashboard.html</code>).</li>
+  <li>The side menu: add it to <code>MENU</code> in <code>app/web/nav.py</code> (with a count, if it has one).</li>
+  <li>Check it at three widths (about 1366, 683 and 2560 pixels): below 980 the side menu becomes a top bar.</li>
 </ol>
 
-<h2 id="button"><span class="names">form method=post · RedirectResponse(…, 303)</span>Add a button that changes something</h2>
+<h2 id="button"><span class="names">form method=post · RedirectResponse(…, 303) · data-inline · _inline</span>Add a button that changes something</h2>
 <ol>
   <li>In the template: <code>&lt;form method="post" action="/thing/do"&gt;</code> with hidden inputs for ids, and a submit button.</li>
-  <li>In <code>main.py</code>: <code>@app.post("/thing/do")</code> taking <code>Form(...)</code> parameters, calling a <b>service function</b> that does the work, then <code>return RedirectResponse("/thing?msg=Done", status_code=303)</code>.</li>
+  <li>In the area's routes file: <code>@router.post("/thing/do")</code> taking <code>Form(...)</code> parameters, calling a <b>service function</b> that does the work, then <code>return RedirectResponse("/thing?msg=Done", status_code=303)</code>.</li>
+  <li>Should it work without reloading the page (like Remove in a bin, or Rabbit hole on Review)? For a row in a list, give the form <code>data-inline="Removed {title}."</code>: <code>ui.js</code> sends it in the background with the header <code>X-Requested-With: fetch</code> and swaps the row for that message and an Undo button. The route answers JSON when <code>_inline(request)</code> is true: <code>{"ok": true, "undo": {"url": …, "fields": …}}</code>, or <code>{"ok": false, "error": "…"}</code>. Anything else calls <code>post()</code> from <code>ui.js</code> in the page's own script (Review's Rabbit hole does). Keep the 303 for when the script isn't there.</li>
   <li>The service (in <code>app/review.py</code> or the right module) holds the logic, so it can be reused and tested.</li>
   <li>If it talks to YouTube or anything outside: record success <b>only after</b> the outside service confirms (rule 1 below).</li>
 </ol>

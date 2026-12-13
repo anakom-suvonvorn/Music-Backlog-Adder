@@ -86,7 +86,7 @@ document.addEventListener("submit", (e) => {
 /**
  * <form data-inline="Removed {title} from Do later." data-title="Idol · YOASOBI">: sends the form
  * in the background and replaces its row (the closest .item) with that message and an Undo
- * button. The server answers {ok, error?, undo: {url, fields}} (main._inline). Nothing else on the
+ * button. The server answers {ok, error?, undo: {url, fields}} (routes/shared._inline). Nothing else on the
  * page changes, so whatever you marked elsewhere stays.
  * @param {HTMLFormElement} form
  */

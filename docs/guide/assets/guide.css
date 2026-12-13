@@ -13,6 +13,7 @@
   --line-strong: #b9c1cd;
   --accent: #2459d6;
   --accent-soft: #e3ebfc;
+  --logo-accent: #E4572E;  /* the app's logo record (Tomato), docs/design/logo.svg */
   --code-bg: #eef1f5;
   --hl: #fff2b3;
   --ok: #1f8a4c;   --ok-soft: #dcf2e4;
@@ -40,7 +41,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0f1217; --panel: #171b22; --panel-2: #1d222b; --fg: #e6e9ef; --muted: #a0a9b8; --faint: #77808f;
-    --line: #2a313c; --line-strong: #3a4352; --accent: #7ea6ff; --accent-soft: #1d2b4a; --code-bg: #1f252f; --hl: #4a4113;
+    --line: #2a313c; --line-strong: #3a4352; --accent: #7ea6ff; --accent-soft: #1d2b4a; --logo-accent: #F06A43; --code-bg: #1f252f; --hl: #4a4113;
     --ok: #55c98a; --ok-soft: #133524; --warn: #f0a050; --warn-soft: #3d2712; --bad: #ff7083; --bad-soft: #401a21;
     --c-sources: #3cc6c8; --c-sources-soft: #123638;
     --c-resolve: #73a2ff; --c-resolve-soft: #172a4d;
@@ -57,7 +58,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #0f1217; --panel: #171b22; --panel-2: #1d222b; --fg: #e6e9ef; --muted: #a0a9b8; --faint: #77808f;
-  --line: #2a313c; --line-strong: #3a4352; --accent: #7ea6ff; --accent-soft: #1d2b4a; --code-bg: #1f252f; --hl: #4a4113;
+  --line: #2a313c; --line-strong: #3a4352; --accent: #7ea6ff; --accent-soft: #1d2b4a; --logo-accent: #F06A43; --code-bg: #1f252f; --hl: #4a4113;
   --ok: #55c98a; --ok-soft: #133524; --warn: #f0a050; --warn-soft: #3d2712; --bad: #ff7083; --bad-soft: #401a21;
   --c-sources: #3cc6c8; --c-sources-soft: #123638;
   --c-resolve: #73a2ff; --c-resolve-soft: #172a4d;

@@ -107,22 +107,23 @@
 <div class="tablewrap"><table><thead><tr><th>Job</th><th>Progress lives in</th><th>Asked at</th></tr></thead><tbody>
   <tr><td>Refresh playlist caches (and verify adds)</td><td><code>workers._cache_progress</code></td><td><code>/setup/cache-progress</code></td></tr>
   <tr><td>Multi-song run</td><td><code>pipeline._PROGRESS</code> + the run's <code>progress_json</code></td><td><code>/multisong/progress</code></td></tr>
-  <tr><td>Re-process Instagram / re-match</td><td>module dicts in <code>main.py</code></td><td><code>/setup/ig-progress</code>, <code>/setup/match-progress</code></td></tr>
+  <tr><td>Re-process Instagram / re-match</td><td>module dicts in <code>app/web/routes/settings.py</code></td><td><code>/setup/ig-progress</code>, <code>/setup/match-progress</code></td></tr>
   <tr><td>Adding in review ("Adding 2 of 5")</td><td><code>review._OPS</code>, keyed by the form's <code>op_id</code></td><td><code>/review/op-progress</code></td></tr>
   <tr><td>Training</td><td>the training program's log file</td><td><code>/train/job-progress</code></td></tr>
 </tbody></table></div>
 <div class="callout"><b>Honesty rule.</b> A job that failed must say so. The cache refresh once caught its own error, marked every bar done and showed "Done", while nothing had refreshed (<a href="history.html#B13">B13</a>). Now a failed playlist turns its bar red, the error is shown, and the steps after the refresh are skipped.</div>
 
-<h2 id="training"><span class="names">main._start_training · .venv-train · data/detector/train.log</span>Training: a separate program</h2>
+<h2 id="training"><span class="names">routes/train._start_training · .venv-train · data/detector/train.log</span>Training: a separate program</h2>
 <p>Retrain on <code>/train</code> doesn't run inside the app. It starts <code>scripts/detector_train.py</code> with the other Python environment (<code>.venv-train</code>, with PyTorch) as a <span class="t" data-t="subprocess">subprocess</span>, writing to <code>data/detector/train.log</code>, which the page shows live. If training crashes or runs out of memory, only it dies, and the app keeps the current model until a new one has been checked and saved. Only one training job runs at a time.</p>
 
-<h2 id="startup"><span class="names">main._startup</span>What happens when the app starts</h2>
+<h2 id="startup"><span class="names">main._startup · config.PREVIEW</span>What happens when the app starts</h2>
 <ol>
   <li><code>init_db()</code>: create missing tables, run migrations, seed missing settings and sources.</li>
   <li>If LLM mode needs it, start Ollama in the background. Either way, check Ollama's status in the background so the LLM page loads instantly (<a href="history.html#B17">B17</a>).</li>
   <li>Check the YouTube connection in the background, for the same reason.</li>
-  <li>Start the worker thread and the screener thread.</li>
+  <li>Start the worker thread. Mark any multi-song run still "running" from before as failed (it can't be running: the app just started), then start the screener thread, whose automatic runs wait for running ones (<a href="history.html#B30">B30</a>).</li>
 </ol>
+<p>A <b>preview copy</b> (<code>scripts/run_preview.py</code>, port 8079, for working on the pages) stops after step 1: no worker, screener or Ollama, since they would act on the real app's runs and files.</p>
 <p>Threads are "daemon" threads: when the app stops, they stop with it. Anything half-done is safe, because each item is committed on its own and every step can be repeated.</p>
 
 <h2 id="failures">When a background thread fails</h2>
@@ -135,7 +136,7 @@
 <div class="incode"><b>In the code</b><ul>
   <li><code>app/workers.py</code>: the loop, the pass lock, <code>kick</code>, <code>run_exclusive</code>, the cache-refresh job.</li>
   <li><code>app/multisong/detector/screener.py</code>: the screener; <code>service.py</code>: scoring one video.</li>
-  <li><code>app/main.py</code>: <code>_startup</code>, <code>_start_training</code>, the progress routes.</li>
+  <li><code>app/main.py</code>: <code>_startup</code>. <code>app/web/routes/train.py</code>: <code>_start_training</code>. The progress routes are in the routes file of their area (<code>settings.py</code>, <code>multisong.py</code>, <code>review.py</code>, <code>train.py</code>).</li>
   <li><code>run_server.py</code>: the windowless start, and the no-console-windows fix.</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>

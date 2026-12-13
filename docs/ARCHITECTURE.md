@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-10._
+_Last updated: 2026-12-13 (UI rebuild D44, review pool D45, routes split D46)._
 
 ---
 
@@ -17,10 +17,12 @@ _Last updated: 2026-12-10._
 
 Two "engines" run against one SQLite DB:
 
-1. **The web app** (`app/main.py`, FastAPI/Uvicorn) — synchronous request/response, server-rendered Jinja, form-POST mutations that redirect back. This is what the user drives.
+1. **The web app** (FastAPI/Uvicorn; `app/main.py` = startup, middleware, mounts; every route in `app/web/routes/*.py`, one module per area, D46) — synchronous request/response, server-rendered Jinja, form-POST mutations that redirect back. This is what the user drives.
 2. **A single background daemon-thread worker** (`app/workers.py`) — resolves pending links and matches songs to YouTube Music, continuously, in batches. No external broker; it's just a thread with its own DB sessions.
 
 Everything is deliberately **plain Python** — no build step, no task queue, no JS framework — so every step is traceable and the whole thing is one process.
+
+**Front end (D44, rebuilt 2026-12-12/13):** Jinja templates with no inline CSS/JS. Styling = `app/web/static/css/{themes,base,components}.css` (themes = Tomato/Lime × light/dark colour variables plus the owner's custom colours from Preferences; all sizes in rem; root font `clamp(14px, 0.88vw + 4px, 23px)` so big screens scale; under 980px wide the side menu becomes a top bar). JS = `app/web/static/js/*.js` (one file per shared part: `ui.js` popovers / copy / background posts, `settings.js`, `yt-player.js`, `audio-player.js`, `wave-timeline.js`) + `static/js/pages/<page>.js`, each `// @ts-check`; data handed over in a `<script type="application/json">`. Shared markup = macros in `templates/_ui/`. `app/web/nav.py` builds the side menu + counts and the theme for `base.html` (`ui_frame`).
 
 ---
 
@@ -38,7 +40,9 @@ Everything is deliberately **plain Python** — no build step, no task queue, no
 1. Browser POSTs a plain HTML form (e.g. `/review/add`, `/review/resolve`).
 2. The route opens a DB session via `with get_session() as s:` (a `sessionmaker` with **`autoflush=False, expire_on_commit=False`**).
 3. It calls into a **service module** (`app/review.py`, `app/ytmusic/*`, `app/resolve/*`, `app/ingest/*`) — routes stay thin, state transitions live in services.
-4. It commits, then returns a **303 redirect** back to a page (often with `?msg=` / `?err=`). No JSON APIs for mutations; the few JSON endpoints are for polling (progress bars, live search).
+4. It commits, then returns a **303 redirect** back to a page (often with `?msg=` / `?err=`). The other JSON endpoints are for polling (progress bars, live search, Review's pool count).
+   - **No-reload variant (D44):** when the page sends the same form by `fetch` with `X-Requested-With: fetch` (`ui.js` `post()` / `<form data-inline>`), the route answers JSON instead (`shared._inline(request)`: `{ok, error?, undo?}`). Used for bin Remove/Restore (with Undo), Review's Rabbit hole, item tags and note — so nothing the user ticked on the page is lost.
+   - **Settings save one at a time:** a field with `data-setting` → `settings.js` → `POST /settings/set` (key, value) → `settings_spec.save` checks it against `SPEC` (choice / number range / whole / text length) before `set_setting`. Setup and Preferences have no Save button.
 5. Long/slow work (playlist cache refresh, multi-song run, source import resolution) is kicked to a **background thread**; the page shows a **progress bar that polls a JSON endpoint**.
 
 Static mounts: `/msfiles` (multi-song artifacts), `/detfiles` (labelling audio), `/guide` (the system guide in `docs/guide/`, D32).
@@ -134,7 +138,9 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 
 **Card** (`review.build_card`): shows songs that are `status='resolved'` + matched; respects `already_in_behavior` (confirm=show marked; skip=hide `already_present`). Sorts detected before original (remix).
 
-**Decision routes** (in `app/main.py`, service in `app/review.py`):
+**Pool (D45, `app/review_pool.py`):** `/review?…` query params become a pool — bins (`manual`, `do_later`, `rabbit_hole`), the Explore filters (`analytics._filter_conditions`: first-sent dates, times sent), kind families, sources, item tags (match ANY), `order` (`random` = the picker odds above incl. `pick_age_bias`; `oldest`/`newest`). No params = everything (the classic picker). The pool rides on every Review form as a hidden `pool` field (replacing `source_id`; `?source_id=N` still works), and `_review_url` keeps only known keys so redirects stay on `/review`. Bin pools ignore snooze but serve un-snoozed items first, then the soonest-ending snooze, so Skip walks the bin. Manual-bin items (no songs) open in the multi form (`force`). `/review/pool-count` feeds the chooser's live count.
+
+**Decision routes** (in `app/web/routes/review.py`, service in `app/review.py`):
 - **Single-song item** (`card.songs` length == 1, unless `force_multi`): the **original UI** — per-song `/review/add` (checkboxes, auto-advance) + `/review/reject` (tags+note, auto-advance) + a live-search "replace this detection" (`/review/manual-replace`).
 - **Multi-song item** (length != 1): one big form → `/review/resolve` → `review.resolve_item`. Per-song `add_<sid>` (playlists), `reject_<sid>` (DISCARD that one detection → `status='discarded'`, item stays), `confirm_<sid>`, `note_<sid>`; plus `item_note` and manual live-searched songs (`m_indices`, `m_vid/title/artist/add_<i>`). One "Confirm & next"; a separate "Reject whole item" (`/review/reject-item` → for multisong-derived items, `pipeline.revert_to_rejected`, else reject all shown).
 - **"Already saved" is one state on the page (B32):** `build_card`'s `saved_in` = playlists with `already_present` (sync found it) or `added`/`auto_added`/`confirmed` (done through the app). Both layouts show one "✓ Already saved in" line; a song with any `saved_in` may be submitted with nothing ticked (= confirm; server check `review.is_saved_somewhere`). Done playlists are still left out of the checkboxes.

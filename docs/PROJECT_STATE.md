@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-10._
+_Last updated: 2026-12-13 (UI rebuild done: D44-D46)._
 
 ---
 
@@ -23,7 +23,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 ## 2. Tech stack
 
 - **Python 3.12**, **FastAPI + Uvicorn**, **SQLAlchemy 2.0** ORM over **SQLite** (WAL mode).
-- **Jinja2** server-rendered templates, **plain HTML + vanilla JS** (NO build step, NO React/htmx). Mutations are plain form POSTs that redirect back.
+- **Jinja2** server-rendered templates, **plain HTML + vanilla JS** (NO build step, NO React/htmx). Mutations are plain form POSTs that redirect back; a few also answer JSON when sent in the background (no-reload buttons). Since the D44 rebuild: CSS in 3 static files (4 themes + custom colours, rem sizes), one JS file per shared part / page (`// @ts-check`), no inline style/script.
 - **Background daemon thread** worker (no external broker/queue).
 - External libs: `ytmusicapi` (unofficial YT Music, used unauthenticated for search), `yt-dlp` (universal fetch: audio, comments, frames, YouTube search), `shazamio` (audio fingerprint), `google-api-python-client` + `google-auth-oauthlib` (official YouTube Data API v3), `rapidocr-onnxruntime` (on-screen text), `ffmpeg` (frame/audio extraction), `Ollama` (local LLM), `anthropic` (Claude API).
 - **DB browser:** Drizzle Studio (Node: `drizzle-kit` + `drizzle-orm` + `better-sqlite3`) — read/write GUI over the SQLite file.
@@ -41,6 +41,8 @@ The generic skeleton (`source → mention → link → resolved item → action`
 ---
 
 ## 4. Completed features
+
+**UI rebuild (D44–D46, 2026-12-12/13)** — every page rebuilt to the approved Figma design (file `mtZNsnFoRuCnoHMGYUnEz1`, page "Step 2: site look"): grouped side menu with counts (top bar under 980px), Tomato/Lime themes light/dark + own colours (**Preferences** page, which also holds the behaviour settings moved out of Setup), Setup in tabs, every setting saves as it changes (`settings_spec.py` + `/settings/set`). **Review**: two columns, choose what to review (bins / filters / item tags / order, D45), songs play in the page (`<yt-player>`), Rabbit hole / item tags / note without reload, Reject and Search panels open in place, "found in the video, not on YouTube Music" card. **Dashboard**: grouped numbers, Explore with filter boxes + a "still waiting" count linking into Review, pick-odds chart. Bins: "Review these N", Undo instead of reload. Routes split into `app/web/routes/` (D46).
 
 **Ingest & dedup**
 - Parsers for LINE / iPhone / Obsidian (`app/ingest/`). Idempotent re-import (content-hash keyed by **source id**, so files can move/rename and be replaced with a superset without duplicating; note items keyed by **content** so mid-file insertions don't duplicate).
@@ -102,10 +104,10 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - A single review action that added one song to several playlists shows as **one row** with playlist pills + "· N playlists" (adjacent `AddHistory` rows sharing song+action+mode within 120s are grouped). **Pagination is by group, not raw row** (group the whole history, then slice), so one action's adds are never split across a page boundary.
 
 **Ops & tooling**
-- Setup page: auth mode, playlist selection, cache refresh, **verify-added-songs repair**, settings (picker curve, snooze, dedup mode, already-in behavior, LLM, multi-song, dashboard "Others" fold), source management, stop button, in-app reconnect.
+- Setup page (tabs: YouTube Music, Sources, Playlists, Finding songs, Multi-song finder, App): auth mode, playlist selection, cache refresh, **verify-added-songs repair**, settings (dedup mode, LLM, multi-song, auto-add), source management, stop button, in-app reconnect. **Preferences**: look (theme, light/dark, own colours) and behaviour (picker curve, age lean, snooze, already-in behavior, labelling skip, dashboard "Others" fold).
 - **App action log** (`data/app.log`, rotating): every HTTP request (method→status+ms), each link right before resolving, worker passes, import results, and unhandled errors with tracebacks. Viewable at **`/logs`** (nav link). Separate from `data/server.log` (uvicorn/yt-dlp output; yt-dlp progress now silenced). See D22 / B19. (`app/logsetup.py`)
 - Windowless launcher + Drizzle Studio launcher. Logs to `data/server.log`.
-- **System guide** (`docs/guide/`, served at `/guide/`, 📖 in the menu): 20 interactive pages explaining every part of the app and the detector, with generated data from `scripts/build_guide_data.py` (D32).
+- **System guide** (`docs/guide/`, served at `/guide/`, "Guide" in the side menu): 21 interactive pages explaining every part of the app and the detector, with generated data from `scripts/build_guide_data.py` (D32).
 
 ---
 
@@ -132,8 +134,9 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 | Area | Files |
 |---|---|
-| Web app / routes | `app/main.py` (all HTTP routes), `app/web/templates/*.html` |
-| App action log | `app/logsetup.py` (rotating `data/app.log`; request middleware + `/logs` in `main.py`) |
+| Web app / routes | `app/main.py` (startup, middleware, mounts; plugs in the routers), `app/web/routes/*.py` (every route, one module per area; `shared.py` = TEMPLATES + helpers), `app/web/{nav,items,runs}.py` (page helpers), `app/web/templates/*.html` + `_ui/` macros, `app/web/static/{css,js}/` |
+| Review pool / settings rules | `app/review_pool.py` (D45), `app/settings_spec.py` (what each setting may hold) |
+| App action log | `app/logsetup.py` (rotating `data/app.log`; request middleware in `main.py`, `/logs` in `routes/system.py`) |
 | Dashboard analytics | `app/analytics.py` (read-only aggregates for the dashboard charts) |
 | Config & paths | `app/config.py` (dirs, DEFAULT_SETTINGS, source list) |
 | DB | `app/db/models.py` (all tables), `app/db/session.py` (engine, WAL pragmas, migrations, settings helpers) |
