@@ -172,19 +172,38 @@ def steps(trace: list[dict]) -> list[dict]:
     return out
 
 
-def found_songs(songs: list, result: dict, held: bool = False) -> list[dict]:
-    """Songs found: the Song rows the run made (with whether YouTube Music has them), plus any
-    the AI concluded that never became a song: held back by the automatic-run check, or no
-    YouTube Music match was found."""
-    rows = [{"title": sg.title, "artist": sg.artist, "pct": round((sg.confidence or 0) * 100),
-             "on_ytm": bool(sg.ytmusic_video_id), "url": sg.ytmusic_url} for sg in songs]
-    why = "held back, not added" if held else "not found on YouTube Music"
-    for r in rows:
-        r["why"] = why if not r["on_ytm"] else ""
-    have = {(sg.title or "").casefold() for sg in songs}
+def found_songs(songs: list, result: dict, held: bool = False, earlier: list = ()) -> list[dict]:
+    """Songs found: the Song rows the run made (with whether YouTube Music has them), plus every
+    other song the AI named, saying why it isn't a new song here. `earlier` = the item's songs
+    from before the run (its first detection). Until 2026-12-13 every song the run didn't add
+    read "not found on YouTube Music", though nearly all were simply already on the item (the
+    run skips a song the item has) or were never added (held back, or the item stayed one song)."""
+    held = held or bool(result.get("held"))
+
+    def same(a, b) -> bool:
+        a, b = (a or "").strip().casefold(), (b or "").strip().casefold()
+        return bool(a and b and (a in b or b in a))
+
+    def row(title, artist, pct, song=None, why="", note=""):
+        on = bool(song is not None and song.ytmusic_video_id)
+        if song is not None and not on:
+            why = "not found on YouTube Music"
+        return {"title": title, "artist": artist, "pct": pct, "on_ytm": on,
+                "url": song.ytmusic_url if on else None, "why": why, "note": note}
+
+    rows = [row(sg.title, sg.artist, round((sg.confidence or 0) * 100), sg) for sg in songs]
     for sg in result.get("songs") or []:
         t = (sg.get("title") or "").strip()
-        if t and not any(t.casefold() in h or h in t.casefold() for h in have if h):
-            rows.append({"title": t, "artist": sg.get("artist"), "pct": round((sg.get("confidence") or 0) * 100),
-                         "on_ytm": False, "url": None, "why": why})
+        if not t or any(same(t, x.title) for x in songs):
+            continue
+        pct = round((sg.get("confidence") or 0) * 100)
+        prev = next((x for x in earlier if same(t, x.title)), None)
+        if prev is not None:
+            rows.append(row(t, sg.get("artist"), pct, prev, note="already on this item before the run"))
+        elif held:
+            rows.append(row(t, sg.get("artist"), pct, why="held back, not added"))
+        elif not songs:
+            rows.append(row(t, sg.get("artist"), pct, why="not added, the item kept its first song"))
+        else:
+            rows.append(row(t, sg.get("artist"), pct, why="not added, same track as another song here"))
     return rows

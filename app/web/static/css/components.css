@@ -512,8 +512,11 @@ yt-player.open .yt-video { height: auto; aspect-ratio: 16 / 9; margin-top: 0.5re
 .like-chip { padding: 0.3rem 0.85rem; }
 .slot .res { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.6rem; }
 .slot .chosen { margin-top: 0.6rem; }
-.not-found h3 { margin: 0 0 0.2rem; }
-.nf-row { gap: 0.6rem; padding: 0.4rem 0; border-top: 1px solid var(--line); align-items: center; }
+.not-found h3 { margin: 0 0 0.5rem; }
+.nf-row { gap: 0.6rem; padding: 0.5rem 0; align-items: center; }
+.nf-row + .nf-row { border-top: 1px solid var(--line); }
+.nf-row .grow { min-width: 0; }
+.nf-row b { overflow-wrap: anywhere; }
 .missing .row { gap: 0.6rem; align-items: center; }
 .missing p { margin: 0.4rem 0 0; }
 .confirm-box { border: 2px solid var(--button); position: sticky; bottom: 0.75rem; z-index: 5; }

@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-10._
+_Last updated: 2026-12-13._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -231,3 +231,10 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Fix:** one state for the page: `build_card` gives `saved_in` = already_present ∪ added/confirmed playlists; both review layouts show one "✓ Already saved in (will be kept / stays there)" line and treat it like the old already-in case (Confirm button, "Add to more (optional)", no required pick). Server: `review.is_saved_somewhere` (any of already_present/added/auto_added/confirmed) replaces `_has_already_present` in `/review/add` and in `resolve_item`'s confirm-on-submit. Done playlists stay out of the checkboxes as before (no duplicate adds).
 - **Verification:** TestClient on a DB copy, YT health stubbed (no network): saved-through-app song -> one message, Confirm, no pick requirement, empty submit -> "confirmed as already saved", rows unchanged; sync-found song -> same, rows flipped to `confirmed`; unsaved song -> still requires a pick (`nopick`); multi layout shows the single message.
 - **Lesson:** when a new UI state is added next to an old one that means the same thing to the user, route it through the same rules (and the same words), not a parallel branch.
+
+## B33. Multi-song run page said "not found on YouTube Music" for songs that were on the item
+- **Symptoms:** (owner, 2026-12-13) on a run's page, songs marked "not found on YouTube Music" were, on opening the item, right there in its song list. The owner couldn't find one true not-found case.
+- **Root cause:** `runs.found_songs` compared the AI's answer only with the songs the run itself made (`resolution_method == "multisong"`). A run never re-adds a song the item already has (`_add_new_songs` skips the item's titles and drops a copy with the same YouTube Music track), so every song the first detection had already found fell through and got the one fallback label. The same label also went on runs that added nothing on purpose (only one song found). Real DB: 208 such rows over the runs; 125 were already on the item, the rest held back, kept as one song, or the same track under another title (群青 = Gunjou). Zero were really not on YouTube Music: no multi-song song lacks a match.
+- **Fix:** the route passes the item's earlier songs; each AI song that isn't a row says why: "already on this item before the run" (with its real YouTube Music status), "held back, not added" (also read from `result.held`), "not added, the item kept its first song", "not added, same track as another song here". "not found on YouTube Music" is now only for a song row with no match. Related: Review's "Found in the video, not on YouTube Music" card looked for `status == "resolved"` with no match, but a failed match sets `status = "unmatched"`, so it could never show; it now includes `unmatched`.
+- **Verification:** preview copy: runs 7/8 show the first-detection song as "already on this item" + on YouTube Music, run 5 "held back", run 33's 群青 "same track as another song here"; Review on link 4850 shows the card with its unmatched song.
+- **Lesson:** a fallback label in a "why" column must be the reason in only one case; list every way a row can get there.

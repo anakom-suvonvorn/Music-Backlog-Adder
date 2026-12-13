@@ -256,11 +256,14 @@
 
       {% if card.unmatched %}
       <section class="panel not-found">
-        <h3>Named but not found on YouTube Music</h3>
-        <p class="muted small">The finder heard or read these, but couldn't find them to add. Search opens a slot with the name filled in.</p>
-        {% for sg in card.unmatched %}
-        <div class="row nowrap nf-row"><span class="grow"><b>{{ sg.title }}</b>{% if sg.artist %} <span class="muted">{{ sg.artist }}</span>{% endif %}</span>
-          {% if ytm_ok %}<button type="button" class="sm" data-search-for="{{ sg.title }}{% if sg.artist %} {{ sg.artist }}{% endif %}">Search for it</button>{% endif %}</div>
+        <h3 class="over">Found in the video, not on YouTube Music</h3>
+        {% for sg in card.unmatched %}{% set q = sg.title ~ (" " ~ sg.artist if sg.artist else "") %}
+        <div class="row nowrap nf-row">
+          <div class="grow"><b>{{ sg.title }}{% if sg.artist %} · {{ sg.artist }}{% endif %}</b>
+            <div class="muted small">{{ (sg.confidence * 100)|round|int }}% sure</div></div>
+          <button type="button" data-copy="{{ q }}">Copy</button>
+          {% if ytm_ok %}<button type="button" class="primary" data-search-for="{{ q }}">Search for it</button>{% endif %}
+        </div>
         {% endfor %}
       </section>
       {% endif %}

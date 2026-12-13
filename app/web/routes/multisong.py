@@ -95,6 +95,12 @@ def multisong_debug(request: Request, run_id: int):
             .where(LinkSong.link_id == run.link_id, Song.resolution_method == "multisong",
                    Song.status != "superseded")
         ).all()
+        # the item's songs from before the run: a song the AI names that's already here isn't re-added
+        earlier = s.scalars(
+            select(Song).join(LinkSong, LinkSong.song_id == Song.id)
+            .where(LinkSong.link_id == run.link_id, Song.resolution_method != "multisong",
+                   Song.status != "superseded")
+        ).all()
         embed = review.embed_for_link(link)
         from app.web import runs as runview
         from app.web.items import item_views
@@ -102,7 +108,8 @@ def multisong_debug(request: Request, run_id: int):
         return TEMPLATES.TemplateResponse(request, "multisong_debug.html", {
             "run": run, "link": link, "embed": embed, "v": item_views(s, [link])[link.id],
             "status": runview.status_of(run.status, run.summary), "summary": runview.short_summary(run.summary),
-            "found": runview.found_songs(songs, result, held=runview.status_of(run.status, run.summary)[0] == "Held back"), "reasoning": result.get("reasoning"),
+            "found": runview.found_songs(songs, result, held=runview.status_of(run.status, run.summary)[0] == "Held back",
+                                         earlier=earlier), "reasoning": result.get("reasoning"),
             "steps": runview.steps(trace), "media": media.exists()})
 
 

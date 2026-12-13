@@ -24,9 +24,9 @@
   <div class="found">
     {% for f in found %}
     <div class="row nowrap found-row">
-      <span class="grow">{{ f.title }}{% if f.artist %} · {{ f.artist }}{% endif %}</span>
+      <span class="grow">{{ f.title }}{% if f.artist %} · {{ f.artist }}{% endif %}{% if f.note %} <small class="muted">· {{ f.note }}</small>{% endif %}</span>
       <span class="pct">{{ f.pct }}%</span>
-      {% if f.on_ytm %}<span class="pill good">on YouTube Music</span>{% else %}<span class="pill warn">{{ f.why }}</span>{% endif %}
+      {% if f.on_ytm %}<span class="pill good">on YouTube Music</span>{% elif f.why == "not found on YouTube Music" %}<span class="pill warn">{{ f.why }}</span>{% else %}<span class="pill muted">{{ f.why }}</span>{% endif %}
     </div>
     {% else %}
     <p class="muted">No songs came out of this run.</p>

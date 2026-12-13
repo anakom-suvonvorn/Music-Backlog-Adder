@@ -74,7 +74,7 @@ def review_page(request: Request, link_id: int | None = None, force: int = 0,
         card["first_sent"] = f"{when.day} {when:%b %Y}" if when else ""
         # Songs the finder named but couldn't find on YouTube Music: offered as a one-click search.
         card["unmatched"] = [ls.song for ls in link.link_songs
-                             if ls.song.status == "resolved" and not ls.song.ytmusic_video_id]
+                             if ls.song.status in ("resolved", "unmatched") and not ls.song.ytmusic_video_id]
         playlists = s.scalars(select(Playlist).where(Playlist.is_selected.is_(True))).all()
         ytm = client.connection_health()  # cached; drives the "adding disabled" banner
         return TEMPLATES.TemplateResponse(
