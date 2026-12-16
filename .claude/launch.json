@@ -34,6 +34,14 @@
         "scripts/run_preview.py"
       ],
       "port": 8079
+    },
+    {
+      "name": "preview-connected",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "scripts/run_preview_connected.py"
+      ],
+      "port": 8080
     }
   ]
 }
