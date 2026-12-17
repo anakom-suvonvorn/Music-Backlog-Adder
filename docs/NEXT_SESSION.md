@@ -1,7 +1,7 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-17 (design-vs-build fixes done; 3 items wait on the owner)._
+_Last updated: 2026-12-17 (Restart button done; Do later model waiting on the owner)._
 
 ---
 
