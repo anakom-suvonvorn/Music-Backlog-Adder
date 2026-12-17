@@ -168,8 +168,8 @@ def train_label_do_later(link_id: int):
     from fastapi.responses import JSONResponse
     with get_session() as s:
         if review.do_later_state(s, link_id) == "saved":  # belt to the greyed-out button
-            return JSONResponse({"ok": False, "error": "Already saved: "
-                                 + ", ".join(review.saved_playlists(s, link_id))}, status_code=409)
+            return JSONResponse({"ok": False, "error": "Already done: every song on this item is decided "
+                                 "and its song is in your playlists"}, status_code=409)
         return JSONResponse(review.bin_item(s, link_id=link_id, kind="do_later", toggle=False))
 
 

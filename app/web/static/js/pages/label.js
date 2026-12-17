@@ -26,7 +26,7 @@ $("doLater").addEventListener("click", async () => {
     b.innerHTML = '<svg class="icon line"><use href="#i-check"/></svg> In Do later';
   } catch (e) {
     const why = String(/** @type {Error} */ (e).message || "");
-    if (why.startsWith("Already saved")) { b.title = why; b.textContent = "Already saved"; return; }
+    if (why.startsWith("Already done")) { b.title = why; b.textContent = "Already done"; return; }
     b.disabled = false;
     b.textContent = "Do later (failed, try again)";
   }
