@@ -136,12 +136,17 @@ def train_label_page(request: Request, link_id: int | None = None, order: str | 
         meta = json.loads(link.metadata_json) if link and link.metadata_json else {}
         in_do_later = bool(link and s.scalar(select(Bin.id).where(
             Bin.link_id == link.id, Bin.kind == "do_later", Bin.status == "open")))
+        # Labelling shows every scored video, finished ones too; Do later on one whose song is
+        # already saved used to file a finished item (owner, 2026-12-17). Grey it out instead.
+        saved_in = (review.saved_playlists(s, link.id)
+                    if link and not in_do_later and review.do_later_state(s, link.id) == "saved" else [])
         return TEMPLATES.TemplateResponse(request, "train_label.html", {
             "link": link, "labels": det_service.label_counts(s), "prev": prev,
             "f": f, "matching": len(queue), "filter_words": f.describe(),
             "sorts": det_service.SORTS, "states": det_service.STATES, "talks": det_service.TALK,
             "guesses": det_service.GUESS, "saved": det_service.saved_label(s, link.id) if link else None,
             "meta_title": (meta.get("title") or "") if meta else "", "in_do_later": in_do_later,
+            "saved_in": saved_in,
             "skip_after": get_setting(s, "label_skip_after", "10")})
 
 
@@ -162,6 +167,9 @@ def train_label_do_later(link_id: int):
     reload would throw away the sections marked so far; no snooze, it isn't a review skip."""
     from fastapi.responses import JSONResponse
     with get_session() as s:
+        if review.do_later_state(s, link_id) == "saved":  # belt to the greyed-out button
+            return JSONResponse({"ok": False, "error": "Already saved: "
+                                 + ", ".join(review.saved_playlists(s, link_id))}, status_code=409)
         return JSONResponse(review.bin_item(s, link_id=link_id, kind="do_later", toggle=False))
 
 

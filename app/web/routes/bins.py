@@ -157,6 +157,20 @@ def rejected_redetect(song_id: int = Form(...)):
     return RedirectResponse(f"/rejected?msg={quote(msg)}", status_code=303)
 
 
+@router.post("/bins/restore-review")
+def bins_restore_review(link_id: int = Form(...)):
+    """Do later's "Restore & review": every guess on the item was rejected, but the owner still
+    wants a song from it. Put the rejected guesses back (as the Rejected page's Restore does,
+    tags and notes kept) and open the item in Review, to keep the right ones and Replace or
+    Add another for the wrong ones."""
+    with get_session() as s:
+        ids = s.scalars(select(Song.id).join(LinkSong, LinkSong.song_id == Song.id)
+                        .where(LinkSong.link_id == link_id, Song.status == "rejected")).all()
+        for sid in ids:
+            review.restore_song(s, sid)
+    return RedirectResponse(f"/review?link_id={link_id}&force=1", status_code=303)
+
+
 @router.get("/bins", response_class=HTMLResponse)
 def bins_page(request: Request, tab: str = "do_later", page: int = 1):
     kind = "rabbit_hole" if tab == "rabbit_hole" else "do_later"
@@ -174,10 +188,12 @@ def bins_page(request: Request, tab: str = "do_later", page: int = 1):
         ).all()
         from app.web.items import item_views
         views = item_views(s, [lk for _, lk in rows])
-        # Do later only: rows Review has nothing left to show for (finished before B31 closed them
-        # automatically), so "Review these N" being smaller than the list makes sense.
-        done = {lk.id for _, lk in rows if kind == "do_later" and not review.still_in_review(s, lk.id)}
-        items = [{"bin": b, "link": lk, "v": views[lk.id], "done": lk.id in done} for b, lk in rows]
+        # Do later only: where each item stands (review.do_later_state), so a row whose guesses
+        # were all rejected offers Restore & review instead of a Review button that opens nothing.
+        state = {lk.id: review.do_later_state(s, lk.id) for _, lk in rows} if kind == "do_later" else {}
+        saved_in = {lid: review.saved_playlists(s, lid) for lid, st in state.items() if st == "saved"}
+        items = [{"bin": b, "link": lk, "v": views[lk.id], "state": state.get(lk.id, "in_review"),
+                  "saved_in": saved_in.get(lk.id, [])} for b, lk in rows]
         return TEMPLATES.TemplateResponse(request, "bins.html", {"review_n": review_pool.count(s, review_pool.parse("bin=" + ("rabbit_hole" if tab == "rabbit_hole" else "do_later"))), 
             "items": items, "pg": pg, "tab": kind,
             "do_later_total": do_later_total, "rabbit_total": rabbit_total})

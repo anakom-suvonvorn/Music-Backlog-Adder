@@ -876,15 +876,53 @@ def still_in_review(s: Session, link_id: int) -> bool:
         exists(_pending_song_exists_for_link(decided)))) is not None
 
 
+_SAVED = ("added", "auto_added", "confirmed", "already_present")
+
+
+def saved_playlists(s: Session, link_id: int) -> list[str]:
+    """Names of the playlists a song from this item is in (added, confirmed or found there).
+    A rejected song doesn't count: "already in Thai songs" for a wrong guess is that wrong song."""
+    return list(s.scalars(select(Playlist.name).distinct()
+                          .join(SongPlaylist, SongPlaylist.playlist_id == Playlist.id)
+                          .join(LinkSong, LinkSong.song_id == SongPlaylist.song_id)
+                          .join(Song, Song.id == LinkSong.song_id)
+                          .where(LinkSong.link_id == link_id, SongPlaylist.status.in_(_SAVED),
+                                 Song.status != "rejected")))
+
+
+def do_later_state(s: Session, link_id: int) -> str:
+    """Where a Do-later item stands. Do later means "I want music from this item" (owner,
+    2026-12-17), which is a different question from "was the detection right": an item can be
+    rejected and still wanted. So only a saved song or Ignore finishes it, never rejecting.
+      in_review  songs still to decide in Review
+      saved      nothing left to decide and a song from it is in a playlist   -> done
+      ignored    the whole item was ignored                                   -> done
+      matching   new songs (e.g. from a re-detect) are still being matched
+      rejected   every guess was rejected and nothing saved: restore them and fix by hand
+      find       no song at all (couldn't open, nothing found): search and add by hand"""
+    s.flush()  # autoflush=False: a decision just made has to count (B14)
+    link = s.get(Link, link_id)
+    if link is None or link.fetch_status == "ignored":
+        return "ignored"
+    if still_in_review(s, link_id):
+        return "in_review"
+    if saved_playlists(s, link_id):
+        return "saved"
+    statuses = set(s.scalars(select(Song.status).join(LinkSong, LinkSong.song_id == Song.id)
+                             .where(LinkSong.link_id == link_id)))
+    if "unresolved" in statuses:
+        return "matching"
+    return "rejected" if "rejected" in statuses else "find"
+
+
 def close_do_later_if_done(s: Session, link_id: int | None) -> int:
-    """Close the item's Do-later entry once it has left review (nothing left to decide, or
-    ignored). Before this only "Remove" did, so decided items sat in the bin forever.
-    Called after a decision, never by sweeping: the labelling page files items too, maybe
-    to add songs the detector missed. Rabbit-hole entries stay (exploring comes after)."""
+    """Close the item's Do-later entry once it's done: a song from it saved (with nothing left
+    to decide), or the item ignored. Rejecting every guess does NOT close it (the owner may
+    still want the song; the Do later page offers Restore & review). Called after a decision,
+    never by sweeping. Rabbit-hole entries stay (exploring comes after)."""
     if not link_id:
         return 0
-    s.flush()  # autoflush=False: the decision just made has to count (B14)
-    if still_in_review(s, link_id):
+    if do_later_state(s, link_id) not in ("saved", "ignored"):
         return 0
     rows = s.scalars(select(Bin).where(Bin.link_id == link_id, Bin.kind == "do_later",
                                        Bin.status == "open")).all()

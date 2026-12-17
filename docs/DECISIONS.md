@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-13 (D47)._
+_Last updated: 2026-12-17 (D48)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -357,4 +357,10 @@ sidebar. Opened from disk (no app), a `:where(:root)` Tomato fallback applies an
 button stays; served by the app that button becomes a link to Preferences.
 **Also:** responses under `/static/` and `/guide` now carry `Cache-Control: no-cache` (a cheap 304 when unchanged):
 a browser had kept the old `guide.css` after an update, so the new logo drew its record black.
+
+## D48. Do later means "I want music from this item", separate from Reject (2026-12-17)
+**Context:** B31 closed a Do-later entry as soon as Review had nothing left on the item, including when every guess was rejected. The owner uses Do later (in Review and on the labelling page) to mean "this sounds good, I want it in a playlist"; Reject means "the detection was wrong". Both can be true at once, and Review's Do later skips, so reject + do-later wasn't possible. The labelling page also shows every scored video, finished ones too, so finished items got filed.
+**Decision:** `review.do_later_state()` says where a Do-later item stands (in_review / saved / ignored / matching / rejected / find). `close_do_later_if_done` closes only on **saved** (nothing left to decide and a non-rejected song from it in a playlist: added, auto-added, confirmed or already there) or **ignored**; rejecting never closes it. The Do later page shows the state per row; "Detection was wrong" rows get **Restore & review** (`/bins/restore-review`: un-reject its songs like the Rejected page's Restore, tags kept, then open it in Review to keep the right ones and Replace / Add another for the rest). Review's Reject panel, Reject whole item and the multi Confirm box get "I still want this song: put it in Do later" (`want_later`). The labelling page's Do later is greyed out ("Already saved · in …") when the state is saved; its route refuses too (409).
+**Why not just grey it out when nothing is left to review:** a fully rejected item is exactly the "wrong detection but I want it" case. And a rejected guess that happens to be in a playlist must not count as saved (11 of the 33 old entries were that).
+**Partly reverses B31's rule** (the auto-close stays, only its condition narrowed).
 

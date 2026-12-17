@@ -614,3 +614,8 @@ yt-player.open .yt-video { height: auto; aspect-ratio: 16 / 9; margin-top: 0.5re
   .main.split-scroll .tag-kinds > .panel > .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 }
 
+
+/* A plain tick-and-words line (Review's "I still want this song: put it in Do later"). */
+label.check { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; color: var(--text); }
+label.check input { width: auto; margin: 0; flex: none; }
+.saved-in { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

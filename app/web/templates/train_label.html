@@ -42,7 +42,9 @@
         part{{ '' if saved.sections|length == 1 else 's' }} marked{% else %}, songs not marked yet{% endif %}.</div>{% endif %}
     </div>
     <span class="pill warn" id="pm" hidden></span>
-    <button type="button" id="doLater" {{ 'disabled' if in_do_later }}>{% if in_do_later %}{{ icon("check") }} In Do later{% else %}Do later{% endif %}</button>
+    {% if saved_in %}<button type="button" id="doLater" disabled title="A song from this video is already saved in {{ saved_in|join(', ') }}, and nothing on it is left to decide">{{ icon("check") }} Already saved</button>
+    <span class="muted small saved-in" title="{{ saved_in|join(', ') }}">in {{ saved_in|join(', ') }}</span>
+    {% else %}<button type="button" id="doLater" {{ 'disabled' if in_do_later }}>{% if in_do_later %}{{ icon("check") }} In Do later{% else %}Do later{% endif %}</button>{% endif %}
   </div>
 
   <p id="loading" class="muted">Getting the audio…</p>

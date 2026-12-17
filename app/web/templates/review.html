@@ -130,6 +130,8 @@
     {% if multi %}
     <hr>
     <form method="post" action="/review/reject-item" data-confirm="Send this whole item back to Rejected? Songs you already added stay.">{{ hidden_common() }}
+      {% if in_later %}<p class="muted small">It stays in Do later: rejecting doesn't take it out, only saving a song from it does.</p>
+        {% else %}<label class="check"><input type="checkbox" name="want_later" value="1"> I still want a song from it: put it in Do later</label>{% endif %}
       <button class="danger">Reject the whole item…</button></form>
     <p class="muted small">Sends it back to Rejected (asks first). Songs you already added stay.</p>
     {% endif %}
@@ -144,7 +146,7 @@
       <p class="song-head"><span class="song-title">{{ song.title }}</span>{% if song.artist %} <span class="song-artist">{{ song.artist }}</span>{% endif %}</p>
       {{ sure(song) }}
       {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}"></yt-player>{% endif %}
-      {% if in_later %}<p class="muted small">This item is in Do later: adding, liking, confirming or rejecting it here also takes it out of the bin.</p>{% endif %}
+      {% if in_later %}<p class="muted small">This item is in Do later: saving a song from it (add, like or confirm) takes it out of the bin; rejecting doesn't.</p>{% endif %}
 
       {% if not have_playlists %}
         <div class="inset"><p><b>No playlists chosen yet</b></p>
@@ -203,6 +205,8 @@
           <button type="button" id="addTagBtn">Add tag</button><a href="/tags" class="text-link small">Manage tags</a></div>
         <span class="muted small" id="tagMsg"></span>
         <input type="text" name="note" placeholder="Note: what it actually is (optional)">
+        {% if in_later %}<p class="muted small">It stays in Do later: rejecting doesn't take it out, only saving a song from it does.</p>
+        {% else %}<label class="check"><input type="checkbox" name="want_later" value="1"> I still want this song: put it in Do later</label>{% endif %}
         <div class="row nowrap"><button class="bad big grow">Reject detection</button><button type="button" class="big" data-close>Cancel</button></div>
       </form>
 
@@ -277,7 +281,8 @@
       <section class="panel confirm-box">
         <button class="primary big wide-btn">Confirm &amp; next item</button>
         <p class="muted small">Applies every choice above (adds, likes, discards, notes, songs you added) and marks already-saved
-          songs as done.{% if in_later %} In your Do later bin: it leaves the bin once no song is undecided.{% endif %}</p>
+          songs as done.{% if in_later %} In your Do later bin: it leaves the bin once a song from it is saved and none is undecided.{% endif %}</p>
+        {% if not in_later %}<label class="check small"><input type="checkbox" name="want_later" value="1"> Also put it in Do later (I still want a song I couldn't find here)</label>{% endif %}
       </section>
     </form>
   {% endif %}

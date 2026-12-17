@@ -15,18 +15,26 @@
 </div>
 <p class="lead">{% if rabbit %}Music to explore later: related songs, artists, playlists. Stays until you remove it.
   (The real rabbit-hole explorer is a later feature with its own page.)
-  {% else %}Items to handle in a focused pass. An item leaves by itself once you finish it in Review (nothing left to
-  decide, or ignored).{% endif %}</p>
+  {% else %}Items you want music from, to handle in a focused pass. One leaves by itself once a song from it is saved
+  (added, liked or confirmed) or you ignore it. Rejecting its guesses keeps it here: "Restore &amp; review" brings them back to fix.{% endif %}</p>
 
 <div class="list">
   {% for it in items %}
   <div class="item">
     {{ kind_pill(it.link.kind) }}
     {{ item_main(it.v, it.bin.note) }}
-    {% if it.done %}<span class="pill muted" title="Every song on it is decided, so Review has nothing to show. Remove it, or leave it.">Nothing left to review</span>{% endif %}
+    {% if it.state == "rejected" %}<span class="pill warn" title="Every song it found was rejected, and nothing from it is saved yet">Detection was wrong</span>
+    {% elif it.state == "find" %}<span class="pill warn" title="No song was found for it yet">No song found yet</span>
+    {% elif it.state == "matching" %}<span class="pill muted" title="New songs for it (e.g. from a re-detect) are still being looked up on YouTube Music">Finding songs again</span>
+    {% elif it.state == "saved" %}<span class="pill good" title="Saved in {{ it.saved_in|join(', ') }}">Already saved</span>
+    {% elif it.state == "ignored" %}<span class="pill muted">Ignored</span>{% endif %}
     {{ when("In " ~ name ~ " since", it.bin.created_at.strftime("%d %b %Y").lstrip("0")) }}
     <div class="acts">
-      <a class="btn" href="/review?link_id={{ it.link.id }}">Review</a>
+      {% if it.state == "rejected" %}
+      <form method="post" action="/bins/restore-review"><input type="hidden" name="link_id" value="{{ it.link.id }}">
+        <button type="submit" title="Brings its rejected songs back and opens it in Review: keep the right ones, Replace or Add another for the rest">Restore &amp; review</button></form>
+      {% elif it.state == "find" %}<a class="btn" href="/review?link_id={{ it.link.id }}&force=1" title="Open it in Review to search for the song and add it yourself">Search and add</a>
+      {% else %}<a class="btn" href="/review?link_id={{ it.link.id }}{{ '&force=1' if it.state != 'in_review' }}">Review</a>{% endif %}
       <form method="post" action="/bins/remove" data-inline="Removed {title} from {{ name }}." data-title="{{ it.v.title }}">
         <input type="hidden" name="bin_id" value="{{ it.bin.id }}">
         <input type="hidden" name="tab" value="{{ tab }}">

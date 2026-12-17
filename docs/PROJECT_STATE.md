@@ -74,7 +74,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Single-song items** use the original per-song add/reject UI; **multi-song items** (or forced) use a combined whole-item form (per-song add / discard / confirm / note + whole-item note + live manual search to add missing songs + one "Confirm & next" + "Reject whole item").
 - **Live manual search** returns top-5 YT Music **and** top-5 regular YouTube results (for songs with no YT Music version), each with a playable embed and already-in-playlist markers.
 - Adds are only recorded if the **live YouTube add actually succeeds**; when disconnected, adding is disabled + warned; reject/skip/discard/notes/confirm are DB-only and always work.
-- Bins (do-later, rabbit-hole; a Do-later item leaves the bin once it's finished in review, B31), rejection tags (create/edit/filter), ignored items, add history. Rejected rows have "Restore & review" (un-reject and open the item now). Dashboard counts items added, songs added and playlist adds separately.
+- Bins (do-later, rabbit-hole; a Do-later item leaves the bin once a song from it is saved or it's ignored, not when its guesses are rejected: B31/D48; Do later rows show their state with Restore & review), rejection tags (create/edit/filter), ignored items, add history. Rejected rows have "Restore & review" (un-reject and open the item now). Dashboard counts items added, songs added and playlist adds separately.
 
 **Multi-song detection pipeline** (`app/multisong/`)
 - For a video: comments → OCR frames → windowed-Shazam → a single final LLM combine over all evidence.

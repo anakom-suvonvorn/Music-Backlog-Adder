@@ -21,7 +21,7 @@ the Tags page, a few counts that disagree, and internal names showing where plai
   one line, equal heights, two tidy rows when narrow), the Dashboard banner (B37).
 - **Done 2026-12-17 (later):** 5 Manual bin "Couldn't open · 520" tab (header 1,391 = Review these 1391); 7 Explore: readable
   item names (as the bin pages, `items.item_title`; never-opened links shortened to `instagram.com/p/…`) + a link icon on every row;
-  Do later rows Review has nothing left for get a "Nothing left to review" pill. Tags lists scroll on their own again on wide
+  Do later rows show where they stand (D48: Detection was wrong → Restore & review, etc.). Tags lists scroll on their own again on wide
   screens (class clash with Review's `.tag-list`; the Tags page list is now `.tag-rows`).
 - **Open (owner decides):** the 33 Do-later entries with nothing left to review: 32 of them have labelling data, so they were most
   likely filed by the labelling page's own Do later button ("mark the songs later"), not for review. Not closed. Better fix: give

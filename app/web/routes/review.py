@@ -185,9 +185,12 @@ def review_manual_add(link_id: int = Form(...), video_id: str = Form(default="")
 
 
 @router.post("/review/reject-item")
-def review_reject_item(link_id: int = Form(...), pool: str = Form(default="")):
+def review_reject_item(link_id: int = Form(...), pool: str = Form(default=""),
+                       want_later: str = Form(default="")):
     with get_session() as s:
         review.reject_whole_item(s, link_id)
+        if want_later:  # "the detection was wrong, but I still want this song"
+            review.bin_item(s, link_id=link_id, kind="do_later", toggle=False)
         review.close_do_later_if_done(s, link_id)
     return RedirectResponse(_review_url(pool), status_code=303)
 
@@ -209,6 +212,8 @@ def _review_resolve_sync(form):
     with get_session() as s:
         review.op_begin(op, review.count_resolve_steps(s, link_id, form))
         res = review.resolve_item(s, link_id, form, op=op)
+        if form.get("want_later"):  # discarded guesses, but the owner still wants a song from it
+            review.bin_item(s, link_id=link_id, kind="do_later", toggle=False)
         review.close_do_later_if_done(s, link_id)
     if not res.get("outcome"):
         return RedirectResponse(_review_url(pool), status_code=303)
@@ -253,11 +258,13 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
 @router.post("/review/reject")
 def review_reject(song_id: int = Form(...), note: str = Form(default=""),
                   tag_ids: list[int] = Form(default=[]),
-                  pool: str = Form(default="")):
+                  pool: str = Form(default=""), want_later: str = Form(default="")):
     with get_session() as s:
         review.reject_song(s, song_id, note or None, tag_ids)
-        review.close_do_later_if_done(
-            s, s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id)))
+        link_id = s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id))
+        if want_later and link_id:  # "the detection was wrong, but I still want this song"
+            review.bin_item(s, link_id=link_id, kind="do_later", toggle=False)
+        review.close_do_later_if_done(s, link_id)
     return RedirectResponse(_review_url(pool), status_code=303)
 
 
