@@ -16,6 +16,24 @@ the song number telling which parts are the same song (`training_labels`, task `
 stretches (gap model), splits long stretches, and Shazams one 10 s clip in the middle of each part, retrying at the
 20% and 80% points where nothing was found. If smart finds nothing, it falls back to the full sweep.
 
+**Facts checked 2026-12-18 (owner asked "why 10 s?").**
+- The Shazam library (`shazamio` 0.8.1 → Rust `shazamio_core`, `Recognizer(segment_duration_seconds=10)`) turns a file
+  into a fingerprint from its **centred 10 s** (converted to mono 16 kHz); a file **shorter** than that is used
+  **whole**. So sending a 40 s range = its middle 10 s; sending a 4 s part = just those 4 s, no padding needed.
+  The fingerprint goes to Shazam's servers (`ig_fetch.shazam`: 1 call/s, 45 s timeout) → title/artist or nothing.
+- So the 10 s clips that reach into the neighbours are **our** choice (`signals.WINDOW_S = 10`, set in November,
+  never measured), not a Shazam limit. Shazam does get less reliable on very short audio (roughly under 3–4 s).
+- Stitching parts of one song together, or repeating a clip, doesn't help: Shazam matches by many fingerprint points
+  agreeing on ONE position in the song; each piece agrees on a different position, so only the best piece counts and
+  the joins add junk. Padding with silence = harmless but the same as sending the short part alone.
+- Live model numbers (`data/detector/model/meta.json`): change-chance every 0.256 s; Shazam cuts = peaks ≥ 0.5 at
+  least 3 s apart (`probe_threshold`); parts longer than 15 s split (`probe_max_gap`), chosen in training as the
+  fewest clips still finding ≥ 90% of marked songs (simulated with 10 s clips). Full-sweep fallback (owner setting
+  `ms_shazam_windows`): 10 s clips every 5 s plus 5 s clips every 2 s.
+- **Proposed change (both marks and model):** the clip never leaves its part: part ≤ 10 s → the whole part
+  (if ≥ ~3 s); longer → its middle 10 s, retries at 20% / 80%. Test first on the marked videos (ground truth):
+  songs found / wrong songs / Shazam calls, old clips vs new. Maybe also try 12–15 s for long parts.
+
 **Plan.**
 1. In `_smart_shazam`, before the model: if the video has marked parts, build the clips from them. Mode `"marks"`.
    - One clip per **song** (not per part): the song's longest part, clip in its middle. Retries: its other parts,
