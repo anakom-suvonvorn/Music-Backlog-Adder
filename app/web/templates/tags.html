@@ -25,7 +25,7 @@
       <input type="text" name="description" placeholder="What it means (optional)" class="grow">
       <button class="primary" type="submit">Add</button>
     </form>
-    <div class="list tag-list">
+    <div class="list tag-rows">
       {% for t in k.tags %}{% set n = k.used.get(t.id, 0) %}
       <div class="tag-row" data-tag="{{ t.id }}" data-kind="{{ k.kind }}">
         <div class="tag-name"><span class="edit-me" tabindex="0" role="button" title="Click to rename" data-field="name"
