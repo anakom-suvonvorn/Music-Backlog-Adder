@@ -28,9 +28,10 @@ if (tl) {
   loadTimeline();
 
   const rows = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(".clip-row")]);
-  // The timeline says which clip the playhead is in; light up that row.
+  // The timeline says which clips the playhead is in (they overlap); light up all those rows.
   tl.addEventListener("clip", (/** @type {CustomEvent} */ e) => {
-    rows.forEach((r) => r.classList.toggle("playing", Number(r.dataset.clip) === e.detail.index));
+    const on = /** @type {number[]} */ (e.detail.indices);
+    rows.forEach((r) => r.classList.toggle("playing", on.includes(Number(r.dataset.clip))));
   });
 
   document.addEventListener("click", (e) => {

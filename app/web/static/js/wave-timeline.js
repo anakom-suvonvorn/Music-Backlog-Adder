@@ -15,7 +15,8 @@
  *    parts[[a,b]], gaps[[a,b]], cuts[]   read-only: a run's parts, no-music stretches, cut lines
  *    clips[{start,end,part,hit,lane}]    read-only: a run's Shazam clips in the top strip
  *  Editable state: `el.sections` (see sections.js); "change" fires after every edit.
- *  Read-only: "clip" fires with detail {index} when the playhead enters another clip (-1 = none).
+ *  Read-only: "clip" fires with detail {index, indices} when the set of clips under the playhead
+ *  changes: clips overlap, so `indices` is every one covering it; `index` the first (-1 = none).
  *  Methods: markAt(t) (S key: a song starts / ends here), cutAt(t) (C key). Property: curves.
  */
 import { normalize, derive, snap, splitAt, changeNear, nextSong } from "./sections.js";
@@ -37,6 +38,8 @@ class WaveTimeline extends HTMLElement {
     /** @type {any} */ this.drag = null;
     this.curves = false;
     this.activeClip = -1;
+    /** @type {number[]} every clip under the playhead (clips overlap) */
+    this.activeClips = [];
     this.playhead = 0;
   }
 
@@ -179,7 +182,7 @@ class WaveTimeline extends HTMLElement {
       this._round(c, x(k.start) + 1, y, w, (LANE - 3) * r, 3);
       if (k.hit) { c.fillStyle = col; c.fill(); }
       else { c.setLineDash([3, 2]); c.strokeStyle = this._css("--muted"); c.stroke(); c.setLineDash([]); }
-      if (i === this.activeClip) { c.lineWidth = 2; c.strokeStyle = this._css("--text"); c.stroke(); c.lineWidth = 1; }
+      if (this.activeClips.includes(i)) { c.lineWidth = 2; c.strokeStyle = this._css("--text"); c.stroke(); c.lineWidth = 1; }
       c.font = `700 ${Math.round(9 * r)}px Manrope, system-ui, sans-serif`;
       c.fillStyle = k.hit ? this._css("--panel") : this._css("--muted");
       c.fillText(String(i + 1), x(k.start) + 4, y + 9 * r);
@@ -217,11 +220,13 @@ class WaveTimeline extends HTMLElement {
   _updateClip() {
     const clips = (this._data && this._data.clips) || [];
     const t = this.playhead;
-    let idx = -1;
-    clips.forEach((/** @type {any} */ k, /** @type {number} */ i) => { if (idx < 0 && t >= k.start && t < k.end) idx = i; });
-    if (idx !== this.activeClip) {
-      this.activeClip = idx;
-      this.dispatchEvent(new CustomEvent("clip", { detail: { index: idx } }));
+    /** @type {number[]} */
+    const on = [];
+    clips.forEach((/** @type {any} */ k, /** @type {number} */ i) => { if (t >= k.start && t < k.end) on.push(i); });
+    if (on.join() !== this.activeClips.join()) {
+      this.activeClips = on;
+      this.activeClip = on.length ? on[0] : -1;
+      this.dispatchEvent(new CustomEvent("clip", { detail: { index: this.activeClip, indices: on } }));
     }
   }
 
