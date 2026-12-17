@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-13._
+_Last updated: 2026-12-17._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -252,3 +252,17 @@ Format: **Symptoms → Root cause → Investigation → Fix → Verification →
 - **Fix:** Setup now shows "new items last added <date>" = the newest mention's `created_at` for that file (LINE 1 Nov 2026, iPhone and Obsidian 13 Jun 2026), plus "last checked <date, time>" = `last_imported_at`, both through a new `|local` Jinja filter (`routes/shared.py`, UTC → this computer's zone). No data changed.
 - **Verification:** preview copy: the three rows read "new items last added 1 Nov 2026 / 13 Jun 2026 / 13 Jun 2026 · last checked 12 Dec 2026, 15:05".
 - **Lesson:** a "last done" date should be stamped by the thing the person means (new items came in), not by any run of the code; and stored UTC times must be shown in local time.
+
+## B36. Buttons and button-looking links were different sizes everywhere
+**Symptoms:** On Train, "Retrain now" was smaller than "Label videos" next to it (owner, 2026-12-17). **Root cause:** `base.css`
+had `font: 600 0.8125rem/1.4 inherit` on `button, .btn`; `inherit` can't be a family inside the `font` shorthand, so browsers
+dropped the whole line. `<button>`s fell back to the browser's own 13.3 px, `<a class="btn">` took the page's 14 px.
+**Fix:** separate `font-family/weight/size/line-height` (the designed 13 px for all). **Verification:** both Train buttons 34 px
+high, same font size. **Lesson:** an invalid shorthand fails silently; check computed styles, not the CSS text.
+
+## B37. Dashboard didn't warn when the YouTube Music login had expired
+**Symptoms:** found in the design-vs-build check (2026-12-16): with an expired token, Review said "not connected" but the
+Dashboard didn't. **Root cause:** the Dashboard banner used `client.is_configured()` ("a login file exists"), against
+invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network hiccup" wording when it's transient.
+**Verification:** preview copy without a login shows the banner; the faked-connected copy shows none.
+

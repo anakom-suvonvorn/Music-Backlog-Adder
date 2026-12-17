@@ -75,9 +75,13 @@ def train_page(request: Request, msg: str | None = None, done: str | None = None
             *screener._reviewable(), ~_exists().where(DetectorScore.link_id == Link.id))) or 0
         labels = det_service.label_counts(s)
     can_train = (_config_static.ROOT / ".venv-train" / "Scripts" / "python.exe").exists()
+    # The detector trainer quietly falls back to the CPU without an NVIDIA card (hours instead of ~1 h,
+    # e.g. the borrowed laptop of 2026-12), so Retrain needs one; the gap model trains fine without.
+    import shutil
+    has_gpu = shutil.which("nvidia-smi") is not None
     return TEMPLATES.TemplateResponse(request, "train.html", {
         "metrics": metrics, "scored": scored, "flagged": flagged, "waiting": waiting,
-        "labels": labels, "msg": msg, "done": done, "can_train": can_train, "job": _train_job_state(),
+        "labels": labels, "msg": msg, "done": done, "can_train": can_train, "has_gpu": has_gpu, "job": _train_job_state(),
         "gap_metrics": gap_metrics,
         "gap_min": {"videos": det_gaps.GAP_MIN_VIDEOS, "seconds": det_gaps.GAP_MIN_SECONDS}})
 

@@ -27,6 +27,7 @@ from app.ingest.runner import import_all
 from app.picker import pick_next
 from app.resolve.runner import resolve_pending
 from app.ytmusic import client
+from app.web.nav import method_label
 from app.db.models import tier_label  # noqa: E402
 from app.web.nav import kind_label, ui_frame  # noqa: E402
 from app import item_dates, review_pool  # noqa: E402
@@ -88,7 +89,8 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
     with get_session() as s:
         data = analytics.dashboard_data(s, filters)
         sources = s.scalars(select(SourceFile)).all()
-        ytm = client.is_configured()
+        data["res_method"] = [[method_label(k), c] for k, c in data.get("res_method", [])]
+        ytm = client.connection_health()  # the live check, like Review (CLAUDE.md invariant 3), not "a login file exists"
         # The current filters as a query string, for "Review the N still waiting" (Review
         # takes the same filters) and the date presets.
         fq = urlencode({k: v for k, v in request.query_params.items() if k != "msg" and v})
@@ -101,7 +103,7 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
         return TEMPLATES.TemplateResponse(
             request, "dashboard.html",
             {"data": data, "stats": data["stats"], "msg": msg, "fq": fq, "date_presets": date_presets,
-             "sources": sources, "ytm_configured": ytm, "worker": workers.status()},
+             "sources": sources, "ytm": ytm, "worker": workers.status()},
         )
 
 

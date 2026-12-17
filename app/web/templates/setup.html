@@ -101,7 +101,7 @@
     <form method="post" action="/setup/source/add#sources" enctype="multipart/form-data" class="row add-source" data-busy="Importing…">
       <input type="text" name="name" placeholder="Name, e.g. LINE 2027 export" required>
       <select name="kind">{% for k, label in KINDS.items() %}<option value="{{ k }}">{{ label }} ({{ ".md" if k == "obsidian" else ".txt" }})</option>{% endfor %}</select>
-      <input type="file" name="file" required>
+      <label class="btn file-btn file-pick"><span data-file-name>Choose file…</span><input type="file" name="file" required></label>
       <button class="primary" type="submit">Add source</button>
     </form>
   </div>

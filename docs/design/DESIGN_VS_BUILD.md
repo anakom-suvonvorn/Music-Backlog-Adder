@@ -1,6 +1,6 @@
 # Design vs build: where the rebuilt pages differ from the Figma board
 
-_Last updated: 2026-12-16. Checked page by page: each Figma frame (file `mtZNsnFoRuCnoHMGYUnEz1`, page "Step 2: site look")
+_Last updated: 2026-12-17 (fixes applied; see "Status" below)._ Originally checked 2026-12-16. Checked page by page: each Figma frame (file `mtZNsnFoRuCnoHMGYUnEz1`, page "Step 2: site look")
 next to the built page in the preview copy (`scripts/run_preview.py` on 8079, and `scripts/run_preview_connected.py` on 8080,
 which pretends YouTube Music is connected so the full Review layout shows). 1366 px wide, Lime dark (the preview copy's theme)._
 
@@ -10,6 +10,18 @@ better. **Your call** = either is reasonable; my lean is given.
 Overall: most pages match their design closely (Review single-song, Dashboard layout and filters, bin pages, Train, labelling,
 Setup tabs, Preferences, Multi-song runs, run details, History, Logs, AI activity). The real gaps are the multi-song "search and add",
 the Tags page, a few counts that disagree, and internal names showing where plain words should be.
+
+## Status (2026-12-17, owner's answers)
+
+- **Done:** 1 (searched songs are real cards, with a note), 2 (one shared list of found-by names; only `oembed` -> "video title"
+  and `text` -> "your note" really change, plus Dashboard now says the same words as Review), 3 + 4 (Tags: readable rows with
+  the full description, click a name/description to edit, saves on click-away, aligned columns, "See songs" / "Review these";
+  stacks the description under the name whenever the list is narrow), 9 (gap model "trained 5 Nov 2026, 17:53"),
+  10 (Retrain greyed out without an NVIDIA card; the button size difference was a site-wide CSS bug, B36), 11 (add-source on
+  one line, equal heights, two tidy rows when narrow), the Dashboard banner (B37).
+- **Waiting on the owner:** 5 Manual bin: a third tab "Couldn't open" on the Manual bin page; 6 Do later: show the 33
+  finished-before-B31 entries, then close them; 7 Explore: readable item names.
+- **Dropped:** 8 the odds donut (all "Others" is expected while every chance is under 1%).
 
 ## The ones worth fixing
 

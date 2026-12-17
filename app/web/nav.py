@@ -31,6 +31,18 @@ KIND_LABELS = {"yt_video": "YouTube video", "yt_shorts": "YouTube short", "yt_mu
                "spotify": "Spotify", "other": "Link"}
 
 
+# How a song was found (Song.resolution_method) in words: one list for Review and the Dashboard.
+METHOD_LABELS = {"shazam": "Shazam", "oembed": "video title", "ig_caption": "reel caption", "text": "your note",
+                 "chapters": "video chapters", "description": "video description", "comment": "comments",
+                 "multisong": "multi-song finder", "variant_original": "original of a remix", "spotify": "Spotify link",
+                 "manual": "you searched", "llm": "AI helper", "ocr": "on-screen text", "title": "title",
+                 "link": "link", "search": "search"}
+
+
+def method_label(method: str | None) -> str:
+    return METHOD_LABELS.get(method or "", (method or "found").replace("_", " "))
+
+
 def kind_label(kind: str | None) -> str:
     return KIND_LABELS.get(kind or "", (kind or "item").replace("_", " "))
 

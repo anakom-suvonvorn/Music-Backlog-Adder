@@ -30,8 +30,8 @@
       <p class="muted">Spots videos with more than one song and guesses where the songs change, so the multi-song
         finder runs by itself and needs far fewer Shazam calls.</p></div>
     <form method="post" action="/train/retrain">
-      <button type="submit" {{ "disabled" if not can_train or busy }}
-              title="Rebuilds the model from everything labelled so far. Uses the graphics card, takes a while.">Retrain now</button>
+      <button type="submit" {{ "disabled" if not can_train or not has_gpu or busy }}
+              title="{{ 'Needs a computer with an NVIDIA graphics card' if not has_gpu else 'Rebuilds the model from everything labelled so far. Uses the graphics card, takes a while.' }}">Retrain now</button>
     </form>
     <a class="btn primary" href="/train/multisong" title="Label videos, with your last filters and order">Label videos</a>
   </div>
@@ -46,7 +46,9 @@
   {% endif %}
   <pre class="code job-log" id="jobLog" data-active="{{ 'yes' if busy else '' }}"{{ " hidden" if not job.tail }}>{{ job.tail }}</pre>
   {% if not can_train %}<p class="muted small">Training needs the separate training setup (see <code>requirements-train.txt</code>).
-    Labelling still works; the labels are used next time you train on a computer that has it.</p>{% endif %}
+    Labelling still works; the labels are used next time you train on a computer that has it.</p>
+  {% elif not has_gpu %}<p class="muted small">Can't retrain on this computer: it has no NVIDIA graphics card, and without one a retrain
+    would take many hours. Labelling still works; the labels are used next time you retrain on the laptop with the card.</p>{% endif %}
 
   <div class="model-box">
     {% if not metrics %}
@@ -100,7 +102,7 @@
     (you have {{ labels.with_gaps }} and {{ labels.gap_seconds|int }} s).</p>{% endif %}
   {% if gap_metrics %}
   <div class="model-box">
-    {% if gap_metrics.live %}<span class="label">Model in use · {{ gap_metrics.version }}</span>
+    {% if gap_metrics.live %}{% set v = gap_metrics.version or "" %}<span class="label">Model in use · {% if v[:5] == "gaps-" and v|length >= 18 %}trained {{ day(v[5:9] ~ "-" ~ v[9:11] ~ "-" ~ v[11:13]) }}, {{ v[14:16] }}:{{ v[16:18] }}{% else %}{{ v }}{% endif %}</span>
     {% else %}<p><b>Last training didn't go live:</b> {{ gap_metrics.why }}.</p>{% endif %}
     <p>On videos it never trained on: caught {{ pct(gap_metrics.gap_recall) }} of the no-music parts (across {{ gap_metrics.gap_videos }} videos),
       called {{ "%.1f"|format(gap_metrics.music_flagged * 100) }}% of music "no music", and would have skipped {{ gap_metrics.hit_windows_skipped }}

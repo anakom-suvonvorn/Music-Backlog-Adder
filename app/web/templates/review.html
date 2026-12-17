@@ -9,15 +9,12 @@
 {% set multi = force_multi or (card.songs | length) != 1 %}
 {% set in_rabbit = 'rabbit_hole' in card.bins %}
 {% set in_later = 'do_later' in card.bins %}
-{% set METHOD = {"shazam": "Shazam", "title": "title", "link": "link", "search": "search", "manual": "you searched",
-  "llm": "AI helper", "multisong": "multi-song finder", "ocr": "on-screen text", "comment": "comments", "chapters": "chapters", "description": "description"} %}
-
 {% macro hidden_common() -%}
 <input type="hidden" name="link_id" value="{{ link.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
 {%- endmacro %}
 
 {% macro sure(song) -%}
-<span class="mono muted sure">{{ METHOD.get(song.resolution_method, song.resolution_method or "found") }}{% if song.resolution_method != "manual" %} · {{ "%.0f"|format((song.confidence or 0) * 100) }}% sure{% endif %}</span>
+<span class="mono muted sure">{{ song.resolution_method|method }}{% if song.resolution_method != "manual" %} · {{ "%.0f"|format((song.confidence or 0) * 100) }}% sure{% endif %}</span>
 {%- endmacro %}
 
 {% macro saved_line(item, label="Already in") -%}
@@ -273,7 +270,7 @@
         <div class="row"><b>A song is missing?</b>
           {% if ytm_ok %}<button type="button" class="sm" id="addManualSlot">+ Search and add a song</button>
           {% else %}<span class="muted small">Reconnect YouTube Music in <a href="/setup#ytm">Setup</a> to search and add.</span>{% endif %}</div>
-        <p class="muted small">Each search opens a slot: pick a result, tick playlists. Add as many as you like.</p>
+        <p class="muted small">Search, then pick a result: it joins the list above as its own song, with playlists, Like and a note. Add as many as you like.</p>
         <div id="manualSongs"></div>
       </section>
 

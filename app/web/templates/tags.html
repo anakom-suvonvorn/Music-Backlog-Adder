@@ -11,7 +11,7 @@
 {% block main_class %} split-scroll{% endblock %}
 {% block body %}
 <div class="page-head"><h1>Tags</h1></div>
-<p class="lead">Renaming a tag changes it everywhere it is used. Deleting one takes it off everything.</p>
+<p class="lead">Click a name or description to change it; it saves when you click away (Esc cancels). Renaming a tag changes it everywhere it is used. Deleting one takes it off everything.</p>
 {{ m.notice(msg, err) }}
 
 <div class="cols two tag-kinds">
@@ -25,19 +25,22 @@
       <input type="text" name="description" placeholder="What it means (optional)" class="grow">
       <button class="primary" type="submit">Add</button>
     </form>
-    <div class="list">
+    <div class="list tag-list">
       {% for t in k.tags %}{% set n = k.used.get(t.id, 0) %}
-      <form method="post" action="/tags/edit" class="item tag-row">
-        <input type="hidden" name="kind" value="{{ k.kind }}">
-        <input type="hidden" name="tag_id" value="{{ t.id }}">
-        <input type="text" name="name" value="{{ t.name }}" required aria-label="Name" class="tag-name">
-        <input type="text" name="description" value="{{ t.description or '' }}" placeholder="What it means (optional)" aria-label="What it means" class="grow">
-        {% if k.kind == "reject" and n %}<a class="used" href="/rejected?tag={{ t.id }}">{{ n }} song{{ "" if n == 1 else "s" }}</a>
-        {% else %}<span class="used muted">{{ n }} {{ i.what }}{{ "" if n == 1 else "s" }}</span>{% endif %}
-        <button type="submit" class="sm">Save</button>
-        <button type="submit" class="link danger" formaction="/tags/delete"
-                data-confirm-click="Delete the tag &quot;{{ t.name }}&quot;? It comes off {{ n }} {{ i.what }}{{ '' if n == 1 else 's' }}.">Delete</button>
-      </form>
+      <div class="tag-row" data-tag="{{ t.id }}" data-kind="{{ k.kind }}">
+        <div class="tag-name"><span class="edit-me" tabindex="0" role="button" title="Click to rename" data-field="name"
+             data-value="{{ t.name }}">{{ t.name }}</span><span class="saved small"></span></div>
+        <div class="tag-desc edit-me{{ ' empty' if not t.description }}" tabindex="0" role="button" title="Click to edit"
+             data-field="description" data-value="{{ t.description or '' }}">{{ t.description or "No description yet (click to add one)" }}</div>
+        <span class="used muted">{{ n }} {{ i.what }}{{ "" if n == 1 else "s" }}</span>
+        <span class="go">{% if n and k.kind == "reject" %}<a href="/rejected?tag={{ t.id }}">See songs</a>
+          {% elif n %}<a href="/review?tag={{ t.id }}" title="Opens Review with only this tag ticked in Choose what to review">Review these</a>{% endif %}</span>
+        <form method="post" action="/tags/delete" class="del">
+          <input type="hidden" name="kind" value="{{ k.kind }}"><input type="hidden" name="tag_id" value="{{ t.id }}">
+          <button type="submit" class="link danger"
+                  data-confirm-click="Delete the tag &quot;{{ t.name }}&quot;? It comes off {{ n }} {{ i.what }}{{ '' if n == 1 else 's' }}.">Delete</button>
+        </form>
+      </div>
       {% else %}
       <div class="empty">{{ i.empty }}</div>
       {% endfor %}
@@ -46,3 +49,4 @@
   {% endfor %}
 </div>
 {% endblock %}
+{% block scripts %}<script type="module" src="/static/js/pages/tags.js"></script>{% endblock %}

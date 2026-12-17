@@ -507,7 +507,7 @@ def resolve_item(s: Session, link_id: int, form, op: str | None = None) -> dict:
 def _add_manual_songs(s: Session, link: Link, form, out: dict, op: str | None = None) -> None:
     """Create + add the songs the user found via the live manual search. Each finalized
     search slot i contributes m_vid_<i>, m_title_<i>, m_artist_<i>, m_add_<i> (playlist
-    ids), m_like_<i>. m_indices lists the active slot indices. Outcomes go into `out`."""
+    ids), m_like_<i>, m_note_<i>. m_indices lists the active slot indices. Outcomes go into `out`."""
     created = 0
     indices = [x for x in (form.get("m_indices") or "").split(",") if x.strip().isdigit()]
     for i in indices:
@@ -519,7 +519,8 @@ def _add_manual_songs(s: Session, link: Link, form, out: dict, op: str | None = 
         song = Song(title=title, artist=artist, status="resolved", confidence=1.0,
                     resolution_method="manual", ytmusic_video_id=vid,
                     ytmusic_url=(f"https://music.youtube.com/watch?v={vid}" if vid else None),
-                    mention_count=link.times_mentioned)
+                    mention_count=link.times_mentioned,
+                    user_note=(form.get(f"m_note_{i}") or "").strip() or None)
         s.add(song)
         s.flush()
         s.add(LinkSong(link_id=link.id, song_id=song.id))

@@ -163,12 +163,30 @@ label.fbtn input { margin: 0; }
 .tag-kinds h2 .count { font: 0.8125rem "JetBrains Mono", monospace; color: var(--muted); font-weight: 400; }
 .tag-add { gap: 0.4rem; margin: 0.75rem 0; flex-wrap: nowrap; }
 .tag-add input[name=name] { width: 11rem; flex: none; }
-.tag-row { gap: 0.4rem; padding: 0.4rem 0.6rem; flex-wrap: nowrap; }
-.tag-row input { min-width: 0; }
-.tag-row .tag-name { width: 13rem; flex: none; font-weight: 600; }
-.tag-row .used { font-size: 0.75rem; white-space: nowrap; width: 4.5rem; text-align: right; flex: none; }
+/* One row per tag: fixed columns, so the count, link and Delete line up whatever the description's length. */
+.tag-row { display: grid; grid-template-columns: 12rem minmax(0, 1fr) 4.75rem 6.5rem 3.5rem; gap: 0.4rem 0.9rem;
+  align-items: start; padding: 0.6rem 0.6rem; border-bottom: 1px solid var(--line); }
+.tag-row:last-child { border-bottom: 0; }
+.tag-row .tag-name { font-weight: 600; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+.tag-row .tag-desc { color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
+.tag-row .tag-desc.empty { color: var(--muted); font-style: italic; }
+.tag-row .edit-me { cursor: text; border-radius: 0.3rem; padding: 0.1rem 0.3rem; margin: -0.1rem -0.3rem; }
+.tag-row .edit-me:hover, .tag-row .edit-me:focus-visible { background: var(--raised); outline: none; }
+.tag-row input, .tag-row textarea { width: 100%; min-width: 0; font: inherit; }
+.tag-row textarea { resize: vertical; min-height: 2.6rem; line-height: 1.45; }
+.tag-row .used, .tag-row .go { font-size: 0.8125rem; white-space: nowrap; text-align: right; padding-top: 0.1rem; }
+.tag-row .del { text-align: right; padding-top: 0.05rem; }
+.tag-row .saved { min-width: 0; }
 @media (max-width: 1700px) { .cols.two.tag-kinds { grid-template-columns: 1fr; } }
-@media (max-width: 980px) { .tag-row, .tag-add { flex-wrap: wrap; } .tag-row .tag-name, .tag-add input[name=name] { width: 100%; } }
+@media (max-width: 980px) { .tag-add { flex-wrap: wrap; } .tag-add input[name=name] { width: 100%; } }
+/* When the list itself is narrow (a phone, or the two lists side by side on a wide screen), the
+   description goes under the name at full width instead of being squeezed into a thin column. */
+.tag-kinds > .panel { container-type: inline-size; }
+@container (max-width: 46rem) {
+  .tag-row { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name used go del" "desc desc desc desc"; }
+  .tag-row .tag-name { grid-area: name; } .tag-row .tag-desc { grid-area: desc; } .tag-row .used { grid-area: used; }
+  .tag-row .go { grid-area: go; } .tag-row .del { grid-area: del; }
+}
 /* Multi-song runs */
 .runs .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .runs .run-label { color: var(--text); }
@@ -300,8 +318,17 @@ dl.facts dd.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-ori
 .auth-mode code { font-size: 0.6875rem; color: var(--muted); }
 .file-btn { position: relative; overflow: hidden; cursor: pointer; }
 .file-btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.add-source { gap: 0.5rem; flex-wrap: wrap; }
-.add-source input[type=text] { width: 14rem; }
+/* Add a new source: name | format | file | Add on one line; two tidy rows when narrow, one column on phones. */
+.add-source { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(11rem, 17rem) minmax(8rem, 1fr) auto;
+  gap: 0.5rem; align-items: stretch; }
+.add-source > * { width: 100%; min-width: 0; margin: 0; }
+.add-source .file-pick { display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.add-source .file-pick span { overflow: hidden; text-overflow: ellipsis; }
+.add-source .file-pick.picked { color: var(--text); }
+.add-source button { width: auto; }
+@media (max-width: 980px) { .add-source { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .add-source button { justify-self: start; } }
+@media (max-width: 560px) { .add-source { grid-template-columns: minmax(0, 1fr); } }
 .plain-list .item { padding: 0.6rem 0.2rem; }
 .pl-search { width: 100%; max-width: 20rem; margin: 0.3rem 0 0.5rem; }
 .pl-list { max-height: 20rem; overflow: auto; display: grid; gap: 0.2rem; margin-bottom: 0.7rem; }
@@ -514,7 +541,7 @@ yt-player.open .yt-video { height: auto; aspect-ratio: 16 / 9; margin-top: 0.5re
 .song-acts input[type=text] { min-width: 8rem; }
 .like-chip { padding: 0.3rem 0.85rem; }
 .slot .res { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.6rem; }
-.slot .chosen { margin-top: 0.6rem; }
+.slot { margin-top: 0.6rem; }
 .not-found h3 { margin: 0 0 0.5rem; }
 .nf-row { gap: 0.6rem; padding: 0.5rem 0; align-items: center; }
 .nf-row + .nf-row { border-top: 1px solid var(--line); }

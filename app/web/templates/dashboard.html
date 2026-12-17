@@ -13,7 +13,7 @@
 {% set kinds, statuses, methods, srcs = {"": "any"}, {"": "any"}, {"": "any"}, {"": "any"} %}
 {% for k in fo.kinds %}{% set _ = kinds.update({k: k|kind}) %}{% endfor %}
 {% for k in fo.statuses %}{% set _ = statuses.update({k: STATUS.get(k, k)}) %}{% endfor %}
-{% for k in fo.methods %}{% set _ = methods.update({k: k}) %}{% endfor %}
+{% for k in fo.methods %}{% set _ = methods.update({k: k|method}) %}{% endfor %}
 {% for o in fo.sources %}{% set _ = srcs.update({o.id|string: o.name}) %}{% endfor %}
 {% block title %}Dashboard{% endblock %}
 {% block body %}
@@ -24,9 +24,11 @@
     Song finder: {{ "{:,}".format(stats.pending) ~ " items to look up" if stats.pending else "nothing to look up" }}</span>
 </div>
 {% if msg %}<p class="notice">{{ msg }}</p>{% endif %}
-{% if not ytm_configured %}
+{% if ytm.transient %}
+<p class="notice warn">Can't reach YouTube Music right now (a network hiccup, not your login). <span class="more">The app keeps trying; reload in a moment.</span></p>
+{% elif not ytm.ok %}
 <p class="notice warn">YouTube Music isn't connected, so searching, spotting songs you already have and adding are off.
-  <a href="/setup#ytm">Set it up</a></p>
+  <a href="/setup#ytm">Reconnect in Setup</a></p>
 {% endif %}
 
 <div class="dash-stats">
@@ -126,7 +128,7 @@
           <td class="num mono">{{ r.m }}</td>
           <td class="mono" title="{{ r.first }}">{{ r.first[:10] or "—" }}</td>
           <td class="cut-s" title="{{ r.sources|join(', ') }}">{{ r.sources|join(", ") or "—" }}</td>
-          <td>{{ r.method }}</td>
+          <td>{{ r.method|method if r.method != "—" else "—" }}</td>
           <td><span class="pill {{ tone }}" title="Finder status: {{ STATUS.get(r.status, r.status) }}">{{ where }}</span></td>
           <td class="act"><a href="{{ url }}">{{ act }} →</a></td>
         </tr>

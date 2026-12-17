@@ -265,73 +265,76 @@ if (D) {
   $("#srcAddBoth")?.addEventListener("click", () => sendSong("maForm", D.source_video));
   $("#srcReplace")?.addEventListener("click", () => sendSong("mrForm", D.source_video));
 
-  // ---- Multi-song: search slots for missing songs -------------------------------------------
+  // ---- Multi-song: songs you search for and add -------------------------------------------------
+  // The search runs in "A song is missing?"; picking a result adds a song card to the list, like the
+  // detected songs (number, player, playlists, Like, Remove, note). Its fields are m_*_<i>; the
+  // active indices travel in m_indices.
   const wrap = $("#manualSongs"), indices = /** @type {HTMLInputElement | null} */ ($("#m_indices"));
   const active = new Set();
   const sync = () => { if (indices) indices.value = [...active].join(","); };
+  const renumber = () => { let n = 0; document.querySelectorAll("#resolveForm .song-card .num").forEach((el) => { el.textContent = String(++n); }); };
   let counter = 0;
-  /** @param {string} [prefill] */
+  /** A song card for a picked result, placed after the other songs. @param {any} m */
+  function addCard(m) {
+    const i = counter++;
+    const already = new Set((m.already_in || []).map((/** @type {any} */ p) => p.id));
+    const chips = D.playlists.map((/** @type {any} */ p, /** @type {number} */ n) =>
+      `<label class="pchip${n >= 3 ? " extra" : ""}"><input type="checkbox" name="m_add_${i}" value="${p.id}"${already.has(p.id) ? " checked" : ""}>${esc(p.name)}</label>`).join("");
+    const extra = D.playlists.length - 3;
+    const card = document.createElement("section");
+    card.className = "panel song-card added-card";
+    card.innerHTML = `<div class="song-line"><span class="num"></span><span class="song-title">${esc(m.title)}</span><span class="song-artist">${esc(m.artist || "")}</span>`
+      + `<span class="mono muted sure">you searched</span><span class="grow"></span><span class="chip you-added">You added</span></div>`
+      + `<div class="song-body">`
+      + (m.videoId ? `<yt-player video="${esc(m.videoId)}"></yt-player>` : "")
+      + `<input type="hidden" name="m_vid_${i}" value="${esc(m.videoId || "")}"><input type="hidden" name="m_title_${i}" value="${esc(m.title || "")}">`
+      + `<input type="hidden" name="m_artist_${i}" value="${esc(m.artist || "")}">`
+      + (already.size ? `<p class="good-text small">already in: ${esc((m.already_in || []).map((/** @type {any} */ p) => p.name).join(", "))} (stays there)</p>` : "")
+      + `<div class="pl-chips"><span class="muted">Add to:</span>${chips}`
+      + (extra > 0 ? `<button type="button" class="link more-pl" data-more="+ ${extra} more" data-less="… all ${D.playlists.length} · Show fewer">+ ${extra} more</button>` : "") + `</div>`
+      + `<div class="row nowrap song-acts"><span class="slot-like"><label class="pchip like-chip"><input type="checkbox" name="m_like_${i}" value="1">Like</label></span>`
+      + `<button type="button" class="sm ghost rm" title="Takes it out of the list">Remove (takes it out of the list)</button>`
+      + `<input type="text" name="m_note_${i}" placeholder="Note for this song (optional)" class="grow"></div></div>`;
+    const anchor = document.querySelector("#resolveForm .not-found") || document.querySelector("#resolveForm .missing");
+    anchor?.before(card);
+    active.add(i); sync(); renumber();
+    $(".rm", card)?.addEventListener("click", () => { active.delete(i); sync(); card.remove(); renumber(); });
+    if (m.videoId) {   // don't offer Like for something already liked
+      fetch("/review/like-status?vids=" + encodeURIComponent(m.videoId)).then((r) => r.json()).then((d) => {
+        const box = $(".slot-like", card);
+        if (box && (d.ratings || {})[m.videoId] === "like") box.innerHTML = '<span class="liked-badge sm">Liked</span>';
+      }).catch(() => {});
+    }
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    return card;
+  }
+  /** A search box inside "A song is missing?"; picking a result turns into a card. @param {string} [prefill] */
   function makeSlot(prefill) {
     if (!wrap) return null;
-    const i = counter++;
-    const slot = document.createElement("section");
-    slot.className = "panel song-card slot";
-    slot.innerHTML = `<div class="row nowrap"><span class="num">+</span><input type="search" class="q grow" placeholder="Song title and artist">`
-      + `<button type="button" class="primary sm go">Search</button><button type="button" class="sm ghost rm">Remove</button></div>`
-      + `<div class="res"></div><div class="chosen" hidden></div>`;
+    const slot = document.createElement("div");
+    slot.className = "slot";
+    slot.innerHTML = `<div class="row nowrap"><input type="search" class="q grow" placeholder="Song title and artist">`
+      + `<button type="button" class="primary sm go">Search</button><button type="button" class="sm ghost rm">Cancel</button></div>`
+      + `<div class="res"></div>`;
     wrap.appendChild(slot);
-    const q = /** @type {HTMLInputElement} */ ($(".q", slot)), res = /** @type {HTMLElement} */ ($(".res", slot)), chosen = /** @type {HTMLElement} */ ($(".chosen", slot));
-    /** @type {any} */ let last = null;
-    const clear = () => { chosen.innerHTML = ""; chosen.hidden = true; active.delete(i); sync(); };
+    const q = /** @type {HTMLInputElement} */ ($(".q", slot)), res = /** @type {HTMLElement} */ ($(".res", slot));
     const run = async () => {
-      clear(); res.innerHTML = '<p class="muted small">Searching…</p>';
-      last = await search(q.value);
-      drawResults(res, last, [["pick", "Use this one"]], choose);
+      res.innerHTML = '<p class="muted small">Searching…</p>';
+      drawResults(res, await search(q.value), [["pick", "Use this one"]], (/** @type {any} */ m) => { slot.remove(); addCard(m); });
     };
-    /** @param {any} m */
-    function choose(m) {
-      res.innerHTML = "";
-      const already = new Set((m.already_in || []).map((/** @type {any} */ p) => p.id));
-      const chips = D.playlists.map((/** @type {any} */ p, /** @type {number} */ n) =>
-        `<label class="pchip${n >= 3 ? " extra" : ""}"><input type="checkbox" name="m_add_${i}" value="${p.id}"${already.has(p.id) ? " checked" : ""}>${esc(p.name)}</label>`).join("");
-      const extra = D.playlists.length - 3;
-      chosen.innerHTML = `<div class="song-line"><span class="song-title">${esc(m.title)}</span><span class="song-artist">${esc(m.artist || "")}</span>`
-        + `<span class="mono muted sure">you searched</span><span class="grow"></span><span class="chip you-added">You added</span></div>`
-        + (m.videoId ? `<yt-player video="${esc(m.videoId)}"></yt-player>` : "")
-        + `<input type="hidden" name="m_vid_${i}" value="${esc(m.videoId || "")}"><input type="hidden" name="m_title_${i}" value="${esc(m.title || "")}">`
-        + `<input type="hidden" name="m_artist_${i}" value="${esc(m.artist || "")}">`
-        + (already.size ? `<p class="good-text small">already in: ${esc((m.already_in || []).map((/** @type {any} */ p) => p.name).join(", "))} (stays there)</p>` : "")
-        + `<div class="pl-chips"><span class="muted">Add to:</span>${chips}`
-        + (extra > 0 ? `<button type="button" class="link more-pl" data-more="+ ${extra} more" data-less="… all ${D.playlists.length} · Show fewer">+ ${extra} more</button>` : "") + `</div>`
-        + `<div class="row song-acts"><span class="slot-like"><label class="pchip like-chip"><input type="checkbox" name="m_like_${i}" value="1">Like</label></span>`
-        + (last ? `<button type="button" class="sm ghost back">Back to results</button>` : "") + `</div>`;
-      chosen.hidden = false;
-      active.add(i); sync();
-      $(".back", chosen)?.addEventListener("click", () => { clear(); drawResults(res, last, [["pick", "Use this one"]], choose); });
-      if (m.videoId) {   // don't offer Like for something already liked
-        fetch("/review/like-status?vids=" + encodeURIComponent(m.videoId)).then((r) => r.json()).then((d) => {
-          const box = $(".slot-like", chosen);
-          if (box && (d.ratings || {})[m.videoId] === "like") box.innerHTML = '<span class="liked-badge sm">Liked</span>';
-        }).catch(() => {});
-      }
-    }
     $(".go", slot)?.addEventListener("click", run);
-    $(".rm", slot)?.addEventListener("click", () => { active.delete(i); sync(); slot.remove(); });
+    $(".rm", slot)?.addEventListener("click", () => slot.remove());
     q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } });
     if (prefill) { q.value = prefill; run(); }
     q.focus();
-    return { slot, q, choose };
+    return slot;
   }
   $("#addManualSlot")?.addEventListener("click", () => makeSlot());
   document.querySelectorAll("[data-search-for]").forEach((b) => b.addEventListener("click", () => {
-    makeSlot(/** @type {HTMLElement} */ (b).dataset.searchFor)?.slot.scrollIntoView({ behavior: "smooth", block: "center" });
+    makeSlot(/** @type {HTMLElement} */ (b).dataset.searchFor)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }));
   $("#srcToSlot")?.addEventListener("click", () => {
-    const s = makeSlot();
-    if (!s) return;
-    s.q.value = D.source_video.title || "";
-    s.choose(D.source_video);
-    s.slot.scrollIntoView({ behavior: "smooth", block: "center" });
+    addCard(D.source_video);
     /** @type {HTMLElement} */ ($("#srcActions")).hidden = true;
   });
 

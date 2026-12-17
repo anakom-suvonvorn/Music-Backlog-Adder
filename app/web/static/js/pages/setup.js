@@ -143,3 +143,13 @@ document.getElementById("addPass")?.addEventListener("click", () => {
   passes.append(row);
   savePasses();
 });
+
+// ---- "Add a new source": the file button shows the picked file's name ----------------------
+document.querySelectorAll(".file-pick input[type=file]").forEach((inp) => inp.addEventListener("change", () => {
+  const f = /** @type {HTMLInputElement} */ (inp).files?.[0];
+  const label = /** @type {HTMLElement} */ (inp.closest(".file-pick"));
+  const span = /** @type {HTMLElement} */ (label.querySelector("[data-file-name]"));
+  span.textContent = f ? f.name : "Choose file…";
+  label.classList.toggle("picked", !!f);
+  label.title = f ? f.name : "";
+}));
