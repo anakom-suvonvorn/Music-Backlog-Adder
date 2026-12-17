@@ -4,6 +4,7 @@
 {% extends "base.html" %}
 {% import "_ui/filters.html" as f %}
 {% from "_ui/item.html" import kind_pill %}
+{% from "_ui/icons.html" import open_link %}
 {% set ex = data.explore %}
 {% set fl = data.filters %}
 {% set fo = data.filter_options %}
@@ -123,7 +124,7 @@
         {% elif r.state == "added" %}{% set where, tone, act, url = "Added", "good", "Open", "/review?force=1&link_id=" ~ r.id %}
         {% else %}{% set where, tone, act, url = "Decided", "muted", "Open", "/review?force=1&link_id=" ~ r.id %}{% endif %}
         <tr>
-          <td class="cut" title="{{ r.t }}">{{ r.t }}</td>
+          <td class="item-cell"><div class="row nowrap"><span class="cut-text" title="{{ r.t }}">{% if r.text and r.own %}"{{ r.t }}"{% else %}{{ r.t }}{% endif %}</span>{% if r.u %}{{ open_link(r.u) }}{% endif %}</div></td>
           <td>{{ kind_pill(r.k) }}</td>
           <td class="num mono">{{ r.m }}</td>
           <td class="mono" title="{{ r.first }}">{{ r.first[:10] or "—" }}</td>

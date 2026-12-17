@@ -19,8 +19,13 @@ the Tags page, a few counts that disagree, and internal names showing where plai
   stacks the description under the name whenever the list is narrow), 9 (gap model "trained 5 Nov 2026, 17:53"),
   10 (Retrain greyed out without an NVIDIA card; the button size difference was a site-wide CSS bug, B36), 11 (add-source on
   one line, equal heights, two tidy rows when narrow), the Dashboard banner (B37).
-- **Waiting on the owner:** 5 Manual bin: a third tab "Couldn't open" on the Manual bin page; 6 Do later: show the 33
-  finished-before-B31 entries, then close them; 7 Explore: readable item names.
+- **Done 2026-12-17 (later):** 5 Manual bin "Couldn't open · 520" tab (header 1,391 = Review these 1391); 7 Explore: readable
+  item names (as the bin pages, `items.item_title`; never-opened links shortened to `instagram.com/p/…`) + a link icon on every row;
+  Do later rows Review has nothing left for get a "Nothing left to review" pill. Tags lists scroll on their own again on wide
+  screens (class clash with Review's `.tag-list`; the Tags page list is now `.tag-rows`).
+- **Open (owner decides):** the 33 Do-later entries with nothing left to review: 32 of them have labelling data, so they were most
+  likely filed by the labelling page's own Do later button ("mark the songs later"), not for review. Not closed. Better fix: give
+  the labelling page its own "label later" list instead of sharing the review bin.
 - **Dropped:** 8 the odds donut (all "Others" is expected while every chance is under 1%).
 
 ## The ones worth fixing

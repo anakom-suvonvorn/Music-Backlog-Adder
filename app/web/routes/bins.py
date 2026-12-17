@@ -46,11 +46,14 @@ def manual_bin(request: Request, tab: str = "retryable", page: int = 1, msg: str
         retry_q = select(Link).where(Link.fetch_status == "needs_manual",
                                      Link.resolution_exhausted.is_(False))
         exh_q = select(Link).where(Link.resolution_exhausted.is_(True))
+        # Links the app couldn't open at all. Review's "Manual bin" includes them, so they get a tab
+        # here too; otherwise "Review these N" counted items this page never showed.
+        failed_q = select(Link).where(Link.fetch_status == "failed", Link.resolution_exhausted.is_(False))
         retry_total = s.scalar(select(func.count()).select_from(retry_q.subquery()))
         exh_total = s.scalar(select(func.count()).select_from(exh_q.subquery()))
+        failed_total = s.scalar(select(func.count()).select_from(failed_q.subquery()))
 
-        active_q = exh_q if tab == "exhausted" else retry_q
-        total = exh_total if tab == "exhausted" else retry_total
+        active_q, total = {"exhausted": (exh_q, exh_total), "failed": (failed_q, failed_total)}.get(tab, (retry_q, retry_total))
         pg = paging.paginate(total, page)
         items = s.scalars(
             active_q.order_by(Link.times_mentioned.desc(), Link.id)
@@ -60,7 +63,7 @@ def manual_bin(request: Request, tab: str = "retryable", page: int = 1, msg: str
         return TEMPLATES.TemplateResponse(
             request, "manual.html",
             {"review_n": review_pool.count(s, review_pool.parse("bin=" + ("manual"))), "items": items, "views": item_views(s, list(items)), "pg": pg, "tab": tab, "msg": msg,
-             "retry_total": retry_total, "exh_total": exh_total},
+             "retry_total": retry_total, "exh_total": exh_total, "failed_total": failed_total},
         )
 
 
@@ -171,7 +174,10 @@ def bins_page(request: Request, tab: str = "do_later", page: int = 1):
         ).all()
         from app.web.items import item_views
         views = item_views(s, [lk for _, lk in rows])
-        items = [{"bin": b, "link": lk, "v": views[lk.id]} for b, lk in rows]
+        # Do later only: rows Review has nothing left to show for (finished before B31 closed them
+        # automatically), so "Review these N" being smaller than the list makes sense.
+        done = {lk.id for _, lk in rows if kind == "do_later" and not review.still_in_review(s, lk.id)}
+        items = [{"bin": b, "link": lk, "v": views[lk.id], "done": lk.id in done} for b, lk in rows]
         return TEMPLATES.TemplateResponse(request, "bins.html", {"review_n": review_pool.count(s, review_pool.parse("bin=" + ("rabbit_hole" if tab == "rabbit_hole" else "do_later"))), 
             "items": items, "pg": pg, "tab": kind,
             "do_later_total": do_later_total, "rabbit_total": rabbit_total})

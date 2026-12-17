@@ -23,6 +23,7 @@
   <div class="item">
     {{ kind_pill(it.link.kind) }}
     {{ item_main(it.v, it.bin.note) }}
+    {% if it.done %}<span class="pill muted" title="Every song on it is decided, so Review has nothing to show. Remove it, or leave it.">Nothing left to review</span>{% endif %}
     {{ when("In " ~ name ~ " since", it.bin.created_at.strftime("%d %b %Y").lstrip("0")) }}
     <div class="acts">
       <a class="btn" href="/review?link_id={{ it.link.id }}">Review</a>

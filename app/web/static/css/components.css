@@ -366,6 +366,9 @@ h3.over { font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercas
 .explore-table { max-height: 34rem; overflow: auto; }
 .explore-table thead th { position: sticky; top: 0; z-index: 1; background: var(--raised); }
 .explore-table td.cut { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explore-table td.item-cell { max-width: 22rem; }
+.explore-table td.item-cell .row { gap: 0.35rem; }
+.explore-table td.item-cell .cut-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .explore-table td.cut-s { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .explore-table td.act { text-align: right; white-space: nowrap; }
 .explore-table td.mono { font: 0.8125rem "JetBrains Mono", monospace; }

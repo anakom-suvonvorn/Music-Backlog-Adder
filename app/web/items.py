@@ -12,6 +12,38 @@ from app import item_dates
 from app.db.models import Link, RawMention, SourceFile
 
 
+def _short_url(url: str | None) -> str:
+    """A link the app never opened, shortened to read: "instagram.com/p/ABCdefGHijk"."""
+    if not url:
+        return ""
+    for p in ("https://", "http://", "www."):
+        url = url.removeprefix(p)
+    return url.split("?")[0].rstrip("/")
+
+
+def item_title(lk: Link, meta: dict | None = None) -> tuple[str, str]:
+    """(title, channel) for an item as people read it: the video's title, "Reel by @account" for
+    Instagram, the note's text, and only as a last resort the link itself. Bin pages and Explore."""
+    if meta is None:
+        try:
+            meta = json.loads(lk.metadata_json or "{}") or {}
+        except ValueError:
+            meta = {}
+    title = (meta.get("title") or "").strip()
+    channel = meta.get("channel") or meta.get("uploader") or ""
+    if not title or title.startswith("Video by "):
+        # Instagram titles are "Video by <account>": "Reel by <account>" reads better, and then
+        # the account needn't be repeated under it.
+        who = meta.get("uploader") or meta.get("channel") or title.removeprefix("Video by ")
+        at = "" if " " in who else "@"
+        title = (f"Reel by {at}{who}" if lk.kind == "ig_reel" and who else
+                 f"Post by {at}{who}" if lk.kind == "ig_post" and who else
+                 lk.text_key or _short_url(lk.canonical_url) or "Untitled")
+        if who:
+            channel = ""
+    return title, channel
+
+
 def item_views(s: Session, links: list[Link]) -> dict[int, dict]:
     """{link_id: {title, channel, url, kind, sent, first_sent, sources}} for the given items,
     in three queries whatever the number of items."""
@@ -34,18 +66,7 @@ def item_views(s: Session, links: list[Link]) -> dict[int, dict]:
                 meta = json.loads(lk.metadata_json) or {}
             except ValueError:
                 meta = {}
-        title = (meta.get("title") or "").strip()
-        channel = meta.get("channel") or meta.get("uploader") or ""
-        if not title or title.startswith("Video by "):
-            # Instagram titles are "Video by <account>": "Reel by <account>" reads better, and then
-            # the account needn't be repeated under it.
-            who = meta.get("uploader") or meta.get("channel") or title.removeprefix("Video by ")
-            at = "" if " " in who else "@"
-            title = (f"Reel by {at}{who}" if lk.kind == "ig_reel" and who else
-                     f"Post by {at}{who}" if lk.kind == "ig_post" and who else
-                     lk.text_key or lk.canonical_url or "Untitled")
-            if who:
-                channel = ""
+        title, channel = item_title(lk, meta)
         when = first.get(lk.id)
         out[lk.id] = {
             "title": title, "channel": channel,

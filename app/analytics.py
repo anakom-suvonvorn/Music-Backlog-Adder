@@ -213,8 +213,8 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
 
     items = []
     for lk in links:
-        label = title_map.get(lk.id) or (
-            (lk.text_key or lk.canonical_url or "").strip()[:100] or f"[{lk.kind}]")
+        from app.web.items import item_title  # readable name, same as the bin pages
+        label = title_map.get(lk.id) or item_title(lk)[0][:120]
         chance = chance_by_link.get(lk.id)
         if chance is not None:
             state_label = "to review"
@@ -224,6 +224,8 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
             state_label = "added" if lk.id in added_ids else "decided"
         items.append({
             "id": lk.id, "t": label, "k": lk.kind, "m": lk.times_mentioned,
+            "own": lk.id not in title_map, "text": lk.kind == "text",
+            "u": lk.canonical_url if lk.kind != "text" else None,
             "status": lk.fetch_status, "state": state_label,
             "method": method_map.get(lk.id, "—"),
             "sources": src_map.get(lk.id, []),
