@@ -89,7 +89,7 @@
   <tr><td><b>Confirm</b> (already-in songs)</td><td>"It's fine where it is."</td><td><code>already_present</code> → <code>confirmed</code></td></tr>
   <tr><td><b>Reject</b></td><td>Rejects the detection, with optional tags and note. Shows on the Rejected page, where it can be restored or re-detected.</td><td><code>songs.status = rejected</code> + tag rows</td></tr>
   <tr><td><b>Skip</b></td><td>Hides the item for a while (see snooze below), then the next item.</td><td><code>links.snoozed_until_pick</code> or <code>_ts</code></td></tr>
-  <tr><td><b>Do later</b></td><td>Files it in the Do-later bin <i>and</i> snoozes it. It leaves the bin by itself once you finish the item (every song decided, the whole item rejected, or Ignore).</td><td><code>bins</code> row + snooze; finishing sets the row to <code>done</code></td></tr>
+  <tr><td><b>Do later</b></td><td>Files it in the Do-later bin <i>and</i> snoozes it. Do later means "I want music from this", so it leaves the bin by itself only once a song from it is <b>saved</b> (added, liked or confirmed, nothing left to decide) or you Ignore it. Rejecting keeps it there; the Reject panel can also file it ("I still want this song"). D48</td><td><code>bins</code> row + snooze; finishing sets the row to <code>done</code></td></tr>
   <tr><td><b>Rabbit hole</b></td><td>Files it in the Rabbit-hole bin (press again to remove). Saves without reloading, so your ticks stay.</td><td><code>bins</code> row (toggle)</td></tr>
   <tr><td><b>Ignore</b></td><td>Hides it from review for good (restorable on the Ignored page).</td><td><code>links.fetch_status = ignored</code></td></tr>
   <tr><td><b>Note</b></td><td>Saves your note on the item, without reloading.</td><td><code>links.user_note</code></td></tr>
@@ -111,7 +111,7 @@
 
 <h2 id="bins"><span class="names">bins · /bins · /rejected · /ignored · /manual</span>The side lists</h2>
 <div class="cards">
-  <div class="card"><h4>Bins</h4><p>Do later and Rabbit hole. Filing doesn't decide anything: binned items still come up in review. Finishing an item in review takes it out of the Do-later bin (a half-decided multi-song item stays); Skip doesn't. Rabbit-hole entries stay until you remove them, because exploring comes after the item is done.</p></div>
+  <div class="card"><h4>Bins</h4><p>Do later and Rabbit hole. Filing doesn't decide anything: binned items still come up in review. Saving a song from an item takes it out of the Do-later bin (a half-decided multi-song item stays); rejecting and Skip don't. A Do-later item whose guesses were all rejected shows "Detection was wrong" with <b>Restore &amp; review</b>: its guesses come back so you keep the right ones and fix the rest. The labelling page's Do later is greyed out for a video whose song is already saved. Rabbit-hole entries stay until you remove them, because exploring comes after the item is done.</p></div>
   <div class="card"><h4>Rejected</h4><p>Rejected detections with their tags. <b>Restore &amp; review</b> un-rejects and opens the item; <b>Find all songs</b> for multi-tagged ones.</p></div>
   <div class="card"><h4>Ignored</h4><p>Items you hid for good, restorable.</p></div>
   <div class="card"><h4>Manual bin</h4><p>Items the app couldn't work out, most-sent first. <b>Review &amp; add</b> opens them in review with a search; <b>Retry</b> tries again.</p></div>
