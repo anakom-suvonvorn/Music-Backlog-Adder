@@ -1,7 +1,9 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-17 (Restart button, Do later model D48 done)._
+_Last updated: 2026-12-18 (owner's six ideas planned in docs/PLAN_2026-12-18_IDEAS.md, waiting for go)._
+
+**2026-12-18: PLAN ONLY, read `docs/PLAN_2026-12-18_IDEAS.md`.** The owner's six notes: A smart Shazam from the owner's marks (not the model), B a multiplying odds model (age base × sends^k × same-song × already-in; keep the old as a Preferences choice), C a Quick add page, D a standalone comment tool (own repo; YouTube 3 levels, Instagram 2; Instagram comments failed in all 166 runs), E item-tag hover description, F labelling header alignment + drop the playlist list. Nothing built yet; the owner answers the open questions first. Multi-song inspect view now lights up every overlapping clip (5301a03).
 
 ---
 
