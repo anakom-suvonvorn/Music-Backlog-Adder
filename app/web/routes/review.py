@@ -94,7 +94,7 @@ def _chooser_data(s, pool: dict) -> dict:
     uses = review.tag_use_counts(s, "item")
     return {"sources": s.scalars(select(SourceFile).order_by(SourceFile.id)).all(),
             "tags": [(t, uses.get(t.id, 0)) for t in tags],
-            "tags_js": [{"id": t.id, "name": t.name, "n": uses.get(t.id, 0)} for t in tags],
+            "tags_js": [{"id": t.id, "name": t.name, "n": uses.get(t.id, 0), "d": t.description or ""} for t in tags],
             "age_bias": float(get_setting(s, "pick_age_bias", "0") or 0),
             "count": review_pool.count(s, pool)}
 

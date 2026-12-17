@@ -159,11 +159,11 @@ Open questions: the default levels; and should the tool also do TikTok later?
 
 ---
 
-## E. Item tags: show the description on hover (small fix)
+## E. Item tags: show the description on hover (small fix) — DONE 2026-12-18
 Reject tag chips have `title=description`; item tag chips on Review (`review.html` `<item-tags>`, and the ones
 `review.js` adds after you pick a tag) don't. Add it to both, from `card.item_tags` / `#item-tag-data`.
 
-## F. Labelling page header: line up, drop the playlist list (small fix)
+## F. Labelling page header: line up, drop the playlist list (small fix) — DONE 2026-12-18
 Your screenshot: the model pill, "Already saved" and the playlist text sit at three heights, and the playlist text
 runs off. Agreed the list adds nothing (the point is only "this is done"), so: remove the `saved-in` span (and its
 CSS), keep "Already saved" with a short tooltip, and make `.label-head` items centre on one line with the pill and

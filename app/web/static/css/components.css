@@ -88,7 +88,7 @@ label.fbtn input { margin: 0; }
 .legend .k-curve-nm { background: var(--curve-nomusic); opacity: .5; }
 
 /* ---- labelling page (train_label.html) ------------------------------------------------------ */
-.label-head { align-items: flex-start; margin-bottom: 0.875rem; }
+.label-head { align-items: center; margin-bottom: 0.875rem; }
 .label-head h2 { font-size: 1.125rem; }
 #labeller audio-player { margin-bottom: 0.625rem; }
 .howto { margin: 0.625rem 0; }
@@ -618,4 +618,3 @@ yt-player.open .yt-video { height: auto; aspect-ratio: 16 / 9; margin-top: 0.5re
 /* A plain tick-and-words line (Review's "I still want this song: put it in Do later"). */
 label.check { display: flex; align-items: center; gap: 0.45rem; cursor: pointer; color: var(--text); }
 label.check input { width: auto; margin: 0; flex: none; }
-.saved-in { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

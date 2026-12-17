@@ -86,7 +86,7 @@
 
     <h3 class="over">Tags on this item</h3>
     <item-tags data-link="{{ link.id }}">
-      <span class="tag-list">{% for t in card.item_tags %}<span class="itag" data-id="{{ t.id }}">{{ t.name }}<button type="button" aria-label="Take off {{ t.name }}">×</button></span>{% endfor %}</span>
+      <span class="tag-list">{% for t in card.item_tags %}<span class="itag" data-id="{{ t.id }}"{% if t.description %} title="{{ t.description }}"{% endif %}>{{ t.name }}<button type="button" aria-label="Take off {{ t.name }}">×</button></span>{% endfor %}</span>
       <button type="button" class="link muted-link add-tag">+ Tag</button>
       <div class="tag-box" hidden>
         <input type="text" placeholder="Find or make a tag…" aria-label="Tag name">

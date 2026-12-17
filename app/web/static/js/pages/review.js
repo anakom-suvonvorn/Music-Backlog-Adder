@@ -84,9 +84,11 @@ if (tagsEl) {
   const list = /** @type {HTMLElement} */ ($(".tag-list", tagsEl)), box = /** @type {HTMLElement} */ ($(".tag-box", tagsEl));
   const input = /** @type {HTMLInputElement} */ ($("input", box)), opts = /** @type {HTMLElement} */ ($(".tag-opts", box));
   const onItem = () => new Set([...list.querySelectorAll(".itag")].map((t) => /** @type {HTMLElement} */ (t).dataset.id));
+  // Hovering a tag shows its description, as reject tags do (the descriptions come with #item-tag-data).
+  const desc = (/** @type {number} */ id) => (all.find((/** @type {any} */ a) => a.id === id) || {}).d || "";
   /** @param {{id: number, name: string}[]} tags */
   const draw = (tags) => {
-    list.innerHTML = tags.map((t) => `<span class="itag" data-id="${t.id}">${esc(t.name)}<button type="button" aria-label="Take off ${esc(t.name)}">×</button></span>`).join("");
+    list.innerHTML = tags.map((t) => `<span class="itag" data-id="${t.id}"${desc(t.id) ? ` title="${esc(desc(t.id))}"` : ""}>${esc(t.name)}<button type="button" aria-label="Take off ${esc(t.name)}">×</button></span>`).join("");
   };
   const send = async (/** @type {Record<string, any>} */ body) => {
     try {
@@ -99,7 +101,7 @@ if (tagsEl) {
     const q = input.value.trim().toLowerCase(), have = onItem();
     const hits = all.filter((/** @type {any} */ t) => !have.has(String(t.id)) && t.name.toLowerCase().includes(q)).slice(0, 6);
     const exact = all.some((/** @type {any} */ t) => t.name.toLowerCase() === q);
-    opts.innerHTML = hits.map((/** @type {any} */ t) => `<button type="button" class="opt" data-id="${t.id}"><span class="grow">${esc(t.name)}</span><span class="muted small">on ${t.n} item${t.n === 1 ? "" : "s"}</span></button>`).join("")
+    opts.innerHTML = hits.map((/** @type {any} */ t) => `<button type="button" class="opt" data-id="${t.id}"${t.d ? ` title="${esc(t.d)}"` : ""}><span class="grow">${esc(t.name)}</span><span class="muted small">on ${t.n} item${t.n === 1 ? "" : "s"}</span></button>`).join("")
       + (q && !exact ? `<button type="button" class="opt new" data-name="${esc(input.value.trim())}">Create new tag "${esc(input.value.trim())}"</button>` : "");
   };
   $(".add-tag", tagsEl)?.addEventListener("click", () => { box.hidden = !box.hidden; if (!box.hidden) { input.value = ""; options(); input.focus(); } });

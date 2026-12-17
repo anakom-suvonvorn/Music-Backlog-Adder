@@ -30,7 +30,7 @@
         <div class="chips">{% for sf in chooser.sources %}<label class="pchip"><input type="checkbox" name="source_id" value="{{ sf.id }}" {{ "checked" if sf.id in pool.source_id }}>{{ sf.name }}</label>{% endfor %}</div>
         <h3 class="over">Item tags (an item needs at least one of the ticked tags)</h3>
         <div class="chips">
-          {% for t, n in chooser.tags %}<label class="pchip itag-chip" title="On {{ n }} item{{ '' if n == 1 else 's' }}"><input type="checkbox" name="tag" value="{{ t.id }}" {{ "checked" if t.id in pool.tag }}>{{ t.name }}</label>
+          {% for t, n in chooser.tags %}<label class="pchip itag-chip" title="{{ t.description ~ ' · ' if t.description }}On {{ n }} item{{ '' if n == 1 else 's' }}"><input type="checkbox" name="tag" value="{{ t.id }}" {{ "checked" if t.id in pool.tag }}>{{ t.name }}</label>
           {% else %}<span class="muted small">No item tags yet. Add them on an item ("+ Tag") or in <a href="/tags">Tags</a>.</span>{% endfor %}
         </div>
         <h3 class="over">Order</h3>
