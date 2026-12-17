@@ -153,3 +153,30 @@ document.querySelectorAll(".file-pick input[type=file]").forEach((inp) => inp.ad
   label.classList.toggle("picked", !!f);
   label.title = f ? f.name : "";
 }));
+
+// ---- restart the app -------------------------------------------------------------------
+// The server starts a helper and exits; wait for it to answer again, then reload.
+const restartBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("restartApp"));
+restartBtn?.addEventListener("click", async () => {
+  if (!confirm("Restart Music Backlog Adder? Anything running (like a matching pass) stops; it takes a few seconds.")) return;
+  const note = $("restartNote");
+  note.hidden = false;
+  note.textContent = "Restarting…";
+  restartBtn.disabled = true;
+  try {
+    await post("/setup/restart-server", {});
+  } catch (e) {
+    note.textContent = String(/** @type {Error} */ (e).message || e);
+    restartBtn.disabled = false;
+    return;
+  }
+  await new Promise((r) => setTimeout(r, 1500)); // the old app is still closing
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r = await fetch("/setup", { method: "HEAD", cache: "no-store" });
+      if (r.ok || r.status === 405) { location.reload(); return; }
+    } catch { /* not up yet */ }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  note.textContent = "It hasn't come back after a minute. Start it with the \"Start Music Backlog Adder\" shortcut.";
+});

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from urllib.parse import quote, urlencode
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from app import analytics, paging, review, workers
@@ -256,6 +256,54 @@ def setup_refresh_caches():
     else:
         msg = "Connect YouTube Music first (Auth method)."
     return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
+
+
+@router.post("/setup/restart-server")
+def setup_restart_server(request: Request):
+    """Restart the app in one click (to load code changes) instead of Stop + the launcher.
+    A hidden helper (scripts/restart_app.py, its own process so it outlives this one) waits for
+    the port to free and starts the app with the same command; this process exits right after
+    answering. setup.js then waits for the app to answer again and reloads the page."""
+    import os
+    import subprocess
+    import sys
+    import threading
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    # The project's own Python (.venv), not the base one Windows' venv launcher hands over in
+    # sys.executable; pythonw again if the app was started windowless.
+    scripts = Path(sys.prefix) / "Scripts"
+    name = "pythonw.exe" if Path(sys.executable).name.lower() == "pythonw.exe" else "python.exe"
+    exe = scripts / name if (scripts / name).exists() else Path(sys.executable)
+    quiet = scripts / "pythonw.exe"  # no console window for the helper
+    helper_py = str(quiet if quiet.exists() else exe)
+    port = request.url.port or 8077
+    log = root / "data" / ("_preview" if os.environ.get("MBA_PREVIEW") else "") / "server.log"
+    cmd = [str(exe), str(Path(sys.argv[0]).resolve()), *sys.argv[1:]]
+    args = [helper_py, str(root / "scripts" / "restart_app.py"), str(port), str(log), *cmd]
+    flags = 0
+    if os.name == "nt":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        try:  # leave any job object the app runs in, so the helper isn't killed with it
+            subprocess.Popen(args, cwd=str(root), creationflags=flags | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        except OSError:  # the job doesn't allow leaving it: start the helper inside it
+            subprocess.Popen(args, cwd=str(root), creationflags=flags,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    except OSError as e:
+        _log().warning("restart: couldn't start the helper: %s", e)
+        return JSONResponse({"error": f"Couldn't restart: {e}. Use Stop the app and the launcher instead."}, status_code=500)
+    _log().info("restart: helper started, exiting (port %s)", port)
+
+    def _exit():
+        import time
+        time.sleep(0.6)  # let the answer reach the page first
+        os._exit(0)
+
+    threading.Thread(target=_exit, daemon=True).start()
+    return JSONResponse({"ok": True})
 
 
 @router.post("/setup/stop-server")

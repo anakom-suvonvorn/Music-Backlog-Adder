@@ -230,9 +230,14 @@
 <section class="tab-panel" id="app" role="tabpanel">
   <div class="panel">
     <h2>The app</h2>
-    <p class="muted">It runs in the background with no terminal window. Open it with the "Start Music Backlog Adder" shortcut.</p>
-    <form method="post" action="/setup/stop-server" data-confirm="Stop Music Backlog Adder? The page closes until you start it again.">
-      <button type="submit" class="danger">Stop the app…</button></form>
+    <p class="muted">It runs in the background with no terminal window. Open it with the "Start Music Backlog Adder" shortcut.
+      Restart it to load changes to the app (anything running, like a matching pass, stops).</p>
+    <div class="row">
+      <button type="button" id="restartApp">Restart the app</button>
+      <form method="post" action="/setup/stop-server" data-confirm="Stop Music Backlog Adder? The page closes until you start it again.">
+        <button type="submit" class="danger">Stop the app…</button></form>
+    </div>
+    <p class="muted small" id="restartNote" hidden></p>
   </div>
   <div class="panel">
     <h2>Look inside the database</h2>
