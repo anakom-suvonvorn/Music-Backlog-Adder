@@ -344,3 +344,56 @@ def novelty_features(mel: np.ndarray) -> list[float]:
     return [float(curve.max()) / 5.0, float(np.percentile(curve, 95)) / 5.0,
             min(len(peaks), 12) / 12.0, min(len(peaks) / max(duration / 30.0, 1.0), 6.0) / 6.0,
             math.log1p(duration) / 6.0]
+
+
+# ---- Clips that stay inside their part (owner, 2026-12-18) -------------------------------------
+# The Shazam library fingerprints the centred 10 s of a file and uses a shorter file whole
+# (shazamio_core SearchParams), so a part shorter than 10 s can be sent as itself instead of a
+# 10 s clip reaching into the songs either side. Very short audio identifies badly, so a part under
+# MIN_CLIP_S is widened to that, evenly, which reaches out as little as possible.
+MIN_CLIP_S = 3.0
+
+
+def part_clip(seg: tuple[float, float], duration: float, attempt: int) -> tuple[float, float] | None:
+    """(start, length) of the clip for a part. A part up to WINDOW_S is sent whole (one try: the
+    others would be the same audio, so attempts 1-2 give None); a longer one gets a WINDOW_S clip
+    at its middle, then 20% and 80%, as probe_starts."""
+    a, b = max(0.0, seg[0]), min(float(duration), seg[1])
+    length = b - a
+    if length <= WINDOW_S:
+        if attempt:
+            return None
+        if length < MIN_CLIP_S:
+            mid = (a + b) / 2
+            a = max(0.0, min(mid - MIN_CLIP_S / 2, float(duration) - MIN_CLIP_S))
+            length = min(MIN_CLIP_S, float(duration))
+        return round(a, 2), round(length, 2)
+    centre = {0: (a + b) / 2, 1: a + length * 0.2, 2: a + length * 0.8}[attempt]
+    start = max(a, min(centre - WINDOW_S / 2, b - WINDOW_S))
+    return round(start, 2), float(WINDOW_S)
+
+
+MAX_CLIPS_PER_SONG = 4
+
+
+def marks_plan(sections: list[dict], duration: float) -> list[list[tuple[float, float]]]:
+    """The owner's marked parts -> per marked song, the clips to try in order, stopping at the
+    first Shazam answer: its longest part, then its other parts (longest first), then the 20% and
+    80% points of the longest part when that's over WINDOW_S. At most MAX_CLIPS_PER_SONG each."""
+    by_song: dict[int, list[tuple[float, float]]] = {}
+    for x in sections:
+        a, b = max(0.0, float(x["start"])), min(float(duration), float(x["end"]))
+        if b > a:
+            by_song.setdefault(int(x["song"]), []).append((a, b))
+    plan = []
+    for song in sorted(by_song):
+        parts = sorted(by_song[song], key=lambda p: -(p[1] - p[0]))
+        tries = [part_clip(p, duration, 0) for p in parts]
+        tries += [part_clip(parts[0], duration, k) for k in (1, 2)]
+        seen, clips = set(), []
+        for c in tries:
+            if c and c not in seen:
+                seen.add(c)
+                clips.append(c)
+        plan.append(clips[:MAX_CLIPS_PER_SONG])
+    return plan
