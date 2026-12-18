@@ -30,7 +30,7 @@
       <g data-k="s1" class="p-multi"><rect class="pbox" x="135" y="20" width="110" height="70" rx="9"/><text x="190" y="47" text-anchor="middle" font-weight="700">download</text><text x="190" y="66" text-anchor="middle" font-size="11.5">video + mp3</text></g>
       <g data-k="s2" class="p-multi"><rect class="pbox" x="260" y="20" width="110" height="70" rx="9"/><text x="315" y="47" text-anchor="middle" font-weight="700">comments</text><text x="315" y="66" text-anchor="middle" font-size="11.5">up to 25</text></g>
       <g data-k="s3" class="p-multi"><rect class="pbox" x="385" y="20" width="110" height="70" rx="9"/><text x="440" y="47" text-anchor="middle" font-weight="700">OCR</text><text x="440" y="66" text-anchor="middle" font-size="11.5">text on screen</text></g>
-      <g data-k="s4" class="p-multi"><rect class="pbox" x="510" y="20" width="110" height="70" rx="9"/><text x="565" y="47" text-anchor="middle" font-weight="700">Shazam</text><text x="565" y="66" text-anchor="middle" font-size="11.5">10 s windows</text></g>
+      <g data-k="s4" class="p-multi"><rect class="pbox" x="510" y="20" width="110" height="70" rx="9"/><text x="565" y="47" text-anchor="middle" font-weight="700">Shazam</text><text x="565" y="66" text-anchor="middle" font-size="11.5">clips per part</text></g>
       <g data-k="s5" class="p-multi"><rect class="pbox" x="635" y="20" width="110" height="70" rx="9"/><text x="690" y="47" text-anchor="middle" font-weight="700">LLM</text><text x="690" y="66" text-anchor="middle" font-size="11.5">one pass, all of it</text></g>
       <g data-k="s6" class="p-multi"><rect class="pbox" x="760" y="20" width="130" height="70" rx="9"/><text x="825" y="47" text-anchor="middle" font-weight="700">guard + save</text><text x="825" y="66" text-anchor="middle" font-size="11.5">then match</text></g>
     </g>
@@ -44,7 +44,7 @@
     <li data-hl="s1 trace"><b class="st">Download</b><p>yt-dlp fetches the video and extracts an mp3 (with your cookies for Instagram, with Node.js for YouTube). The title, caption, uploader and length become evidence. If the download fails, the run stops here as <code>failed</code>.</p></li>
     <li data-hl="s2 trace"><b class="st">Comments</b><p>People often name the songs in the comments ("song at 0:45?"). YouTube comments come through yt-dlp; Instagram's are best-effort and often missing.</p></li>
     <li data-hl="s3 trace"><b class="st">OCR</b><p>ffmpeg grabs about one frame a second (at most 80, spread evenly over the whole video), and RapidOCR reads any text in them. Ranking videos and "now playing" overlays show song names on screen. The text of each frame is kept separately, unfiltered: the LLM decides what matters.</p></li>
-    <li data-hl="s4 trace"><b class="st">Shazam</b><p>Short audio windows are cut and sent to Shazam. In <b>smart</b> mode (the default) the detector predicts where songs change and the gap model where there's no music, so only one window per expected song is tried, with up to two retries where nothing was recognised. If smart finds nothing at all, the <b>full sweep</b> runs anyway: 10 s windows every 5 s.</p></li>
+    <li data-hl="s4 trace"><b class="st">Shazam</b><p>Short audio windows are cut and sent to Shazam. In <b>smart</b> mode (the default) the detector predicts where songs change and the gap model where there's no music, so only one window per expected song is tried, with up to two retries where nothing was recognised. If smart finds nothing at all, the <b>full sweep</b> runs anyway (your listening passes on Setup). A video whose song parts you marked uses your marks instead of the models (<a href="#clips">below</a>).</p></li>
     <li data-hl="s5 trace"><b class="st">One LLM pass</b><p>Everything goes into one prompt: title, caption, uploader, comments, per-frame OCR text, distinct Shazam hits. The model is told to treat on-screen titles as real evidence, report only songs the evidence supports, and ignore interface text, dates and view counts. Claude if <code>anthropic_key.txt</code> exists, else a local model through Ollama, else just Shazam's hits.</p></li>
     <li data-hl="s6"><b class="st">Guard, save, match</b><p>An automatic run must pass the guard (below) or nothing is applied. Then the songs are saved to the item (how depends on whether it still has a live detection, below) and matched to YouTube Music straight away. The full trace is saved for the debug screen.</p></li>
   </ol></div>
@@ -76,6 +76,44 @@
   </div>
   <figcaption>On real held-out videos, smart mode finds about 90% of the songs the full sweep finds, using around 60–70% of the windows (its settings are tuned by training, see <a href="training.html#thresholds">thresholds</a>). You can switch to <code>exhaustive</code> on Setup. <span class="badge-hand">Hand-drawn</span></figcaption>
 </figure>
+
+<h2 id="replay"><span class="names">scripts/detector_train.py · smart_shazam_eval</span>How "about 90%" was measured (a replay, not new Shazam calls)</h2>
+<p>When a new detector is trained, it picks two numbers for smart mode: how sure it must be before it counts a song change (now <b>50%</b>), and the longest part it leaves unsplit (now <b>15 s</b>; peaks at least 3 s apart). To pick them it needs to know "would smart mode have found the songs?" without spending thousands of Shazam calls. The trick: before smart mode existed, every multi-song run did the <b>full sweep</b>, and every one of those clips' Shazam answers is saved in the run's record. So training <b>replays</b> them:</p>
+<figure class="diagram">
+  <div class="scroll">
+  <svg viewBox="0 0 900 250" style="min-width:680px" role="img" aria-label="Replaying recorded full-sweep answers to score a smart plan">
+    <text x="10" y="20" font-size="12.5" font-weight="700">1. An old run: the full sweep Shazamed a clip every 5 s, and every answer was saved</text>
+    <g font-size="11" text-anchor="middle">
+      <rect x="80" y="32" width="56" height="24" rx="4" fill="#3b82f6" fill-opacity=".85"/><text x="108" y="48" fill="#fff">A</text>
+      <rect x="140" y="32" width="56" height="24" rx="4" fill="#3b82f6" fill-opacity=".85"/><text x="168" y="48" fill="#fff">A</text>
+      <rect x="200" y="32" width="56" height="24" rx="4" fill="var(--panel-2)" stroke="var(--line-strong)"/><text x="228" y="48">nothing</text>
+      <rect x="260" y="32" width="56" height="24" rx="4" fill="#f59e0b" fill-opacity=".9"/><text x="288" y="48" fill="#fff">B</text>
+      <rect x="320" y="32" width="56" height="24" rx="4" fill="#f59e0b" fill-opacity=".9"/><text x="348" y="48" fill="#fff">B</text>
+      <rect x="380" y="32" width="56" height="24" rx="4" fill="var(--panel-2)" stroke="var(--line-strong)"/><text x="408" y="48">nothing</text>
+      <rect x="440" y="32" width="56" height="24" rx="4" fill="#10b981" fill-opacity=".9"/><text x="468" y="48" fill="#fff">C</text>
+      <rect x="500" y="32" width="56" height="24" rx="4" fill="var(--panel-2)" stroke="var(--line-strong)"/><text x="528" y="48">nothing</text>
+    </g>
+    <text x="575" y="48" font-size="11.5">the songs it found: A, B, C</text>
+    <text x="10" y="92" font-size="12.5" font-weight="700">2. The detector (never trained on this video) guesses the song changes → the smart plan asks for clips here</text>
+    <g font-size="11"><path d="M248 100V170M430 100V170" stroke="#ff9f1c" stroke-width="2" stroke-dasharray="4 3"/>
+      <rect x="150" y="112" width="40" height="18" rx="3" fill="var(--c-multi)"/><rect x="320" y="112" width="40" height="18" rx="3" fill="var(--c-multi)"/><rect x="470" y="112" width="40" height="18" rx="3" fill="var(--c-multi)"/>
+      <text x="340" y="160" text-anchor="middle" fill="#ff9f1c">guessed changes</text></g>
+    <text x="10" y="196" font-size="12.5" font-weight="700">3. Each asked-for clip takes the answer of the NEAREST recorded clip: A, B, C → 3 of 3 found, with 3 clips instead of 8</text>
+    <text x="10" y="222" font-size="11.5" class="muted">No answer at the nearest one? The plan's retry spots (20%, 80%) are looked up the same way. Added over all held-out videos: "songs found" and "clips used".</text>
+  </svg>
+  </div>
+  <figcaption>The settings chosen are the ones with the fewest clips that still find at least 90% of the songs the sweep found. Blind spots: it can only count songs the old sweep found (not what's really in the video), the nearest recorded clip can be a few seconds off, and every clip was 10 s long, so the clip length itself was never tested. <span class="badge-hand">Hand-drawn</span></figcaption>
+</figure>
+
+<h2 id="clips"><span class="names">shazamio_core · signals.part_clip · signals.marks_plan · pipeline._marks_shazam · scripts/clip_test.py</span>Where the clips go, and why (checked 2026-12-18)</h2>
+<ul>
+  <li><b>What Shazam hears.</b> The app cuts a clip with ffmpeg and gives the file to the Shazam library. It converts it to mono, 16 kHz, and makes a fingerprint (which pitches peak when) from the file's <b>centred 10 s</b>; a file <b>shorter</b> than that is used <b>whole</b>. The fingerprint goes to Shazam's servers, which answer with a title or nothing. So a longer clip doesn't help, and a short part can be sent as itself.</li>
+  <li><b>Why not stitch or repeat a short part.</b> Shazam recognises a song when many fingerprint points agree on <b>one</b> spot in the song. Stitched pieces each agree on a different spot, so only the best piece counts and the joins add junk; a repeat adds nothing new; silence adds nothing at all.</li>
+  <li><b>Clips that stay inside their part</b> (Setup → Multi-song, "Keep each clip inside its part"): a part up to 10 s is sent whole (one try; a part under 3 s is widened to 3 s), a longer one gets a 10 s clip in its middle, then at 20% and 80%. The old way centred a 10 s clip on every part, so a 4 s part also heard 3 s of each neighbour.</li>
+  <li><b>Your marks</b> ("Use my marked song parts", on): a video you marked on "Where is each song?" skips both models. For each marked song: its longest part, then its other parts (longest first; a different part is more different audio than a nearby spot), then 20% / 80% of the longest part when that's over 10 s; at most 4 clips, stopping at the first answer. It's used whichever way of listening is set, and still falls back to the full sweep if nothing is found. "Run marked videos first" lets automatic runs take marked, never-run videos before the model's picks; a run's page offers "Run again with my marks".</li>
+  <li><b>The test</b> (<code>scripts/clip_test.py</code>, real Shazam calls on the 113 marked multi-song videos): today's clips vs clips inside the model's parts vs your marks with 10 s clips vs your marks with clips inside the parts. Counted: marked songs that got a title, songs whose clips got two different titles, two marked songs with the same title (a wrong answer, or a song you marked again when it came back), clips that heard two songs, Shazam calls.</li>
+</ul>
+<p class="muted small">Later, when the song-identity (fingerprint) model is in the app: short neighbouring parts it's sure are the same song get joined before Shazam, since the change model sometimes cuts inside a song at a section change.</p>
 
 <h2 id="combine"><span class="names">app/multisong/llm_combine.py · app/llm/prompts.py · songs_from_evidence</span>Why one LLM pass at the end</h2>
 <p>The first version asked the model after each tool. It invented songs before any evidence existed, even labelling them "from Shazam" before Shazam had run (<a href="history.html#B8">B8</a>). Now the model is asked once, with everything, and told to report only what the evidence supports. The exact prompt, the model's raw answer and which model it was are all on the debug screen.</p>
