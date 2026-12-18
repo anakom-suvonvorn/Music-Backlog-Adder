@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-17 (D48)._
+_Last updated: 2026-12-18 (D49)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -363,4 +363,8 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Decision:** `review.do_later_state()` says where a Do-later item stands (in_review / saved / ignored / matching / rejected / find). `close_do_later_if_done` closes only on **saved** (nothing left to decide and a non-rejected song from it in a playlist: added, auto-added, confirmed or already there) or **ignored**; rejecting never closes it. The Do later page shows the state per row; "Detection was wrong" rows get **Restore & review** (`/bins/restore-review`: un-reject its songs like the Rejected page's Restore, tags kept, then open it in Review to keep the right ones and Replace / Add another for the rest). Review's Reject panel, Reject whole item and the multi Confirm box get "I still want this song: put it in Do later" (`want_later`). The labelling page's Do later is greyed out ("Already saved · in …") when the state is saved; its route refuses too (409).
 **Why not just grey it out when nothing is left to review:** a fully rejected item is exactly the "wrong detection but I want it" case. And a rejected guess that happens to be in a playlist must not count as saved (11 of the 33 old entries were that).
 **Partly reverses B31's rule** (the auto-close stays, only its condition narrowed).
+
+## D49. Smart Shazam uses the owner's marked parts; clips can stay inside their part (2026-12-18)
+**Context:** Marked parts ("Where is each song?") only trained the models, though they are exact. Smart Shazam centred a 10 s clip on every predicted part, so short parts (708 of 1,076 marked parts are under 10 s) also heard their neighbours. The Shazam library fingerprints a file's centred 10 s and uses a shorter file whole (`shazamio_core` SearchParams), so 10 s clips were our choice, not a limit.
+**Decision:** `pipeline._marks_shazam` runs first whenever the video has marked parts (setting `ms_use_marks`, whatever `ms_shazam_mode` is): `signals.marks_plan`, one song at a time, longest part → other parts → 20/80% of the longest, max 4, clips from `signals.part_clip` (part ≤ 10 s whole, < 3 s widened to 3 s); the full-sweep safety net stays. For the model's parts the in-part clip is a setting (`ms_clip_in_part`, default from `scripts/clip_test.py`). Auto-runs take marked never-run multi videos first (`ms_auto_run_marked`). Stitching / repeating parts rejected: Shazam needs its fingerprint points to agree on one position in the song.
 

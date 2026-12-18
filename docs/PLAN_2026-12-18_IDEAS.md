@@ -7,7 +7,7 @@ and D (the comment tool, the biggest) as its own project.
 
 ---
 
-## A. Use your marks for smart Shazam (instead of the model)
+## A. Use your marks for smart Shazam (instead of the model) — BUILT 2026-12-18 (D49), clip test running
 
 **Today.** A video you marked on "Where is each song?" stores the exact song parts: `{start, end, song}` per part,
 the song number telling which parts are the same song (`training_labels`, task `multisong`; 120 "multi",
