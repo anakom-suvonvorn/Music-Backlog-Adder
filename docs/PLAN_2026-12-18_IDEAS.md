@@ -129,7 +129,17 @@ LINE), then normalising and de-duplication into items, then the song finder (whe
 it (now sent N×)", with a link to open it. An optional note per paste goes to the item's note.
 Code: `runner.import_text(s, text, note)` reusing the LINE/text parsing and the content-hash rules (invariant 7).
 
-Open question: should a re-added link count as **sent again** (raises its odds) or not?
+**Owner's answer (2026-12-18):** it behaves exactly like sending it in LINE/Obsidian, so a re-added link **counts as
+sent again**. Plus a **"Want" slider** (an "artificial send count"): one paste can count as N sends.
+- Facts checked: the send count is `Link.times_mentioned`, a plain counter (`runner.py` +1 per new mention); the
+  picker's tiers use it directly, and nothing ever recounts it from the entry rows. So adding N is safe.
+- Plan: slider 1–10, default 1, labelled "Counts as N sends". Stored honestly: ONE entry row per line with a new
+  `raw_mentions.weight` column (default 1, migration), and the counter goes up by the weight. Explore/history can
+  then still tell real sends from a weighted paste ("pasted, want ×3").
+- Caution shown on the page: with today's odds a high Want is a strong push (each send tier above the rest takes most
+  of the share; one item alone at 16 sends gets 7.5%). Idea B would soften this.
+
+Status: decided, not built yet.
 
 ---
 
