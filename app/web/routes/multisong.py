@@ -105,12 +105,19 @@ def multisong_debug(request: Request, run_id: int):
         from app.web import runs as runview
         from app.web.items import item_views
         media = _config_static.MULTISONG_DIR / str(run.id) / "media.mp3"
+        # "Run again with my marks": the video has marked song parts, this run didn't use them,
+        # and something on it is still undecided (never re-runs a finished item).
+        from app.multisong.detector import service as det_service
+        label = det_service.saved_label(s, link.id)
+        used_marks = any(st.get("step") == "shazam" and (st.get("input") or {}).get("mode") == "marks"
+                         for st in (trace if isinstance(trace, list) else []))
+        can_marks = bool(label and label.get("sections") and not used_marks and review.still_in_review(s, link.id))
         return TEMPLATES.TemplateResponse(request, "multisong_debug.html", {
             "run": run, "link": link, "embed": embed, "v": item_views(s, [link])[link.id],
             "status": runview.status_of(run.status, run.summary), "summary": runview.short_summary(run.summary),
             "found": runview.found_songs(songs, result, held=runview.status_of(run.status, run.summary)[0] == "Held back",
                                          earlier=earlier), "reasoning": result.get("reasoning"),
-            "steps": runview.steps(trace), "media": media.exists()})
+            "steps": runview.steps(trace), "media": media.exists(), "can_marks": can_marks})
 
 
 @router.get("/multisong/{run_id}/timeline")

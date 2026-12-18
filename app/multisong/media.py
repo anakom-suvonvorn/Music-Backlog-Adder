@@ -99,6 +99,24 @@ def cut_audio_at(audio: str, run_dir: str, starts: list[int], duration: float | 
     return out
 
 
+def cut_audio_clips(audio: str, run_dir: str, clips: list[tuple[float, float]],
+                    prefix: str = "smart-") -> list[dict]:
+    """Cut clips of any length, [(start, length)] in seconds: the in-part clips (a short part is
+    sent whole, signals.part_clip / marks_plan). Same output shape as cut_audio_windows."""
+    if not audio or not os.path.exists(audio):
+        return []
+    wdir = os.path.join(run_dir, "windows")
+    os.makedirs(wdir, exist_ok=True)
+    out = []
+    for start, length in clips:
+        clip = os.path.join(wdir, f"w_{prefix}{start:07.2f}-{length:05.2f}.mp3")
+        subprocess.run(["ffmpeg", "-y", "-ss", f"{start:.2f}", "-t", f"{length:.2f}", "-i", audio,
+                        "-acodec", "libmp3lame", clip], capture_output=True)
+        if os.path.exists(clip):
+            out.append({"start": round(start, 2), "end": round(start + length, 2), "path": clip})
+    return out
+
+
 def cut_audio_windows(audio: str, run_dir: str, duration: float | None,
                       window_s: int = 10, stride_s: int = 5, prefix: str = "") -> list[dict]:
     """Cut the audio into OVERLAPPING windows for Shazam. With window_s>stride_s the

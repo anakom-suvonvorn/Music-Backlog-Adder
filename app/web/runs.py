@@ -105,15 +105,21 @@ def _shazam(st: dict) -> dict:
     segments = inp.get("segments") or []
     clips = _clips(art.get("windows") or [], segments)
     chips = []
-    smart = mode.startswith("smart") and bool(segments)
-    if smart:
+    smart = (mode.startswith("smart") or mode.startswith("marks")) and bool(segments)
+    if mode.startswith("marks"):  # the owner's own marked parts (pipeline._marks_shazam)
+        n = inp.get("songs_marked") or 0
+        chips.append(f"{n} marked song{'' if n == 1 else 's'}")
         chips.append(f"{len(segments)} part{'' if len(segments) == 1 else 's'}")
-        chips.append("10 s clips")
+        chips.append("clips inside each part")
+    elif smart:
+        chips.append(f"{len(segments)} part{'' if len(segments) == 1 else 's'}")
+        chips.append("clips inside each part" if inp.get("clip_in_part") else "10 s clips")
     if not smart or mode == "smart+fallback":
         chips += [f"{p[0]} s / {p[1]} s" for p in (inp.get("pairs") or [])]
     gaps = [f"{clock(a)}–{clock(b)}" for a, b in (inp.get("gaps") or [])]
     p_multi = inp.get("p_multi")
-    return {"mode": {"smart": "Smart", "smart+fallback": "Smart, then every clip"}.get(mode, "Every clip"),
+    return {"mode": {"smart": "Smart", "smart+fallback": "Smart, then every clip", "marks": "Your marked parts",
+                     "marks+fallback": "Your marked parts, then every clip"}.get(mode, "Every clip"),
             "smart": smart, "chips": chips, "gaps": gaps, "model": inp.get("model"),
             "p_multi": None if p_multi is None else round(p_multi * 100),
             "clips": clips, "has_curves": bool(inp.get("curves")),

@@ -10,7 +10,10 @@
 <div class="page-head run-head">
   <h1>Run #{{ run.id }}</h1>
   <span class="pill {{ status[1] }}">{{ status[0] }}</span>
-  <span class="grow"></span><a href="/multisong">← All runs</a>
+  <span class="grow"></span>
+  {% if can_marks %}<form method="post" action="/multisong/run" data-busy="Starting…"><input type="hidden" name="link_id" value="{{ link.id }}">
+    <button type="submit" title="You marked where each song is in this video. Runs it again, Shazam-ing your marked parts instead of the model's guesses">Run again with my marks</button></form>{% endif %}
+  <a href="/multisong">← All runs</a>
 </div>
 <div class="row nowrap item-title run-item">
   {{ kind_pill(link.kind) }}<span class="title">{{ v.title }}</span>

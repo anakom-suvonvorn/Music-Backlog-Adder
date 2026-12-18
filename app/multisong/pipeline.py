@@ -187,14 +187,53 @@ def run(s: Session, link_id: int) -> int:
     return rid
 
 
+def _marks_shazam(s: Session, link_id: int, m: dict, run_dir: str, set_prog) -> tuple[list, list, dict] | None:
+    """Smart Shazam from the owner's own marked song parts ("Where is each song?") instead of the
+    model's guesses: one clip per marked song (its longest part, then its other parts, then the
+    20% / 80% points of the longest), stopping at the first answer. The clip stays inside the part
+    (signals.part_clip). None when the video has no marked parts or the setting is off."""
+    from app.multisong.detector import service as det_service, signals as det_signals
+    if (get_setting(s, "ms_use_marks", "true") or "true") != "true":
+        return None
+    label = det_service.saved_label(s, link_id)
+    audio, duration = m.get("audio"), m.get("duration")
+    if not label or not label.get("sections") or not audio or not duration:
+        return None
+    plan = det_signals.marks_plan(label["sections"], float(duration))
+    results: list[dict] = []
+    all_windows: list[dict] = []
+    total = sum(len(p) for p in plan)
+    for n, song_clips in enumerate(plan, 1):
+        for clip in song_clips:
+            wins = media.cut_audio_clips(audio, run_dir, [clip], prefix="marks-")
+            for w in wins:
+                w["win_s"] = clip[1]
+                w["stride_s"] = None
+            sh = tools.shazam_windows(wins)
+            results.extend(sh)
+            all_windows.extend(wins)
+            set_prog("shazam", len(all_windows), total, f"Shazam from your marks: song {n}/{len(plan)}")
+            if any((r.get("result") or {}).get("title") for r in sh):
+                break
+    songs: dict[int, list] = {}
+    for x in label["sections"]:
+        songs.setdefault(int(x["song"]), []).append([round(float(x["start"]), 1), round(float(x["end"]), 1)])
+    info = {"mode": "marks", "songs_marked": len(plan), "windows_used": len(all_windows),
+            "segments": [p for k in sorted(songs) for p in songs[k]], "cuts": [], "gaps": [],
+            "marked_songs": {str(k): v for k, v in sorted(songs.items())}}
+    return results, all_windows, info
+
+
 def _smart_shazam(s: Session, m: dict, run_dir: str, set_prog) -> tuple[list, list, dict] | None:
     """Probe only where the detector says songs are: one window per predicted segment, up to
     two more where that found nothing. Returns (results, windows, trace info), or None when
-    there's no usable model, in which case the caller runs the full sweep."""
+    there's no usable model, in which case the caller runs the full sweep. With the setting
+    `ms_clip_in_part` the clip stays inside its part (a short part is sent whole, signals.part_clip)."""
     from app.multisong.detector import features as det_features, gaps as det_gaps, model as det_model, signals as det_signals
     audio, duration = m.get("audio"), m.get("duration")
     if not audio or not duration or not det_model.available():
         return None
+    in_part = (get_setting(s, "ms_clip_in_part", "false") or "false") == "true"
     try:
         mel = det_features.from_file(audio)
         pred = det_model.predict_mel(mel)
@@ -213,17 +252,28 @@ def _smart_shazam(s: Session, m: dict, run_dir: str, set_prog) -> tuple[list, li
     results: list[dict] = []
     all_windows: list[dict] = []
     open_segments = list(segments)
-    tried: set[int] = set()
+    tried: set = set()
     for attempt in range(3):
         if not open_segments:
             break
-        starts = {seg: det_signals.probe_starts(seg, float(duration), attempt) for seg in open_segments}
-        new = sorted({st for st in starts.values() if st not in tried})
-        tried.update(new)
-        wins = media.cut_audio_at(audio, run_dir, new, duration)
-        for w in wins:
-            w["win_s"] = det_signals.WINDOW_S
-            w["stride_s"] = None
+        if in_part:
+            starts = {seg: det_signals.part_clip(seg, float(duration), attempt) for seg in open_segments}
+            starts = {seg: c for seg, c in starts.items() if c}
+            new = sorted({c for c in starts.values() if c not in tried})
+            tried.update(new)
+            wins = media.cut_audio_clips(audio, run_dir, new)
+            for w in wins:
+                w["win_s"] = round(w["end"] - w["start"], 2)
+                w["stride_s"] = None
+            starts = {seg: c[0] for seg, c in starts.items()}
+        else:
+            starts = {seg: det_signals.probe_starts(seg, float(duration), attempt) for seg in open_segments}
+            new = sorted({st for st in starts.values() if st not in tried})
+            tried.update(new)
+            wins = media.cut_audio_at(audio, run_dir, new, duration)
+            for w in wins:
+                w["win_s"] = det_signals.WINDOW_S
+                w["stride_s"] = None
         done = len(results)
         total = len(tried)
         sh = tools.shazam_windows(
@@ -232,8 +282,8 @@ def _smart_shazam(s: Session, m: dict, run_dir: str, set_prog) -> tuple[list, li
         results.extend(sh)
         all_windows.extend(wins)
         hit_starts = {r["start"] for r in sh if (r.get("result") or {}).get("title")}
-        open_segments = [seg for seg in open_segments if starts[seg] not in hit_starts]
-    info = {"mode": "smart", "cuts": pred["probe_cuts"], "p_multi": round(pred["p_multi"], 3),
+        open_segments = [seg for seg in open_segments if seg in starts and starts[seg] not in hit_starts]
+    info = {"mode": "smart", "clip_in_part": in_part, "cuts": pred["probe_cuts"], "p_multi": round(pred["p_multi"], 3),
             "segments": [[round(a, 1), round(b, 1)] for a, b in segments],
             "gaps": [[round(a, 1), round(b, 1)] for a, b in gap_info["ranges"]],
             "gap_model": gap_info["model"],
@@ -334,14 +384,16 @@ def _run_core(s: Session, run_id: int, link_id: int, keep_live: bool = False, au
     all_windows = []
     sh = []
     shazam_info = {"mode": "exhaustive"}
-    if (get_setting(s, "ms_shazam_mode", "smart") or "smart") == "smart":
+    # The owner's marks are known, not guessed, so they're used whichever way of listening is set.
+    smart = _marks_shazam(s, link_id, m, run_dir, set_prog)
+    if not smart and (get_setting(s, "ms_shazam_mode", "smart") or "smart") == "smart":
         smart = _smart_shazam(s, m, run_dir, set_prog)
-        if smart:
-            sh, all_windows, shazam_info = smart
-            if not tools.distinct_shazam_songs(sh):
-                # Safety net: smart found nothing, so don't trust it. Do the full sweep.
-                shazam_info = {**shazam_info, "mode": "smart+fallback"}
-                sh, all_windows = [], []
+    if smart:
+        sh, all_windows, shazam_info = smart
+        if not tools.distinct_shazam_songs(sh):
+            # Safety net: smart found nothing, so don't trust it. Do the full sweep.
+            shazam_info = {**shazam_info, "mode": shazam_info["mode"] + "+fallback"}
+            sh, all_windows = [], []
     if not sh:
         for (w_s, st_s) in shazam_pairs:
             wins = media.cut_audio_windows(m.get("audio"), run_dir, m.get("duration"),

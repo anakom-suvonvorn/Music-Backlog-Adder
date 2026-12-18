@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import exists, func, select
 
-from app.db.models import DetectorScore, Link, MultiSongRun
+from app.db.models import DetectorScore, Link, MultiSongRun, TrainingLabel
 from app.db.session import get_session, get_setting
 from app.logsetup import log as _log
 from app.multisong import pipeline
@@ -77,7 +77,17 @@ def _auto_run_next(s) -> bool:
                     .where(DetectorScore.auto_at >= since)) or 0
     if used >= cap:
         return False
-    row = s.execute(
+    row = None
+    if _setting_on(s, "ms_auto_run_marked", "true"):
+        # Videos the owner marked as multiple songs on "Where is each song?" and never ran: their
+        # marks say where every song is (pipeline._marks_shazam), so they go first.
+        row = s.execute(
+            select(DetectorScore, Link).join(Link, Link.id == DetectorScore.link_id)
+            .join(TrainingLabel, (TrainingLabel.link_id == Link.id) & (TrainingLabel.task == "multisong"))
+            .where(TrainingLabel.label == "multi", DetectorScore.auto_at.is_(None), *_reviewable(),
+                   ~exists().where(MultiSongRun.link_id == Link.id))
+            .order_by(DetectorScore.p_multi.desc()).limit(1)).first()
+    row = row or s.execute(
         select(DetectorScore, Link).join(Link, Link.id == DetectorScore.link_id)
         .where(DetectorScore.is_multi.is_(True), DetectorScore.auto_at.is_(None), *_reviewable(),
                DetectorScore.model_version == (model.meta() or {}).get("version"),

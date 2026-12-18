@@ -204,6 +204,9 @@
       {{ seg("ms_shazam_mode", [("smart", "Smart (around likely changes)"), ("exhaustive", "Everything")], settings.ms_shazam_mode) }}
     {% endcall %}
     {% call row("Skip parts with no music", "Smart only; needs the gap model from Train.") %}{{ toggle("ms_gap_skip", settings.ms_gap_skip == "true") }}{% endcall %}
+    {% call row("Use my marked song parts", "A video you marked on \"Where is each song?\" is listened to where you marked each song, not where the model guesses. No model needed.") %}{{ toggle("ms_use_marks", settings.ms_use_marks == "true") }}{% endcall %}
+    {% call row("Keep each clip inside its part", "Smart: a part shorter than 10 s is sent as itself instead of a 10 s clip that also hears the songs either side.") %}{{ toggle("ms_clip_in_part", settings.ms_clip_in_part == "true") }}{% endcall %}
+    {% call row("Run marked videos first", "Automatic runs also take videos you marked as multiple songs that were never run, before the model's picks.") %}{{ toggle("ms_auto_run_marked", settings.ms_auto_run_marked == "true") }}{% endcall %}
     <div class="set-row passes-row">
       <div class="set-text"><span class="set-name">Listening passes</span>
         <span class="hint">Clip length and step, in seconds; a smaller step than length = overlap. Used when listening to everything.</span>

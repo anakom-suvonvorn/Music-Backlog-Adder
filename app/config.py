@@ -115,6 +115,9 @@ DEFAULT_SETTINGS = {
     # sweep when there's no model, or when smart finds nothing); exhaustive = always sweep.
     "pick_age_bias": "0",            # -1 newer .. 0 off .. 1 older; tilts the pick odds by item age (D30)
     "ms_shazam_mode": "smart",
+    "ms_use_marks": "true",          # a video with song parts marked on "Where is each song?": Shazam those, not the model's guesses
+    "ms_clip_in_part": "false",      # smart mode: the clip stays inside its part (a short part sent whole); see scripts/clip_test.py
+    "ms_auto_run_marked": "true",    # auto-runs also take marked multi-song videos that were never run (first)
     "ms_gap_skip": "true",           # smart mode doesn't probe parts with no music (the sweep still does)
     "ms_screen_enabled": "true",     # score undecided videos in the background
     "ms_screen_gap_s": "30",         # seconds between videos (each is an Instagram request)
