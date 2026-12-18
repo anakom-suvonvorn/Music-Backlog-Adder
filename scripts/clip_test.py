@@ -13,7 +13,9 @@ Caveat: the live model was trained on these same videos, so `today`/`model_in` l
 would on new ones. Each clip is Shazamed once (cache), whatever arm asks for it.
 
     .venv/Scripts/python.exe scripts/clip_test.py [--limit N]
-Writes data/detector/clip_test/{cache.json, results.json, summary.txt}; resumable.
+Writes data/detector/clip_test/{cache.json, results.json, summary.txt}; resumable: every Shazam answer is
+saved as it comes (temp file + one atomic swap), so after a crash or unplugged drive just run it
+again and it carries on, re-asking nothing it already has.
 """
 from __future__ import annotations
 
@@ -39,6 +41,29 @@ OUT = Path("data/detector/clip_test")
 CACHE = OUT / "cache.json"
 
 
+def write_json(path: Path, data) -> None:
+    """Write a temp file to disk, then swap it in with one atomic replace: at any moment the file is
+    either the old whole copy or the new whole copy, never missing or half-written, even if the
+    drive drops mid-write (owner's loose external drive, 2026-12-18)."""
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def read_json(path: Path, default):
+    """The file (or a .bak left by an older version of this script), else the default."""
+    for p in (path, path.with_suffix(".bak")):
+        try:
+            if p.exists():
+                return json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+    return default
+
+
 def log(msg: str) -> None:
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
@@ -47,14 +72,12 @@ class Oracle:
     """Shazam a stretch of a video's audio, once. Retries on errors (not on "no match")."""
 
     def __init__(self) -> None:
-        self.cache = json.loads(CACHE.read_text(encoding="utf-8")) if CACHE.exists() else {}
+        self.cache = read_json(CACHE, {})
         self.calls = 0
         self.last = 0.0
 
     def save(self) -> None:
-        tmp = CACHE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.cache, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, CACHE)
+        write_json(CACHE, self.cache)
 
     def __call__(self, link_id: int, start: float, length: float) -> str | None:
         key = f"{link_id}:{start:.2f}:{length:.2f}"
@@ -85,8 +108,7 @@ class Oracle:
                 return None
         self.cache[key] = title
         self.calls += 1
-        if self.calls % 10 == 0:
-            self.save()
+        self.save()  # every call: a disconnect loses at most the one in flight
         return title
 
 
@@ -184,7 +206,7 @@ def main() -> None:
     log(f"{len(rows)} marked multi-song videos")
     oracle = Oracle()
     results_path = OUT / "results.json"
-    results = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else {}
+    results = read_json(results_path, {})
     for i, (lid, d) in enumerate(rows, 1):
         if str(lid) in results:
             continue
@@ -204,7 +226,7 @@ def main() -> None:
             clips = fn()
             per[arm] = {"clips": clips, **score(clips, secs)}
         results[str(lid)] = per
-        results_path.write_text(json.dumps(results, ensure_ascii=False), encoding="utf-8")
+        write_json(results_path, results)
         oracle.save()
         log(f"[{i}/{len(rows)}] {lid}: " + "  ".join(f"{a} {p['found']}/{p['songs']} ({p['calls']})" for a, p in per.items()))
     oracle.save()
