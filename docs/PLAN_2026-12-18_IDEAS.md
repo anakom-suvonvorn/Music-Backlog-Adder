@@ -28,11 +28,23 @@ stretches (gap model), splits long stretches, and Shazams one 10 s clip in the m
   the joins add junk. Padding with silence = harmless but the same as sending the short part alone.
 - Live model numbers (`data/detector/model/meta.json`): change-chance every 0.256 s; Shazam cuts = peaks ≥ 0.5 at
   least 3 s apart (`probe_threshold`); parts longer than 15 s split (`probe_max_gap`), chosen in training as the
-  fewest clips still finding ≥ 90% of marked songs (simulated with 10 s clips). Full-sweep fallback (owner setting
+  fewest clips still finding ≥ 90% of the songs (replayed, `detector_train.smart_shazam_eval`: past full-sweep runs
+  had already Shazamed clips every few seconds; for each clip the plan would ask for, it takes the answer of the
+  nearest recorded clip. "The songs" = the ones the full sweep found, NOT the owner's marks; no new Shazam calls). Full-sweep fallback (owner setting
   `ms_shazam_windows`): 10 s clips every 5 s plus 5 s clips every 2 s.
 - **Proposed change (both marks and model):** the clip never leaves its part: part ≤ 10 s → the whole part
   (if ≥ ~3 s); longer → its middle 10 s, retries at 20% / 80%. Test first on the marked videos (ground truth):
   songs found / wrong songs / Shazam calls, old clips vs new. Maybe also try 12–15 s for long parts.
+
+**Owner's answers 2026-12-18:** go ahead (test first). Marked-but-never-run videos: queue automatically when
+auto-runs are on, behind a setting (on/off). Retry order per song (proposed): longest part (whole if ≤ 10 s, else its
+middle 10 s) → the song's other parts, longest first → 20% / 80% of the longest part if it's over 10 s; max ~4 clips
+per song. Test without a "right title" list: marks say WHERE each song is and which parts are the same song, not its
+name, so measure: marked songs that got a title, parts of one song that got different titles (a wrong one), two
+different marked songs that got the same title (a wrong one), and Shazam calls; old clips vs new clips.
+**Later, when the song-identity (fingerprint) model is live (owner's idea):** before Shazam, compare neighbouring
+predicted parts that are short (under ~10–12 s); if the model is confident they're the same song, join them, since
+the change model sometimes cuts inside a song at a section change, and Shazam gets more audio.
 
 **Plan.**
 1. In `_smart_shazam`, before the model: if the video has marked parts, build the clips from them. Mode `"marks"`.
