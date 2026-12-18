@@ -81,7 +81,8 @@ class Oracle:
                     log(f"  shazam error ({e.__class__.__name__}), retry {attempt + 1}")
                     time.sleep(5 * (attempt + 1))
             else:
-                log("  giving up on this clip")
+                log("  giving up on this clip (not cached, so a later run tries it again)")
+                return None
         self.cache[key] = title
         self.calls += 1
         if self.calls % 10 == 0:
