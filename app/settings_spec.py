@@ -23,6 +23,9 @@ SPEC: dict[str, tuple] = {
     "already_in_behavior": ("choice", ("confirm", "skip")),
     "picker_stepdown": ("number", 0.0, 0.99),
     "pick_age_bias": ("number", -1.0, 1.0),        # Review's "Random leans to" (also on the Dashboard)
+    "pick_model": ("choice", ("multiply", "tiers")),
+    "pick_send_power": ("number", 0.0, 3.0),
+    "pick_age_by": ("choice", ("time", "order")),
     "pick_dup_bonus": ("number", 0.0, 10.0),
     "pick_already_in_factor": ("number", 0.01, 1.0),   # never 0: a song must still be able to come up
     "skip_delay_mode": ("choice", ("items", "minutes", "off")),

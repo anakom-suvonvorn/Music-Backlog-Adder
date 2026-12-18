@@ -35,3 +35,15 @@ document.addEventListener("change", async (e) => {
 });
 // Settings forms never submit (Enter in a number box would otherwise reload the page).
 document.querySelectorAll("form[data-settings]").forEach((f) => f.addEventListener("submit", (e) => e.preventDefault()));
+
+// <div data-show-when="pick_model=tiers">: shown only while that setting has that value (a row that
+// only matters for one choice). Follows the control on the page, so it switches as you pick.
+function showWhen() {
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-show-when]"))) {
+    const [key, want] = (el.dataset.showWhen || "").split("=");
+    const picked = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-setting][name="${key}"]:checked`));
+    if (picked) el.hidden = picked.value !== want;
+  }
+}
+document.addEventListener("change", showWhen);
+showWhen();

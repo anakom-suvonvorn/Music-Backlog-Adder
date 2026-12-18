@@ -178,11 +178,20 @@ const slider = /** @type {HTMLInputElement} */ (document.getElementById("ageBias
 const ageText = /** @type {HTMLElement} */ (document.getElementById("ageText"));
 const ageBtns = /** @type {HTMLElement} */ (document.getElementById("ageBtns"));
 const saved = Number(slider.value);
+// Far end of the slider in the multiply model: picker.MAX_AGE_RATIO (the favoured end is 30x the middle).
+const MAX_AGE_RATIO = 30;
 /** @param {number} v @param {any} split */
 function describe(v, split) {
   const share = Math.round(Math.abs(v) * 100);
-  const what = v === 0 ? "Off: the usual odds."
-    : `${share}% of picks favour ${v > 0 ? "older" : "newer"} items` + (share === 100 ? " (age alone decides)." : "; the rest use the usual odds.");
+  let what;
+  if (D.pick_model === "multiply") {   // D51: age multiplies each item's weight
+    const ends = Math.round(MAX_AGE_RATIO ** (2 * Math.abs(v)));
+    what = v === 0 ? "Off: age doesn't change the odds."
+      : `The ${v > 0 ? "oldest" : "newest"} item is about ${ends.toLocaleString()}× as likely as the ${v > 0 ? "newest" : "oldest"}, all else equal.`;
+  } else {   // old send-groups model: age is a share of the picks
+    what = v === 0 ? "Off: the usual odds."
+      : `${share}% of picks favour ${v > 0 ? "older" : "newer"} items` + (share === 100 ? " (age alone decides)." : "; the rest use the usual odds.");
+  }
   return what + (split?.average ? ` A pick was first sent around ${split.average} on average.` : "");
 }
 ageText.textContent = describe(saved, D.age_split);

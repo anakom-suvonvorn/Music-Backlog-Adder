@@ -3,8 +3,8 @@
     and Setup. Wrap rows in <form data-settings>. -#}
 
 {# A row: the name and a short hint on the left, the control on the right (caller). #}
-{% macro row(label, hint=None, key=None) %}
-<div class="set-row"{% if key %} data-row="{{ key }}"{% endif %}>
+{% macro row(label, hint=None, key=None, show_when=None) %}
+<div class="set-row"{% if key %} data-row="{{ key }}"{% endif %}{% if show_when %} data-show-when="{{ show_when }}"{% endif %}>
   <div class="set-text"><span class="set-name">{{ label }}</span>{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</div>
   <div class="set-ctl">{{ caller() }}<span class="saved" aria-live="polite"></span></div>
 </div>

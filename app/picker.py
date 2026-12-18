@@ -24,6 +24,12 @@ Weights are computed over the *candidate pool only* (undecided items), and the
 per-tier totals stay fixed, so tiers keep their overall share. `pool_pick_info`
 is the single source of truth for the final per-item probability — the picker
 draws from it, and the dashboard displays it, so the two never diverge.
+
+That is the **"tiers"** model (setting `pick_model`). The default since 2026-12-18 is
+**"multiply"** (D51): every item's weight is one product,
+`age part × sends ^ pick_send_power × same-song part × already-in part`, and its chance is its
+weight over the sum. Nothing is all-or-nothing: a sent-once item still comes up, more sends
+still count, and age leans without taking over. See `multiply_odds`.
 """
 from __future__ import annotations
 
@@ -197,6 +203,15 @@ def pool_pick_info(
 
     if age_bias is None:
         age_bias = _fsetting(s, "pick_age_bias", 0.0)
+    if (get_setting(s, "pick_model", "multiply") or "multiply") == "multiply":
+        seen = {}
+        if age_bias and link_ids:
+            from app.item_dates import first_seen_map
+            seen = first_seen_map(s)
+        multiply_odds(info, {lk.id: lk.times_mentioned or 1 for lk in links}, seen, age_bias,
+                      _fsetting(s, "pick_send_power", 1.0), get_setting(s, "pick_age_by", "time") or "time")
+        return info
+
     if age_bias and link_ids:
         from app.item_dates import first_seen_map
         seen = first_seen_map(s)
@@ -204,6 +219,61 @@ def pool_pick_info(
         for l in link_ids:
             info[l]["prob"] = tilted[l]
     return info
+
+
+# Far end of "Random leans to" in the multiply model: the item at the favoured end is this many
+# times as likely as the middle one, so oldest vs newest is its square (30 -> 900x).
+MAX_AGE_RATIO = 30.0
+
+
+def age_position(ids: list[int], when: dict, by: str = "time") -> dict[int, float]:
+    """Where each item sits in age, from -1 (newest) to +1 (oldest). `by` "time": in a straight
+    line of time between the newest and oldest first-sent dates (a quiet year spans more than a
+    busy week: the owner's intent, "old or newly added stuff"). "order": each item one step,
+    items sent at the same moment sharing a step. Items with no date sit in the middle (0)."""
+    dated = {l: when[l].timestamp() for l in ids if when.get(l)}
+    pos = {l: 0.0 for l in ids}
+    if len(dated) < 2:
+        return pos
+    if by == "order":
+        stamps = sorted(set(dated.values()))
+        rank = {t: i for i, t in enumerate(stamps)}
+        last = max(len(stamps) - 1, 1)
+        for l, t in dated.items():
+            pos[l] = 1.0 - 2.0 * rank[t] / last
+        return pos
+    lo, hi = min(dated.values()), max(dated.values())
+    if hi == lo:
+        return pos
+    for l, t in dated.items():
+        pos[l] = 1.0 - 2.0 * (t - lo) / (hi - lo)
+    return pos
+
+
+def age_ratio(bias: float) -> float:
+    """The slider (-1..1) as "the favoured end is R times the middle": 1 at the middle (off),
+    MAX_AGE_RATIO at either end."""
+    return MAX_AGE_RATIO ** min(1.0, abs(bias))
+
+
+def multiply_odds(info: dict[int, dict], sends: dict[int, int], when: dict, bias: float,
+                  send_power: float, by: str = "time") -> None:
+    """The multiply model (D51), in place: each item's `weight` (already holding its same-song
+    and already-in parts) is multiplied by its age part `R ^ position` (R from `age_ratio`;
+    position from `age_position`, flipped when leaning newer) and its sends part
+    `sends ^ send_power`; `prob` = weight / sum. Never negative, never zero, and the middle
+    item's age part is exactly 1."""
+    ids = list(info)
+    pos = age_position(ids, when, by) if bias else {}
+    r = age_ratio(bias)
+    sign = 1.0 if bias > 0 else -1.0
+    for l in ids:
+        age = r ** (sign * pos.get(l, 0.0)) if bias else 1.0
+        info[l]["age"] = age
+        info[l]["weight"] = max(info[l]["weight"] * age * max(sends.get(l, 1), 1) ** send_power, 1e-12)
+    total = sum(info[l]["weight"] for l in ids) or 1.0
+    for l in ids:
+        info[l]["prob"] = info[l]["weight"] / total
 
 
 def apply_age_bias(probs: dict[int, float], when: dict, bias: float) -> dict[int, float]:

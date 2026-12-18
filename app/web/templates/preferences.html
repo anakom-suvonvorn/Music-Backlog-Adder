@@ -60,7 +60,16 @@
     {% call row("Songs already in a playlist") %}
       {{ seg("already_in_behavior", [("confirm", "Show, marked \"already in\""), ("skip", "Don't show")], v.already_in_behavior) }}
     {% endcall %}
-    {% call row("Favour items sent many times", "0 to 0.99: higher = most-sent items come up more often.") %}
+    {% call row("How Review picks the next item", "New: every item's chance is age × sends × the rest, multiplied. Old: items in groups by times sent, each group a share of the one above.") %}
+      {{ seg("pick_model", [("multiply", "Multiply (new)"), ("tiers", "Send groups (old)")], v.pick_model) }}
+    {% endcall %}
+    {% call row("How much sends count", "0 = not at all, 1 = sent 5 times is 5× as likely, 2 = 25×. Quick add's Want adds sends, so this sets its strength too.", show_when="pick_model=multiply") %}
+      {{ num("pick_send_power", v.pick_send_power, "0.1", 0, 3) }}
+    {% endcall %}
+    {% call row("\"Random leans to\" measures age by", "Time: how long ago it was first sent (a quiet stretch counts as much as a busy one). Order: each item one step.", show_when="pick_model=multiply") %}
+      {{ seg("pick_age_by", [("time", "Time"), ("order", "Order")], v.pick_age_by) }}
+    {% endcall %}
+    {% call row("Favour items sent many times", "0 to 0.99: higher = most-sent items come up more often.", show_when="pick_model=tiers") %}
       {{ num("picker_stepdown", v.picker_stepdown, "0.05", 0, 0.99) }}
     {% endcall %}
     {% call row("Boost for songs in several items", "Extra weight for each other item with the same song.") %}

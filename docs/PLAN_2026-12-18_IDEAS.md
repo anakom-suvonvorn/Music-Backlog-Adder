@@ -114,7 +114,7 @@ are back on), or only when you press the button?
 - Settings: `pick_model` (`tiers` | `multiply`), `pick_age_strength` (R, via the existing slider), `pick_send_power`
   (k). The current settings stay for the old one.
 
-Open question: should the age position be by **time** (as today: a month with lots of imports counts as one month)
+**Built 2026-12-18 (D51).** Owner's answers: by **time** (default; order as a preference), the new model on by default, sends power 1. Was the open question: should the age position be by **time** (as today: a month with lots of imports counts as one month)
 or by **order** (each item one step)? Time keeps today's meaning; order spreads busy months out.
 
 ---

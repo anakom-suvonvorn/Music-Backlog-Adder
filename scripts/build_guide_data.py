@@ -462,7 +462,7 @@ def pool() -> dict:
         newest = max((v for v in seen.values() if v), default=datetime.now())
         cfg = {k: get_setting(s, k) for k in ("picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
                                                 "pick_age_bias", "already_in_behavior", "skip_delay_mode",
-                                                "skip_delay_value")}
+                                                "skip_delay_value", "pick_model", "pick_send_power", "pick_age_by")}
         items = []
         for lk in links:
             d = info[lk.id]

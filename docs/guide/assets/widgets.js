@@ -259,9 +259,30 @@
   // ------------------------------------------------------------------ picker odds simulator
   // A copy of picker.pool_pick_info over the real pool's numbers (no titles). The page shows
   // how far its result is from the app's own odds at the current settings.
+  // The app's picker.pool_pick_info, in the browser. p.model "multiply" (D51, the default):
+  // weight = same-song part × already-in part × age part (R ^ position, R = 30 ^ |age|) × sends ^ power.
+  // "tiers" (the old way): send-count groups, then the age mix (D30).
   W.pickerOdds = function (items, p) {
     const n = items.length;
     const w = items.map((it) => { let x = 1 + (it[1] - 1) * p.dup; if (it[2]) x *= p.already; return Math.max(x, 1e-9); });
+    if (p.model === "multiply") {
+      const pos = new Array(n).fill(0);   // -1 newest .. +1 oldest; undated items in the middle
+      const ages = items.map((it) => it[3]).filter((a) => a != null);
+      if (p.age && ages.length >= 2) {
+        if (p.by === "order") {
+          const steps = [...new Set(ages)].sort((a, b) => a - b), last = Math.max(steps.length - 1, 1);
+          const rank = new Map(steps.map((a, i) => [a, i]));
+          items.forEach((it, i) => { if (it[3] != null) pos[i] = 2 * rank.get(it[3]) / last - 1; });
+        } else {
+          const lo = Math.min(...ages), hi = Math.max(...ages);
+          if (hi > lo) items.forEach((it, i) => { if (it[3] != null) pos[i] = 2 * (it[3] - lo) / (hi - lo) - 1; });
+        }
+      }
+      const r = Math.pow(30, Math.min(1, Math.abs(p.age))), sign = p.age > 0 ? 1 : -1;
+      const ww = items.map((it, i) => Math.max(w[i] * (p.age ? Math.pow(r, sign * pos[i]) : 1) * Math.pow(Math.max(it[0], 1), p.power), 1e-12));
+      const tot = ww.reduce((a, b) => a + b, 0) || 1;
+      return ww.map((x) => x / tot);
+    }
     const tiers = new Map();
     items.forEach((it, i) => { if (!tiers.has(it[0])) tiers.set(it[0], []); tiers.get(it[0]).push(i); });
     const tv = [...tiers.keys()].sort((a, b) => b - a);
@@ -292,15 +313,23 @@
     if (!pool || !pool.items.length) { el.append(h("p", { class: "muted" }, "No review pool data.")); return; }
     const it = pool.items;
     const cur = pool.settings;
-    const p = { step: +cur.picker_stepdown, dup: +cur.pick_dup_bonus, already: +cur.pick_already_in_factor, age: +cur.pick_age_bias };
+    const p = { step: +cur.picker_stepdown, dup: +cur.pick_dup_bonus, already: +cur.pick_already_in_factor, age: +cur.pick_age_bias,
+                model: cur.pick_model || "multiply", power: +(cur.pick_send_power ?? 1), by: cur.pick_age_by || "time" };
     const live = { ...p };
     const defs = [
-      ["step", "picker_stepdown", "Rarity step-down", 0, 0.95, 0.05, "How much less likely each lower send-count tier is: 0 = all tiers equal, 0.5 = each tier half the one above."],
+      ["power", "pick_send_power", "How much sends count", 0, 3, 0.1, "Multiply model: sends part = sends ^ this. 1 = sent 5 times is 5× as likely; 0 = sends don't matter."],
+      ["step", "picker_stepdown", "Rarity step-down", 0, 0.95, 0.05, "Old send-groups model: how much less likely each lower send-count tier is: 0 = all tiers equal, 0.5 = each tier half the one above."],
       ["dup", "pick_dup_bonus", "Duplicate bonus", 0, 3, 0.1, "Extra weight per other pending item that resolves to the same song."],
       ["already", "pick_already_in_factor", "Already-in factor", 0, 1, 0.05, "Weight multiplier when the song is already in one of your playlists (less likely, never zero unless 0)."],
-      ["age", "pick_age_bias", "Age slider", -1, 1, 0.05, "−1 = favour newer, 0 = off, +1 = favour older. The share of picks that follow age."],
+      ["age", "pick_age_bias", "Age slider", -1, 1, 0.05, "−1 = favour newer, 0 = off, +1 = favour older. Multiply model: at full, the favoured end is 900× the other. Old model: the share of picks that follow age."],
     ];
     const ctl = h("div", { class: "controls", style: "flex-direction:column;align-items:stretch;gap:8px" });
+    // Which model: the same choice as Preferences → "How Review picks the next item".
+    const modelBtns = [["multiply", "Multiply (new)"], ["tiers", "Send groups (old)"]].map(([m, label]) => {
+      const b = h("button", { class: "btn", type: "button", onclick: () => { p.model = m; syncModel(); draw(); } }, label);
+      b._m = m; return b;
+    });
+    ctl.append(h("div", { style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap" }, h("b", {}, "Model "), h("code", {}, "pick_model"), ...modelBtns));
     for (const [k, key, label, mn, mx, st, help] of defs) {
       const o = h("output", {}, p[k].toFixed(2));
       const r = h("input", { type: "range", min: mn, max: mx, step: st, value: p[k], "aria-label": label });
@@ -308,9 +337,17 @@
       ctl.append(h("label", { title: help, style: "justify-content:space-between;flex-wrap:wrap" }, h("span", { style: "min-width:170px" }, h("b", {}, label), " ", h("code", {}, key)), h("span", { style: "display:inline-flex;gap:8px;align-items:center" }, r, o)));
       r._k = k;
     }
-    const resetBtn = h("button", { class: "btn", type: "button", onclick: () => { Object.assign(p, live); ctl.querySelectorAll("input").forEach((r) => { r.value = p[r._k]; r.nextSibling.textContent = p[r._k].toFixed(2); }); draw(); } }, "Back to your current settings");
+    function syncModel() {   // show only the sliders that matter for the chosen model
+      modelBtns.forEach((b) => b.classList.toggle("primary", b._m === p.model));
+      ctl.querySelectorAll("input").forEach((r) => {
+        const off = (r._k === "power" && p.model !== "multiply") || (r._k === "step" && p.model !== "tiers");
+        r.closest("label").style.display = off ? "none" : "";
+      });
+    }
+    const resetBtn = h("button", { class: "btn", type: "button", onclick: () => { Object.assign(p, live); ctl.querySelectorAll("input").forEach((r) => { r.value = p[r._k]; r.nextSibling.textContent = p[r._k].toFixed(2); }); syncModel(); draw(); } }, "Back to your current settings");
     ctl.append(h("div", {}, resetBtn));
     el.append(ctl);
+    syncModel();
     const stats = h("div", { class: "stat-row" });
     el.append(stats);
     el.append(h("p", { class: "small muted", style: "margin:6px 0 2px" }, "Share of the next pick going to each send-count tier (bars), and how many items are in it:"));

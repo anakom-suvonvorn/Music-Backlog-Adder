@@ -487,6 +487,7 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
         "prob_slices": _prob_slices(s, pool_items),
         "stepdown": step,
         "age_bias": _fnum(get_setting(s, "pick_age_bias", "0"), 0.0),
+        "pick_model": get_setting(s, "pick_model", "multiply") or "multiply",   # the slider's wording (D51)
         "age_split": age_split(pool_items),
         "by_kind": by_kind,
         "link_status": link_status,

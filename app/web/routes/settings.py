@@ -43,7 +43,7 @@ def preferences_page(request: Request):
     """How the app looks (light/dark, theme, your own colours) and behaves for you (review
     picking, snoozing, labelling, the Dashboard chart). Everything saves as it changes."""
     from app.web.nav import CUSTOM_KEYS
-    keys = ["already_in_behavior", "picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
+    keys = ["already_in_behavior", "pick_model", "pick_send_power", "pick_age_by", "picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
             "skip_delay_mode", "skip_delay_value", "label_skip_after", "others_mode",
             "others_threshold", "others_coverage", "others_buffer"]
     with get_session() as s:

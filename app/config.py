@@ -114,6 +114,9 @@ DEFAULT_SETTINGS = {
     # Multi-song detector. smart = probe only around predicted cuts (falls back to the full
     # sweep when there's no model, or when smart finds nothing); exhaustive = always sweep.
     "pick_age_bias": "0",            # -1 newer .. 0 off .. 1 older; tilts the pick odds by item age (D30)
+    "pick_model": "multiply",        # how Review's odds are made (D51): multiply (age x sends x ...) | tiers (send groups, the old way)
+    "pick_send_power": "1.0",        # multiply model: sends part = sends ^ this (0 ignores sends, 1 = sent 5x is 5x as likely)
+    "pick_age_by": "time",           # multiply model: age measured by first-sent time (default) or by order
     "ms_shazam_mode": "smart",
     "ms_use_marks": "true",          # a video with song parts marked on "Where is each song?": Shazam those, not the model's guesses
     "ms_clip_in_part": "false",      # smart mode: the clip stays inside its part (a short part sent whole); see scripts/clip_test.py
