@@ -72,6 +72,9 @@ class RawMention(Base):
     msg_timestamp: Mapped[str | None] = mapped_column(String(32))  # source-local, free-form
     line_ref: Mapped[int | None] = mapped_column(Integer)
     content_hash: Mapped[str] = mapped_column(String(64))  # idempotent re-import key
+    # How many sends this entry counts as: 1 for every imported line; Quick add's "Want" can make
+    # one pasted line count as several (D50). Link.times_mentioned is the sum of these.
+    weight: Mapped[int] = mapped_column(Integer, default=1)
     link_id: Mapped[int | None] = mapped_column(ForeignKey("links.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 

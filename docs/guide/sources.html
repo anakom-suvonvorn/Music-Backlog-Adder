@@ -117,11 +117,21 @@ Unravel tk</code></pre>
 
 <h2 id="mentions"><span class="names">links.times_mentioned · links.user_note</span>What an item collects</h2>
 <ul>
-  <li><b>Send count</b>: each new mention adds one to <code>times_mentioned</code>. Today: <span id="sends-summary"></span></li>
+  <li><b>Send count</b>: each new mention adds one to <code>times_mentioned</code> (a Quick add line with a higher Want adds that many). Today: <span id="sends-summary"></span></li>
   <li><b>Your notes</b>: Obsidian's trailing words are appended to <code>user_note</code> (joined with " | " if there are several).</li>
   <li><b>Where it came from</b>: each mention keeps its source, raw text, time and line, so review can show "from LINE, sent 3×".</li>
 </ul>
 <div id="sends-chart"></div>
+
+<h2 id="quick"><span class="names">Tools → Quick add · app/quick_add.py · raw_mentions.weight · D50</span>Typing things in instead of a file</h2>
+<p>The Quick add page is a fourth way in, with no file: whatever you type there goes through the very same step as a line from LINE.</p>
+<ol>
+  <li>Each non-empty line is one mention of the built-in <b>Quick add</b> source. Text after a link on its line becomes its note, and the optional note box is added to every line.</li>
+  <li>Its fingerprint is the moment you pressed Add plus the line's place, so adding the same thing again tomorrow counts as a <b>second send</b>, exactly like sending it twice in LINE. Something the app already has just gets its count raised.</li>
+  <li><b>Want</b> (1 to 10) makes the line count as that many sends at once. It is saved once, with its weight, so the history still shows "added once, Want 3" rather than three made-up sends.</li>
+  <li>The song finder starts straight away. The list under the box shows each added line and where its item stands, and updates itself while the song is being found.</li>
+</ol>
+<div class="callout"><b>Why a high Want is strong</b><p>Review picks the most-sent group far more often than the rest (see <a href="review.html">Review</a>). Few items were sent many times, so a line with Want 5 or more lands in a small, much-favoured group and comes up soon. The page says how many items were sent that often as you move the slider.</p></div>
 
 <h2 id="updating"><span class="names">POST /setup/source/update · /setup/source/add · data/sources/</span>Updating a source</h2>
 <ol>
@@ -135,7 +145,8 @@ Unravel tk</code></pre>
 <div class="incode"><b>In the code</b><ul>
   <li><code>app/ingest/base.py</code>: <code>ParsedMention</code> and its <code>content_hash</code>.</li>
   <li><code>app/ingest/line.py</code>, <code>iphone.py</code>, <code>obsidian.py</code>: the parsers.</li>
-  <li><code>app/ingest/runner.py</code>: <code>import_source</code> (hash check, link get-or-create, send counts).</li>
+  <li><code>app/ingest/runner.py</code>: <code>import_source</code> (hash check) and <code>record_mention</code> (link get-or-create, send counts, notes), shared with Quick add.</li>
+  <li><code>app/quick_add.py</code>, <code>app/web/routes/quick_add.py</code>, <code>templates/quick_add.html</code>, <code>_ui/quick_state.html</code>, <code>static/js/pages/quick_add.js</code>: the Quick add page (D50).</li>
   <li><code>app/normalize/urls.py</code>: <code>normalize_item</code>, <code>normalize_url</code>, <code>normalize_text</code>.</li>
   <li><code>scripts/migrate_sources_dir.py</code>, <code>migrate_note_keys.py</code>: the one-time fixes that re-keyed old hashes (B9).</li>
 </ul></div>

@@ -1,0 +1,12 @@
+{#- Quick add: where an added item stands (a pill) and what you can do about it. Rendered on the page
+    and again by /quick-add/states while the page waits for the song finder. `states` = quick_add.STATES. -#}
+{% macro state_cell(link_id, state, states) -%}
+{%- set label, tone, tip = states[state] -%}
+<span class="pill {{ tone }}" title="{{ tip }}">{{ label }}</span>
+{%- if state == "in_review" %}<a class="btn sm" href="/review?link_id={{ link_id }}">Review</a>
+{%- elif state == "manual" %}<a class="btn sm" href="/manual">Manual bin</a>
+{%- elif state == "find" %}<a class="btn sm" href="/review?link_id={{ link_id }}&force=1" title="Open it in Review to search for the song and add it yourself">Search and add</a>
+{%- elif state == "rejected" %}<form method="post" action="/bins/restore-review"><input type="hidden" name="link_id" value="{{ link_id }}">
+  <button type="submit" class="sm" title="Brings its rejected songs back and opens it in Review">Restore &amp; review</button></form>
+{%- endif %}
+{%- endmacro %}

@@ -127,8 +127,8 @@ def _startup() -> None:
 
 
 # --- Routes (one module per area, app/web/routes/, D46) ---------------------
-from app.web.routes import system, dashboard, review, bins, multisong, train, tags, settings  # noqa: E402
+from app.web.routes import system, dashboard, review, bins, multisong, train, tags, settings, quick_add  # noqa: E402
 from app.web.routes.shared import TEMPLATES  # noqa: E402,F401  (scripts import it from here)
 
-for _r in (system, dashboard, review, bins, multisong, train, tags, settings):
+for _r in (system, dashboard, review, bins, multisong, train, tags, settings, quick_add):
     app.include_router(_r.router)

@@ -7,7 +7,7 @@
 {% from "_ui/settings.html" import row, seg, num, toggle %}
 {% from "_ui/icons.html" import icon %}
 {% set h = ytm_health %}
-{% set KINDS = {"line": "LINE chat export", "iphone": "iPhone notes / plain text", "obsidian": "Obsidian / markdown"} %}
+{% set KINDS = {"line": "LINE chat export", "iphone": "iPhone notes / plain text", "obsidian": "Obsidian / markdown", "quick": "Typed in the app"} %}
 {% set AUTH = [
   ("hybrid", "Free search + Google adds (recommended)", "Searches for free, adds through Google's official way. Lasts, uses little of the daily limit."),
   ("oauth", "Google only", "Everything through Google's official way. Lasts, but searching uses the daily limit (about 100 a day)."),
@@ -85,10 +85,11 @@
           <div class="sub">{{ KINDS.get(it.src.kind, it.src.kind) }} · {{ "{:,}".format(it.mentions) }} items ·
             {% if it.last_new %}new items last added {{ it.last_new|local("%d %b %Y") }}{% else %}nothing imported yet{% endif %}
             {%- if it.src.last_imported_at %} · last checked {{ it.src.last_imported_at|local }}{% endif %}</div></div>
-        <form method="post" action="/setup/source/update#sources" enctype="multipart/form-data" data-busy="Importing…">
+        {% if it.src.kind == "quick" %}<a class="btn" href="/quick-add">Open Quick add</a>
+        {% else %}<form method="post" action="/setup/source/update#sources" enctype="multipart/form-data" data-busy="Importing…">
           <input type="hidden" name="source_id" value="{{ it.src.id }}">
           <label class="btn file-btn">Update with a newer file…<input type="file" name="file" required data-autosubmit></label>
-        </form>
+        </form>{% endif %}
       </div>
       {% else %}
       <div class="empty">No sources yet. Add your first file below.</div>

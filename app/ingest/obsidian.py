@@ -33,6 +33,15 @@ def _split_bare_url_note(line: str) -> tuple[str, str | None]:
     return url, (trailing or None)
 
 
+def read_line(line: str) -> tuple[str, str | None]:
+    """One note line -> (the item's text, a trailing note or None). Also used by Quick add."""
+    if MD_LINK_RE.search(line):
+        return line.strip(), None  # markdown link: whole line as raw_text
+    if URL_RE.search(line):
+        return _split_bare_url_note(line)
+    return line.strip(), None
+
+
 def parse(path: str) -> Iterator[ParsedMention]:
     with open(path, encoding="utf-8") as f:
         lines = f.read().splitlines()
@@ -45,13 +54,7 @@ def parse(path: str) -> Iterator[ParsedMention]:
         if not line.strip() or SKIP_RE.match(line):
             continue
 
-        if MD_LINK_RE.search(line):
-            raw, note = line.strip(), None  # markdown link: whole line as raw_text
-        elif URL_RE.search(line):
-            raw, note = _split_bare_url_note(line)
-        else:
-            raw, note = line.strip(), None
-
+        raw, note = read_line(line)
         idx = dup_index[raw]
         dup_index[raw] += 1
         yield ParsedMention(raw_text=raw, line_ref=i, user_note=note, occurrence_key=f"{raw}#{idx}")

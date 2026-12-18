@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-13 (UI rebuild D44, review pool D45, routes split D46)._
+_Last updated: 2026-12-18 (Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
 
 ---
 
@@ -56,8 +56,10 @@ Static mounts: `/msfiles` (multi-song artifacts), `/detfiles` (labelling audio),
 2. For each `ParsedMention` the parser yields: compute `content_hash = sha256(f"{source.id}|{occurrence_key}|{raw_text}")`.
    - **Keyed by source ID, not path** → moving/renaming a source file never breaks dedup.
    - `occurrence_key`: LINE uses `timestamp#dupidx`; iphone/obsidian use **`text#dupidx`** (content-based) so inserting new lines mid-file doesn't shift existing items' identities.
-3. Skip if the hash already exists (idempotent). Else `normalize_item(raw_text)` → get-or-create `Link` by `dedup_key`, `times_mentioned += 1`, create a `RawMention`.
+3. Skip if the hash already exists (idempotent). Else `record_mention`: `normalize_item(raw_text)` → get-or-create `Link` by `dedup_key`, `times_mentioned += weight` (1 for a file line), merge the note, create a `RawMention`.
 4. New links start `fetch_status = "pending"`.
+
+**Quick add** (D50, `app/quick_add.py`): typed lines go through the same `record_mention` under a built-in source (kind `quick`, no file, skipped by `import_all`), keyed `<UTC time>#<line>` so every add counts as a send; "Want" sets the entry's `weight` (1–10).
 
 After import, `workers.kick()` runs one resolve+match pass immediately (and the always-on loop also picks up pending links). **No playlist re-cache or re-match is needed for new source items** — those concern the user's playlists, not sources.
 

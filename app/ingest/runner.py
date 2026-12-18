@@ -47,6 +47,37 @@ def _get_or_create_link(s: Session, norm: NormalizedLink) -> Link:
     return link
 
 
+def record_mention(s: Session, source: SourceFile, pm: ParsedMention, content_hash: str,
+                   weight: int = 1) -> tuple[Link, bool]:
+    """Store one entry and count it toward its item: normalise + dedup into a Link, add `weight`
+    sends (1 for an imported line; Quick add's "Want" can make it more, D50), merge the entry's
+    note into the item's note. Returns (link, whether the item is new)."""
+    norm = normalize_item(pm.raw_text)
+    link = _get_or_create_link(s, norm)
+    is_new = link.times_mentioned == 0
+    link.times_mentioned += weight
+    link.priority_score = float(link.times_mentioned)
+
+    if pm.user_note:
+        note = pm.user_note.strip()
+        if note and (not link.user_note or note not in link.user_note):
+            link.user_note = (link.user_note + " | " + note) if link.user_note else note
+
+    s.add(
+        RawMention(
+            source_file_id=source.id,
+            raw_text=pm.raw_text,
+            extracted_url=norm.canonical_url,
+            msg_timestamp=pm.msg_timestamp,
+            line_ref=pm.line_ref,
+            content_hash=content_hash,
+            weight=weight,
+            link_id=link.id,
+        )
+    )
+    return link, is_new
+
+
 def import_source(s: Session, source: SourceFile) -> dict[str, int]:
     """Import one source file. Returns counts. Safe to re-run (idempotent)."""
     parser = PARSERS.get(source.kind)
@@ -70,29 +101,8 @@ def import_source(s: Session, source: SourceFile) -> dict[str, int]:
             continue
         seen_this_run.add(h)
 
-        norm = normalize_item(pm.raw_text)
-        link = _get_or_create_link(s, norm)
-        if link.times_mentioned == 0:
-            new_links += 1
-        link.times_mentioned += 1
-        link.priority_score = float(link.times_mentioned)
-
-        if pm.user_note:
-            note = pm.user_note.strip()
-            if note and (not link.user_note or note not in link.user_note):
-                link.user_note = (link.user_note + " | " + note) if link.user_note else note
-
-        s.add(
-            RawMention(
-                source_file_id=source.id,
-                raw_text=pm.raw_text,
-                extracted_url=norm.canonical_url,
-                msg_timestamp=pm.msg_timestamp,
-                line_ref=pm.line_ref,
-                content_hash=h,
-                link_id=link.id,
-            )
-        )
+        link, is_new = record_mention(s, source, pm, h)
+        new_links += is_new
         new_mentions += 1
 
     source.last_imported_at = datetime.now(timezone.utc)
@@ -102,5 +112,7 @@ def import_source(s: Session, source: SourceFile) -> dict[str, int]:
 def import_all(s: Session) -> dict[str, dict[str, int]]:
     results: dict[str, dict[str, int]] = {}
     for source in s.scalars(select(SourceFile)).all():
+        if source.kind not in PARSERS:
+            continue  # no file to read (Quick add's built-in source)
         results[source.name] = import_source(s, source)
     return results

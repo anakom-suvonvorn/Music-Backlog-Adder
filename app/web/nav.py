@@ -19,7 +19,7 @@ MENU = [
     ("Bins", [("Manual bin", "/manual", "manual"), ("Do later", "/bins?tab=do_later", "do_later"),
               ("Rabbit hole", "/bins?tab=rabbit_hole", "rabbit_hole"), ("Rejected", "/rejected", None),
               ("Ignored", "/ignored", None)]),
-    ("Tools", [("Multi-song", "/multisong", None), ("Train", "/train", None), ("Tags", "/tags", None),
+    ("Tools", [("Quick add", "/quick-add", None), ("Multi-song", "/multisong", None), ("Train", "/train", None), ("Tags", "/tags", None),
                ("AI activity", "/llm", None)]),
     ("System", [("History", "/history", None), ("Logs", "/logs", None), ("Guide", "/guide/", None),
                 ("Preferences", "/preferences", None), ("Setup", "/setup", None)]),

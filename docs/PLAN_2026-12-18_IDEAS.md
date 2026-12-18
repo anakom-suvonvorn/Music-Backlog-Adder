@@ -139,7 +139,7 @@ sent again**. Plus a **"Want" slider** (an "artificial send count"): one paste c
 - Caution shown on the page: with today's odds a high Want is a strong push (each send tier above the rest takes most
   of the share; one item alone at 16 sends gets 7.5%). Idea B would soften this.
 
-Status: decided, not built yet.
+Status: **built 2026-12-18 (D50)**. Slider labelled "How much you want it" / "Counts as N sends"; the hint counts how many items were sent N+ times.
 
 ---
 

@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-13 (UI rebuild done: D44-D46)._
+_Last updated: 2026-12-18 (Quick add, D50)._
 
 ---
 
@@ -102,6 +102,9 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 **Add history**
 - A single review action that added one song to several playlists shows as **one row** with playlist pills + "· N playlists" (adjacent `AddHistory` rows sharing song+action+mode within 120s are grouped). **Pagination is by group, not raw row** (group the whole history, then slice), so one action's adds are never split across a page boundary.
+
+**Quick add** (Tools → Quick add, D50)
+- A big box: paste or type links / song names, one per line. Each line counts as a send exactly like LINE (re-adding an item the app has raises its count). A **Want** slider (1–10) makes the paste count as N sends (`raw_mentions.weight`), with a hint saying how few items were sent that often. Optional note per paste (text after a link on its line is that line's note). Below: what was added here, each row with its state (Finding the song… / In Review / Needs you / No song found / …) and the matching button, refreshing itself while songs are being found. Shows in Setup → Sources as "Quick add · Typed in the app".
 
 **Ops & tooling**
 - Setup page (tabs: YouTube Music, Sources, Playlists, Finding songs, Multi-song finder, App): auth mode, playlist selection, cache refresh, **verify-added-songs repair**, settings (dedup mode, LLM, multi-song, auto-add), source management, stop button, in-app reconnect. **Preferences**: look (theme, light/dark, own colours) and behaviour (picker curve, age lean, snooze, already-in behavior, labelling skip, dashboard "Others" fold).

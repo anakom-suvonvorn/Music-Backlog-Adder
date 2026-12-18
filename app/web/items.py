@@ -16,9 +16,13 @@ def _short_url(url: str | None) -> str:
     """A link the app never opened, shortened to read: "instagram.com/p/ABCdefGHijk"."""
     if not url:
         return ""
-    for p in ("https://", "http://", "www."):
+    for p in ("https://", "http://", "www.", "m."):
         url = url.removeprefix(p)
-    return url.split("?")[0].rstrip("/")
+    base, _, query = url.partition("?")
+    if base.endswith("/watch"):  # the video id is the only thing telling two of these apart
+        vid = next((kv[2:] for kv in query.split("&") if kv.startswith("v=")), "")
+        return f"{base}?v={vid}" if vid else base
+    return base.rstrip("/")
 
 
 def item_title(lk: Link, meta: dict | None = None) -> tuple[str, str]:

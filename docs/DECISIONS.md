@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-18 (D49)._
+_Last updated: 2026-12-18 (D50)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -368,3 +368,8 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Context:** Marked parts ("Where is each song?") only trained the models, though they are exact. Smart Shazam centred a 10 s clip on every predicted part, so short parts (708 of 1,076 marked parts are under 10 s) also heard their neighbours. The Shazam library fingerprints a file's centred 10 s and uses a shorter file whole (`shazamio_core` SearchParams), so 10 s clips were our choice, not a limit.
 **Decision:** `pipeline._marks_shazam` runs first whenever the video has marked parts (setting `ms_use_marks`, whatever `ms_shazam_mode` is): `signals.marks_plan`, one song at a time, longest part → other parts → 20/80% of the longest, max 4, clips from `signals.part_clip` (part ≤ 10 s whole, < 3 s widened to 3 s); the full-sweep safety net stays. For the model's parts the in-part clip is a setting (`ms_clip_in_part`, default from `scripts/clip_test.py`). Auto-runs take marked never-run multi videos first (`ms_auto_run_marked`). Stitching / repeating parts rejected: Shazam needs its fingerprint points to agree on one position in the song.
 
+## D50. Quick add: type things into the backlog; a paste counts as sends, "Want" as several (2026-12-18)
+**Context:** Things only entered through exported files (LINE, Obsidian, iPhone notes). The owner wanted a place in the app to "throw text into the void", behaving exactly like sending it in LINE, plus a way to say how much they want it, since sending something several times is how they already say "I want this more".
+**Decision:** Tools → Quick add (`app/quick_add.py`, `routes/quick_add.py`). Each non-empty line is one entry of a built-in source (kind `quick`, no file; made on first use, skipped by `import_all`) and goes through `runner.record_mention`, the same step every imported line takes: normalise, dedup into an item, count the send, merge the note. So adding something the app already has counts as sent again. Entries are keyed by the moment they're added (`occurrence_key = <UTC time>#<line>`), so the same thing added twice counts twice, as in LINE. "Want" (1–10) makes one line count as N sends: stored once as `raw_mentions.weight` (new column, default 1), and `links.times_mentioned` goes up by the weight. Facts checked first: `times_mentioned` is a plain counter that the picker's tiers read directly and that nothing ever recounts from the rows. A weighted paste therefore needs no new picker logic, and history can still tell real sends from a weighted one. After an add `workers.kick()` starts finding songs; the page's rows poll `/quick-add/states` and swap in the same Jinja macro (`_ui/quick_state.html`) the page renders, so the state wording lives in one place (`quick_add.STATES`, read through `review.do_later_state` once the item is opened).
+**Rejected:** one entry row per extra send (would fake LINE-like history); a separate "want" field the picker reads (a second send-like signal next to the count; the count already means exactly this).
+**Caution (shown on the page):** a high Want is a big push with today's odds (one item alone in the top send group gets a large share); idea B (odds rework, `docs/PLAN_2026-12-18_IDEAS.md`) would soften it.

@@ -358,6 +358,8 @@ async def source_update(source_id: int = Form(...), file: UploadFile = File(...)
         src = s.get(SourceFile, source_id)
         if not src:
             return RedirectResponse(f"/setup?msg={quote('Source not found.')}", status_code=303)
+        if src.kind == "quick":  # Quick add has no file to update (D50)
+            return RedirectResponse(f"/setup?msg={quote('Quick add has no file: add things on its page.')}", status_code=303)
         dest = _resolve_path(src.path)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         with open(dest, "wb") as f:

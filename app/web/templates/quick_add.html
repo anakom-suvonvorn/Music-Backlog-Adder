@@ -1,0 +1,60 @@
+{#- Tools > Quick add (D50): type or paste things straight into the backlog, as if sent in LINE.
+    The list below shows what was added here and where each item stands; rows still being looked up
+    refresh themselves (pages/quick_add.js). -#}
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% from "_ui/item.html" import kind_pill, item_main, when %}
+{% from "_ui/quick_state.html" import state_cell %}
+{% block title %}Quick add{% endblock %}
+{% block body %}
+<div class="page-head">
+  <h1>Quick add</h1>
+</div>
+<p class="lead">Anything you'd send yourself in LINE: a link, a song name, or several at once, one per line.
+  Each line counts as a send, just like LINE, so adding something the app already has raises its odds in Review.</p>
+{{ m.notice(msg, err) }}
+
+<form method="post" action="/quick-add" class="panel quick-form" data-busy="Adding…">
+  <label class="field">
+    <span>What to add</span>
+    <textarea name="text" rows="5" required autofocus spellcheck="false"
+              placeholder="https://youtu.be/…&#10;Song name - Artist"></textarea>
+    <span class="hint">One thing per line. Text after a link becomes its note. Ctrl+Enter adds.</span>
+  </label>
+  <div class="quick-opts">
+    <div class="field want">
+      <span id="wantLabel">How much you want it</span>
+      <div class="row nowrap">
+        <input type="range" name="want" id="want" min="1" max="{{ max_want }}" step="1" value="1" aria-labelledby="wantLabel">
+        <output for="want" id="wantOut">Counts as 1 send</output>
+      </div>
+      <span class="hint" id="wantHint">Like sending it once.</span>
+    </div>
+    <label class="field">
+      <span>Note <span class="muted">(optional, added to every line)</span></span>
+      <input type="text" name="note" maxlength="500" placeholder="e.g. heard it at the café">
+    </label>
+  </div>
+  <div class="row quick-go">
+    <span class="grow"></span>
+    <button type="submit" class="primary">Add</button>
+  </div>
+</form>
+
+<h2 class="quick-head">Added here</h2>
+<div class="list quick-list">
+  {% for r in rows %}
+  <div class="item{{ ' fresh' if r.fresh }}">
+    {{ kind_pill(r.v.kind) }}
+    {{ item_main(r.v, r.e.link.user_note) }}
+    {% if r.e.weight and r.e.weight > 1 %}<span class="pill accent" title="This line was added counting as {{ r.e.weight }} sends">Want ×{{ r.e.weight }}</span>{% endif %}
+    {{ when("Added", r.e.created_at|local("%d %b, %H:%M")) }}
+    <div class="acts" data-state-for="{{ r.e.link_id }}" data-state="{{ r.state }}">{{ state_cell(r.e.link_id, r.state, STATES) }}</div>
+  </div>
+  {% else %}
+  <div class="empty"><b>Nothing added here yet.</b><br>What you add shows up here, with whether its song was found.</div>
+  {% endfor %}
+</div>
+<script type="application/json" id="quick-data">{{ {"spread": spread}|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/pages/quick_add.js"></script>{% endblock %}

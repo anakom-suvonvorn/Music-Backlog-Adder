@@ -12,7 +12,7 @@ GUIDE.groups = [
   { name: "The app, part by part", pages: [
     { file: "web.html", title: "How a click becomes a page", part: "web", blurb: "The web layer: routes, templates, forms that redirect, the few JSON endpoints, and the request log." },
     { file: "database.html", title: "The database", part: "db", blurb: "Every table, how they connect, the status values things move through, and today's real counts." },
-    { file: "sources.html", title: "Getting items in", part: "sources", blurb: "Reading LINE, iPhone notes and Obsidian; why re-importing never duplicates; how messy links become one key." },
+    { file: "sources.html", title: "Getting items in", part: "sources", blurb: "Reading LINE, iPhone notes and Obsidian, or typing things in (Quick add); why re-importing never duplicates; how messy links become one key." },
     { file: "resolve.html", title: "Working out the song", part: "resolve", blurb: "Turning a link into songs: the per-kind resolvers, Shazam, the effort tiers, remix originals." },
     { file: "youtube.html", title: "Talking to YouTube Music", part: "yt", blurb: "Search, playlists, adding, likes, the four ways of logging in, health checks and the 'already have it' check." },
     { file: "review.html", title: "Review and the picker", part: "review", blurb: "How the next item is chosen (with a live odds simulator), the review card, every button, bins and snoozes." },

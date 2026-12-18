@@ -61,6 +61,8 @@ _MIGRATIONS = [
     "ALTER TABLE multisong_runs ADD COLUMN progress_json TEXT",
     "ALTER TABLE playlist_track_cache ADD COLUMN norm_key VARCHAR(600)",
     "CREATE INDEX IF NOT EXISTS ix_ptc_norm_key ON playlist_track_cache (norm_key)",
+    # Quick add (D50): one pasted line can count as several sends.
+    "ALTER TABLE raw_mentions ADD COLUMN weight INTEGER DEFAULT 1",
 ]
 
 
