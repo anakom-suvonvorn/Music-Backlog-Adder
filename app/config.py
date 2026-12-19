@@ -119,7 +119,7 @@ DEFAULT_SETTINGS = {
     "pick_age_by": "time",           # multiply model: age measured by first-sent time (default) or by order
     "ms_shazam_mode": "smart",
     "ms_use_marks": "true",          # a video with song parts marked on "Where is each song?": Shazam those, not the model's guesses
-    "ms_clip_in_part": "false",      # smart mode: the clip stays inside its part (a short part sent whole); see scripts/clip_test.py
+    "ms_clip_in_part": "true",       # smart mode: the clip stays inside its part (a short part sent whole); clip test 2026-12-19: 67.8% vs 63.2% named, fewer calls (D49)
     "ms_auto_run_marked": "true",    # auto-runs also take marked multi-song videos that were never run (first)
     "ms_gap_skip": "true",           # smart mode doesn't probe parts with no music (the sweep still does)
     "ms_screen_enabled": "true",     # score undecided videos in the background

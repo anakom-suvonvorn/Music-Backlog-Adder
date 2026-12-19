@@ -105,7 +105,7 @@
   <figcaption>The settings chosen are the ones with the fewest clips that still find at least 90% of the songs the sweep found. Blind spots: it can only count songs the old sweep found (not what's really in the video), the nearest recorded clip can be a few seconds off, and every clip was 10 s long, so the clip length itself was never tested. <span class="badge-hand">Hand-drawn</span></figcaption>
 </figure>
 
-<h2 id="clips"><span class="names">shazamio_core · signals.part_clip · signals.marks_plan · pipeline._marks_shazam · scripts/clip_test.py</span>Where the clips go, and why (checked 2026-12-18)</h2>
+<h2 id="clips"><span class="names">shazamio_core · signals.part_clip · signals.marks_plan · pipeline._marks_shazam · scripts/clip_test.py</span>Where the clips go, and why (checked 2026-12-19)</h2>
 <ul>
   <li><b>What Shazam hears.</b> The app cuts a clip with ffmpeg and gives the file to the Shazam library. It converts it to mono, 16 kHz, and makes a fingerprint (which pitches peak when) from the file's <b>centred 10 s</b>; a file <b>shorter</b> than that is used <b>whole</b>. The fingerprint goes to Shazam's servers, which answer with a title or nothing. So a longer clip doesn't help, and a short part can be sent as itself.</li>
   <li><b>Why not stitch or repeat a short part.</b> Shazam recognises a song when many fingerprint points agree on <b>one</b> spot in the song. Stitched pieces each agree on a different spot, so only the best piece counts and the joins add junk; a repeat adds nothing new; silence adds nothing at all.</li>
@@ -113,6 +113,14 @@
   <li><b>Your marks</b> ("Use my marked song parts", on): a video you marked on "Where is each song?" skips both models. For each marked song: its longest part, then its other parts (longest first; a different part is more different audio than a nearby spot), then 20% / 80% of the longest part when that's over 10 s; at most 4 clips, stopping at the first answer. It's used whichever way of listening is set, and still falls back to the full sweep if nothing is found. "Run marked videos first" lets automatic runs take marked, never-run videos before the model's picks; a run's page offers "Run again with my marks".</li>
   <li><b>The test</b> (<code>scripts/clip_test.py</code>, real Shazam calls on the 113 marked multi-song videos): today's clips vs clips inside the model's parts vs your marks with 10 s clips vs your marks with clips inside the parts. Counted: marked songs that got a title, songs whose clips got two different titles, two marked songs with the same title (a wrong answer, or a song you marked again when it came back), clips that heard two songs, Shazam calls.</li>
 </ul>
+<p><b>The result</b> (finished 2026-12-19, 902 marked songs, every clip answered):</p>
+<div class="tablewrap"><table><thead><tr><th>Way</th><th>Songs named</th><th>Two titles for one song</th><th>Two songs, same title</th><th>Shazam calls</th><th>Clips that heard two songs</th></tr></thead><tbody>
+  <tr><td>Before: 10 s clips on the model's parts</td><td>63.2%</td><td>22</td><td>63</td><td>1,225</td><td>674</td></tr>
+  <tr><td>Clips inside the model's parts (now the default)</td><td>67.8%</td><td>10</td><td>9</td><td>1,129</td><td>169</td></tr>
+  <tr><td>Your marks, 10 s clips</td><td>64.4%</td><td>1</td><td>37</td><td>981</td><td>502</td></tr>
+  <tr><td><b>Your marks, clips inside the parts (what marked videos use)</b></td><td><b>82.2%</b></td><td>1</td><td>7</td><td>982</td><td>5</td></tr>
+</tbody></table></div>
+<p>Keeping the clip inside its part is what makes marks pay off (64% → 82%), and it also helps the model's guesses (+4.6 points, fewer calls, a quarter of the mixed clips). Caveat: the models were trained on these same videos, so the model rows are if anything a little flattering. The one video where everything failed (0 of 16) is an 18-second reel of 16 one-second snippets: too short for Shazam whatever the clip.</p>
 <p class="muted small">Later, when the song-identity (fingerprint) model is in the app: short neighbouring parts it's sure are the same song get joined before Shazam, since the change model sometimes cuts inside a song at a section change.</p>
 
 <h2 id="combine"><span class="names">app/multisong/llm_combine.py · app/llm/prompts.py · songs_from_evidence</span>Why one LLM pass at the end</h2>

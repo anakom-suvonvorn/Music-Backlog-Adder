@@ -194,6 +194,9 @@ def score(clips: list[dict], sections: list[dict]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--fill", action="store_true",
+                    help="redo only the finished videos that have a clip Shazam never answered (timeouts); "
+                         "every answered clip comes from the cache, so only the gaps are asked again")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     with get_session() as s:
@@ -207,6 +210,13 @@ def main() -> None:
     oracle = Oracle()
     results_path = OUT / "results.json"
     results = read_json(results_path, {})
+    if args.fill:
+        gaps = [lid for lid, per in results.items()
+                if any(f"{lid}:{c['start']:.2f}:{c['len']:.2f}" not in oracle.cache
+                       for p in per.values() for c in p["clips"])]
+        for lid in gaps:
+            del results[lid]
+        log(f"--fill: redoing {len(gaps)} video(s) with unanswered clips")
     for i, (lid, d) in enumerate(rows, 1):
         if str(lid) in results:
             continue
