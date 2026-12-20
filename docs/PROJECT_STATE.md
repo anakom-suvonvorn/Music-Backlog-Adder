@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-20 (item numbers + #search; Quick add D50, Review odds multiply D51)._
+_Last updated: 2026-12-21 (item numbers + #search; Quick add D50, Review odds multiply D51)._
 
 ---
 
@@ -77,7 +77,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - Bins (do-later, rabbit-hole; a Do-later item leaves the bin once a song from it is saved or it's ignored, not when its guesses are rejected: B31/D48; Do later rows show their state with Restore & review), rejection tags (create/edit/filter), ignored items, add history. Rejected rows have "Restore & review" (un-reject and open the item now). Dashboard counts items added, songs added and playlist adds separately.
 
 **Multi-song detection pipeline** (`app/multisong/`)
-- For a video: comments → OCR frames → windowed-Shazam → a single final LLM combine over all evidence.
+- For a video: comments → OCR frames → windowed-Shazam → a single final LLM combine over all evidence. Comments come as a tree from the separate `../comment-tree` tool (own local repo; installed editable: `.venv/Scripts/python.exe -m pip install --no-deps -e ../comment-tree`; D52).
 - Runs in a background thread with a **live progress bar**; exactly **one run per link** (re-run replaces).
 - Full **debug screen** shows every step: tool I/O, OCR frame images, per-Shazam-window playable clips, the exact LLM prompt/output/model.
 - Configurable in Setup: OCR fps / max-frames, and **multiple Shazam window/stride passes**.

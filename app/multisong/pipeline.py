@@ -361,9 +361,14 @@ def _run_core(s: Session, run_id: int, link_id: int, keep_live: bool = False, au
     # 2) Comments
     set_prog("comments", 0, 1, "Fetching comments…")
     t0 = time.time()
-    c = tools.fetch_comments(url)
+    c_levels = get_setting(s, "ms_comment_levels", "50,10,3") or "50,10,3"
+    c_sort = get_setting(s, "ms_comment_sort", "top") or "top"
+    c_chars = int(get_setting(s, "ms_comment_chars", "6000") or 6000)
+    c = tools.fetch_comments(url, levels=c_levels, sort=c_sort, max_chars=c_chars)
     evidence["comments"] = c.get("comments", [])
-    step("comments", input={"url": url}, output=c, duration_ms=int((time.time() - t0) * 1000))
+    evidence["comments_text"] = c.get("text")  # the tree as indented lines (D52); None on the old path
+    step("comments", input={"url": url, "levels": c_levels, "sort": c_sort, "max_chars": c_chars},
+         output=c, duration_ms=int((time.time() - t0) * 1000))
 
     # 3) OCR frames (raw per-frame text — no grouping/stripping; the LLM decides)
     set_prog("ocr", 0, 1, "Extracting frames…")

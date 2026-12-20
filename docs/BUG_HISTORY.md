@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-20 (B38, B39)._
+_Last updated: 2026-12-21 (B38, B39)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -278,3 +278,10 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Fix:** the label is `position: relative` and the input fills it (`inset: 0`); a ticked chip changes colour and border only, never weight (`components.css`).
 **Verification:** preview, column scrolled to 171: a real mouse click ticks and unticks with the scroll staying at 171.
 **Lesson:** a visually hidden input must live inside its own label's box, or focus will scroll to wherever it really is.
+## B40. Instagram comments never worked: "Expecting value" in every multi-song run (166 runs)
+**Symptoms:** every Instagram run's comments step failed; the last 40 with "Expecting value". The cookies were fresh (exported 2026-12-18, login valid to 2027-06).
+**Root cause:** Instagram answers API calls that don't look like its own page's data calls with its whole web app (HTTP 200, ~640 KB HTML, no redirect). `_ig_comments` sent only a few headers, then read that page as JSON.
+**Investigation:** comment-tree step 1 (its `docs/SPIKE.md`): one request reproducing the app's call (200, text/html, title "Instagram"), then the same call with the headers Instagram's page sends (`Accept: */*`, `Sec-Fetch-Dest/Mode/Site`, `Origin`, `X-ASBD-ID`, `X-IG-WWW-Claim`, `sec-ch-ua*`): JSON at once, 10/10 reels, no block. No new library needed.
+**Fix:** D52: comments now come from the comment-tree tool, which sends those headers, pages comments and replies (replies via `next_min_child_cursor`), and turns non-data answers into plain errors (cookies expired / blocked / comments off).
+**Verification:** through `tools.fetch_comments`, a real reel gave 77 comments with replies in 21 s; the run page showed them nested (preview copy).
+**Lesson:** a 200 answer can still be the wrong thing: check the content type before parsing, and say what came back instead of the parser's error.

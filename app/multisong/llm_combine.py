@@ -8,7 +8,7 @@ import json
 
 
 def combine(evidence: dict) -> dict:
-    """evidence = {meta:{title,caption,uploader}, comments:[...], ocr:{frame_i:txt},
+    """evidence = {meta:{title,caption,uploader}, comments:[...], comments_text, ocr:{frame_i:txt},
     shazam:[{title,artist,at}]}.
     Returns {songs, reasoning, llm_model, llm_input, llm_output}."""
     meta = evidence.get("meta") or {}
@@ -16,7 +16,9 @@ def combine(evidence: dict) -> dict:
         "title": meta.get("title") or "",
         "caption": (meta.get("caption") or "")[:500],
         "uploader": meta.get("uploader") or "",
-        "comments": json.dumps(evidence.get("comments", [])[:25], ensure_ascii=False),
+        # D52: the comment tree as indented lines (already cut to the character budget); old path: 25 texts
+        "comments": evidence.get("comments_text") or json.dumps(evidence.get("comments", [])[:25],
+                                                                ensure_ascii=False),
         "ocr": json.dumps(evidence.get("ocr", {}), ensure_ascii=False),
         "shazam": json.dumps(evidence.get("shazam", []), ensure_ascii=False),
     }

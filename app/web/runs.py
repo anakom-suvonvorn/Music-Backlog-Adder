@@ -133,6 +133,27 @@ SOURCES = {"ocr": "on-screen text", "shazam": "Shazam", "comments": "comments", 
            "caption": "caption", "title": "title"}
 
 
+def comment_tree(tree: dict) -> dict:
+    """A comments step that came from the comment-tree tool (D52): the nested comments plus one line on
+    what was read ("50 / 63 / 17 by level, 1,834 in all, 1,704 not read")."""
+    per: dict[int, int] = {}
+
+    def walk(cs: list[dict], lvl: int) -> None:
+        for c in cs:
+            per[lvl] = per.get(lvl, 0) + 1
+            walk(c.get("replies") or [], lvl + 1)
+    walk(tree.get("comments") or [], 1)
+    kept = sum(per.values())
+    levels = ",".join("all" if w in (None, "all") else str(w) for w in tree.get("levels") or [])
+    reported = tree.get("reported_total")
+    return {"name": f"Comments ({kept} read" + (f" of {reported:,}" if reported is not None else "") + ")",
+            "tree": tree.get("comments") or [],
+            "tree_info": {"per": " / ".join(str(per.get(i, 0)) for i in range(1, len(tree.get("levels") or []) + 1)),
+                          "levels": levels, "sort": "most liked first" if tree.get("sort") == "top" else "newest first",
+                          "not_read": None if reported is None else max(0, reported - kept),
+                          "notes": tree.get("notes") or [], "method": tree.get("method")}}
+
+
 def steps(trace: list[dict]) -> list[dict]:
     """Each trace step as {n, kind, name, took, ...} in plain words (pipeline.py writes them)."""
     out = []
@@ -148,7 +169,9 @@ def steps(trace: list[dict]) -> list[dict]:
         elif kind == "comments":
             cs = outp.get("comments") or []
             v.update(name=f"Comments ({len(cs) if cs else 'none'})", comments=cs, error=outp.get("error"),
-                     source=outp.get("source"))
+                     tool_error=outp.get("tool_error"), source=outp.get("source"))
+            if outp.get("tree"):
+                v.update(comment_tree(outp["tree"]))
         elif kind == "ocr":
             frames = (st.get("artifacts") or {}).get("frames") or []
             per = outp.get("per_frame") or outp.get("by_frame") or outp.get("segments") or {}

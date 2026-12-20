@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-18 (Review odds multiply D51, Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
+_Last updated: 2026-12-21 (Review odds multiply D51, Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
 
 ---
 
@@ -178,10 +178,10 @@ Started three ways: by the user from the Rejected page on items tagged "multiple
 
 `_run_core` (records everything into `trace_json`, updates `progress_json`):
 - **download** (yt-dlp, IG cookies; keeps video + extracts mp3) → also captures title/caption/uploader as evidence meta.
-- **comments** (YT via yt-dlp; IG best-effort cookie scrape).
+- **comments** — `tools.fetch_comments` calls the owner's **comment-tree** package (`../comment-tree`, installed editable into this venv; D52): a tree with per-parent widths from settings `ms_comment_levels` / `ms_comment_sort` (YT via yt-dlp, 3 levels; IG via its web API + `instagram_cookies.txt`, 2 levels; one-day cache). The step's output keeps `tree` (the whole Thread JSON) and `text` (indented lines within `ms_comment_chars`) next to the flat `comments` list old runs had. Package missing or a bug in it → the old code (`_fetch_comments_old`) runs and `tool_error` says why; a clear platform answer (blocked, cookies, comments off) is recorded as `error` without retrying.
 - **OCR** — `media.extract_frames` (ffmpeg `fps=N`, cap `ms_ocr_max_frames`; if more frames than cap, evenly sample down across the WHOLE video) → `tools.ocr_frames` (RapidOCR) → `tools.ocr_by_frame` = raw per-frame `{frame_i: text}` fed to the LLM (no grouping/stripping — the LLM decides).
 - **Shazam** — first, if the video has marked parts and `ms_use_marks` is on (any mode): `_marks_shazam` (D49: `signals.marks_plan`, one song at a time, clips inside the part via `signals.part_clip` + `media.cut_audio_clips`; trace mode `marks`). Otherwise `ms_shazam_mode=smart` (default): `_smart_shazam` (clips inside the part when `ms_clip_in_part`) asks the detector for cuts and `gaps.find_gaps` for no-music ranges (silence, plus the gap model once trained; off with `ms_gap_skip`), makes segments that leave those ranges out (`signals.plan_segments`), probes one window per segment and retries up to 3 positions where nothing hit. If that recognises nothing, or there's no model, or mode is `exhaustive`: for EACH configured `(window, stride)` pass (`ms_shazam_windows` JSON), cut overlapping clips (`media.cut_audio_windows`, unique `prefix` per pass) → `tools.shazam_windows` → distinct songs. The trace's `mode` says which happened (`marks`, `smart`, `<mode>+fallback`, `exhaustive`).
-- **final combine** — `llm_combine.combine(evidence)` — ONE LLM pass over {meta, comments, ocr(per-frame), shazam}. Prefers Claude API, falls back to local Ollama, then raw Shazam hits. Prompt: treat OCR titles as first-class evidence, only report evidence-backed songs, ignore UI/date/view-count noise.
+- **final combine** — `llm_combine.combine(evidence)` — ONE LLM pass over {meta, comments (the indented tree text, else 25 flat texts), ocr(per-frame), shazam}. Prefers Claude API, falls back to local Ollama, then raw Shazam hits. Prompt: treat OCR titles as first-class evidence, only report evidence-backed songs, ignore UI/date/view-count noise.
 - **auto guard** (automatic runs only) — `_held_back`: Shazam hit rate under `ms_auto_min_hit_rate`, or fewer than 2 different songs heard, means nothing is applied; `result_json.held = true`, recorded as an `auto_guard` step. Review keeps offering "Find all songs anyway". (B24/D24)
 - **persist** — `keep_live`: found <=1 changes nothing; otherwise `_add_new_songs` adds next to the original (deduped by title + videoId, replaces only an earlier run's songs). Not `keep_live`: `_persist_songs` supersedes prior songs on the link, creates `Song(resolution_method='multisong')` per result, matches synchronously.
 

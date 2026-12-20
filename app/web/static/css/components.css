@@ -209,6 +209,17 @@ dl.facts { display: grid; grid-template-columns: 6rem 1fr; gap: 0.3rem 1rem; mar
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 ul.comments { max-height: 14rem; overflow: auto; margin: 0; padding-left: 1.1rem; font-size: 0.875rem; }
+/* A run's comments as a tree (D52): replies indented under a line, folded after the first 10 comments. */
+.ctree-box { max-height: 30rem; overflow: auto; font-size: 0.875rem; }
+ul.ctree { list-style: none; margin: 0; padding: 0; }
+ul.ctree > li { padding: 0.35rem 0; border-top: 1px solid var(--line); }
+ul.ctree.lvl1 > li:first-child { border-top: 0; }
+ul.ctree ul.ctree { margin: 0.3rem 0 0 0.4rem; padding-left: 0.8rem; border-left: 2px solid var(--line); }
+ul.ctree ul.ctree > li { border-top: 0; padding: 0.2rem 0; }
+.ctree-meta { display: block; font-size: 0.75rem; color: var(--muted); }
+.ctree-meta b { color: var(--text); font-weight: 600; }
+.ctree-text { overflow-wrap: anywhere; white-space: pre-line; }
+details.ctree-more > summary { cursor: pointer; color: var(--muted); margin: 0.4rem 0; }
 pre.code.err { color: var(--code-warn); }
 .frames { display: flex; gap: 0.6rem; overflow-x: auto; padding-bottom: 0.4rem; }
 .frame { flex: none; width: 10.5rem; margin: 0; background: var(--raised); border-radius: 0.5rem; padding: 0.4rem; }

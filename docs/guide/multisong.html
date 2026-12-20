@@ -28,7 +28,7 @@
     <g font-size="12.5">
       <g data-k="s0" class="p-multi"><rect class="pbox" x="10" y="20" width="110" height="70" rx="9"/><text x="65" y="47" text-anchor="middle" font-weight="700">start</text><text x="65" y="66" text-anchor="middle" font-size="11.5">one run per item</text></g>
       <g data-k="s1" class="p-multi"><rect class="pbox" x="135" y="20" width="110" height="70" rx="9"/><text x="190" y="47" text-anchor="middle" font-weight="700">download</text><text x="190" y="66" text-anchor="middle" font-size="11.5">video + mp3</text></g>
-      <g data-k="s2" class="p-multi"><rect class="pbox" x="260" y="20" width="110" height="70" rx="9"/><text x="315" y="47" text-anchor="middle" font-weight="700">comments</text><text x="315" y="66" text-anchor="middle" font-size="11.5">up to 25</text></g>
+      <g data-k="s2" class="p-multi"><rect class="pbox" x="260" y="20" width="110" height="70" rx="9"/><text x="315" y="47" text-anchor="middle" font-weight="700">comments</text><text x="315" y="66" text-anchor="middle" font-size="11.5">a tree, 50/10/3</text></g>
       <g data-k="s3" class="p-multi"><rect class="pbox" x="385" y="20" width="110" height="70" rx="9"/><text x="440" y="47" text-anchor="middle" font-weight="700">OCR</text><text x="440" y="66" text-anchor="middle" font-size="11.5">text on screen</text></g>
       <g data-k="s4" class="p-multi"><rect class="pbox" x="510" y="20" width="110" height="70" rx="9"/><text x="565" y="47" text-anchor="middle" font-weight="700">Shazam</text><text x="565" y="66" text-anchor="middle" font-size="11.5">clips per part</text></g>
       <g data-k="s5" class="p-multi"><rect class="pbox" x="635" y="20" width="110" height="70" rx="9"/><text x="690" y="47" text-anchor="middle" font-weight="700">LLM</text><text x="690" y="66" text-anchor="middle" font-size="11.5">one pass, all of it</text></g>
@@ -42,7 +42,7 @@
   <div class="stepper"><ol class="steps">
     <li data-hl="s0"><b class="st">Start</b><p>From review's <b>Find all songs</b>, the Rejected page, or the screener. Any earlier run for this item is deleted first: one run per item. The run gets a row in <code>multisong_runs</code> and its own thread, and the page shows a progress bar.</p></li>
     <li data-hl="s1 trace"><b class="st">Download</b><p>yt-dlp fetches the video and extracts an mp3 (with your cookies for Instagram, with Node.js for YouTube). The title, caption, uploader and length become evidence. If the download fails, the run stops here as <code>failed</code>.</p></li>
-    <li data-hl="s2 trace"><b class="st">Comments</b><p>People often name the songs in the comments ("song at 0:45?"). YouTube comments come through yt-dlp; Instagram's are best-effort and often missing.</p></li>
+    <li data-hl="s2 trace"><b class="st">Comments</b><p>People often name the songs in the comments ("song at 0:45?"), and the answer is often a <i>reply</i>. Since 2026-12-21 the owner's separate <b>comment-tree</b> tool (folder <code>../comment-tree</code>, D52) reads them as a <b>tree</b>: Setup → Multi-song finder → <b>Reading comments</b> sets how many per level, per comment (50,10,3 = the top 50 comments, up to 10 replies under each, up to 3 under each reply; YouTube has 3 levels, Instagram 2), the order (most liked or newest) and how many characters of it the AI gets. YouTube goes through yt-dlp; Instagram through its web API with your cookies (it never worked before: B40). The same link with the same settings is reused for a day from the tool's cache. The run keeps the whole tree; the run page shows it nested.</p></li>
     <li data-hl="s3 trace"><b class="st">OCR</b><p>ffmpeg grabs about one frame a second (at most 80, spread evenly over the whole video), and RapidOCR reads any text in them. Ranking videos and "now playing" overlays show song names on screen. The text of each frame is kept separately, unfiltered: the LLM decides what matters.</p></li>
     <li data-hl="s4 trace"><b class="st">Shazam</b><p>Short audio windows are cut and sent to Shazam. In <b>smart</b> mode (the default) the detector predicts where songs change and the gap model where there's no music, so only one window per expected song is tried, with up to two retries where nothing was recognised. If smart finds nothing at all, the <b>full sweep</b> runs anyway (your listening passes on Setup). A video whose song parts you marked uses your marks instead of the models (<a href="#clips">below</a>).</p></li>
     <li data-hl="s5 trace"><b class="st">One LLM pass</b><p>Everything goes into one prompt: title, caption, uploader, comments, per-frame OCR text, distinct Shazam hits. The model is told to treat on-screen titles as real evidence, report only songs the evidence supports, and ignore interface text, dates and view counts. Claude if <code>anthropic_key.txt</code> exists, else a local model through Ollama, else just Shazam's hits.</p></li>
@@ -145,7 +145,7 @@
 <h2 id="debug"><span class="names">/multisong · /multisong/&lt;id&gt; · /msfiles</span>The debug screen</h2>
 <p>Every run's page shows, in order:</p>
 <ul>
-  <li><b>download</b>: what was fetched; <b>comments</b>: the raw list;</li>
+  <li><b>download</b>: what was fetched; <b>comments</b>: the tree, nested (older runs: the plain list of 25);</li>
   <li><b>OCR</b>: each frame image that had text, with what was read;</li>
   <li><b>Shazam</b>: the mode (<code>smart</code>, <code>smart+fallback</code>, <code>exhaustive</code>), the predicted cuts, skipped gaps, and every window with a playable clip and its result;</li>
   <li><b>LLM</b>: the model, the exact prompt, the raw answer, its reasoning;</li>
@@ -159,7 +159,7 @@
 
 <div class="incode"><b>In the code</b><ul>
   <li><code>app/multisong/pipeline.py</code>: <code>start</code>, <code>_run_core</code>, <code>_smart_shazam</code>, <code>_held_back</code>, saving and reverting.</li>
-  <li><code>app/multisong/media.py</code>: download, frames, audio windows. <code>tools.py</code>: comments, OCR, Shazam windows.</li>
+  <li><code>app/multisong/media.py</code>: download, frames, audio windows. <code>tools.py</code>: comments (through comment-tree, old code as fallback), OCR, Shazam windows.</li>
   <li><code>app/multisong/llm_combine.py</code>, <code>app/llm/prompts.py</code>: the final pass and its prompt.</li>
   <li><code>app/web/templates/multisong_debug.html</code>: the debug screen.</li>
 </ul></div>

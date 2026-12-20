@@ -224,6 +224,14 @@
     </div>
   </div>
   <div class="panel">
+    <h2>Reading comments</h2>
+    {% call row("How many comments to read", "Per comment, top level first: 50,10,3 = the top 50 comments, up to 10 replies under each, up to 3 replies under each of those. YouTube has 3 levels, Instagram 2. \"all\" works too.") %}<input type="text" name="ms_comment_levels" value="{{ settings.ms_comment_levels }}" data-setting class="text-in" inputmode="numeric" spellcheck="false">{% endcall %}
+    {% call row("Which come first") %}
+      {{ seg("ms_comment_sort", [("top", "Most liked"), ("new", "Newest")], settings.ms_comment_sort) }}
+    {% endcall %}
+    {% call row("Most characters of comments the AI gets", "The rest are still kept in the run; most liked go first.") %}{{ num("ms_comment_chars", settings.ms_comment_chars, "500", 500, 50000) }}{% endcall %}
+  </div>
+  <div class="panel">
     <h2>Reading on-screen text</h2>
     {% call row("Frames looked at per second", "Higher catches quick captions but is slower.") %}{{ num("ms_ocr_fps", settings.ms_ocr_fps, "0.5", 0.1, 10) }}{% endcall %}
     {% call row("At most this many frames", "Longer videos are sampled evenly down to this.") %}{{ num("ms_ocr_max_frames", settings.ms_ocr_max_frames, "1", 1, 1000) }}{% endcall %}

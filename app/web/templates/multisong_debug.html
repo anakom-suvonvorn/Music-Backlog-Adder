@@ -6,6 +6,14 @@
 {% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/icons.html" import open_link, icon %}
 {% block title %}Run #{{ run.id }}{% endblock %}
+{#- A comment and its replies, nested (D52); likes, "pinned" and "by the uploader" marks. -#}
+{% macro comment_list(cs, lvl) -%}
+<ul class="ctree lvl{{ lvl }}">{% for c in cs %}
+  <li><span class="ctree-meta"><b>{{ "{:,}".format(c.likes) if c.likes is not none else "?" }}</b> {{ "likes" if lvl == 1 else "" }}{% if c.pinned %} <span class="pill accent">pinned</span>{% endif %}{% if c.by_creator %} <span class="pill good">by the uploader</span>{% endif %}{% if c.author %} <span class="muted">{{ c.author }}</span>{% endif %}</span>
+    <span class="ctree-text">{{ c.text or "(no text)" }}</span>
+    {%- if c.replies %}{{ comment_list(c.replies, lvl + 1) }}{% endif %}</li>
+{%- endfor %}</ul>
+{%- endmacro %}
 {% block body %}
 <div class="page-head run-head">
   <h1>Run #{{ run.id }}</h1>
@@ -49,12 +57,22 @@
     {% if st.raw %}<pre class="code">{{ st.raw }}</pre>{% endif %}
 
   {% elif st.kind == "comments" %}
-    {% if st.comments %}
+    {% if st.tree %}
+      {% set ti = st.tree_info %}
+      <p class="muted small">{{ ti.per }} by level (widths {{ ti.levels }} per comment, {{ ti.sort }}){% if ti.not_read %}; +{{ "{:,}".format(ti.not_read) }} more comments not read{% endif %}.{% for n in ti.notes %} {{ n }}.{% endfor %}</p>
+      <div class="ctree-box">
+        {{ comment_list(st.tree[:10], 1) }}
+        {% if st.tree|length > 10 %}
+        <details class="ctree-more"><summary>Show {{ st.tree|length - 10 }} more comments</summary>{{ comment_list(st.tree[10:], 1) }}</details>
+        {% endif %}
+      </div>
+    {% elif st.comments %}
       <ul class="comments">{% for c in st.comments %}<li>{{ c }}</li>{% endfor %}</ul>
     {% elif st.error %}
       <p class="muted">{{ "Instagram" if st.source == "instagram" else "The site" }} didn't hand over the comments this time (it answered with something that wasn't data).</p>
       <pre class="code err">Error: {{ st.error }}</pre>
     {% else %}<p class="muted">No comments.</p>{% endif %}
+    {% if st.tool_error %}<p class="muted small">The comment tool didn't work this time, so the old way was used: {{ st.tool_error }}</p>{% endif %}
 
   {% elif st.kind == "ocr" %}
     <div class="frames">

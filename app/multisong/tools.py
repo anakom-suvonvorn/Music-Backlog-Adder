@@ -14,8 +14,39 @@ _ocr = None
 
 # --- Comments -------------------------------------------------------------
 
-def fetch_comments(url: str, max_c: int = 25) -> dict:
-    """YouTube comments via yt-dlp; Instagram via a best-effort cookie scrape."""
+def fetch_comments(url: str, levels: str = "50,10,3", sort: str = "top", max_chars: int = 6000) -> dict:
+    """The video's comments as a tree, via the owner's comment-tree tool (../comment-tree, D52): YouTube
+    3 levels (comment, reply, reply to a reply), Instagram 2; `levels` = how many to keep at each level,
+    per parent ("50,10,3" = 50 comments, up to 10 replies each, up to 3 under each reply).
+
+    Returns {source, method, comments: flat texts (what old runs held), tree: the whole tree as JSON
+    (kept in the run's trace), text: indented lines for the AI within max_chars}. If the tool isn't
+    installed, or breaks unexpectedly, the old code below runs and `tool_error` says why. A clear answer
+    from the platform (blocked, cookies expired, comments off, not found) is recorded as `error` without
+    asking the platform again the old way."""
+    source = "instagram" if "instagram.com" in url else "youtube"
+    try:
+        import comment_tree
+    except ImportError:
+        out = _fetch_comments_old(url)
+        out["tool_error"] = "the comment-tree tool isn't installed in this app's Python"
+        return out
+    try:
+        t = comment_tree.fetch(url, levels=levels, sort=sort,
+                               cookies=str(config.IG_COOKIES_PATH) if source == "instagram" else None)
+    except comment_tree.CommentTreeError as e:
+        return {"source": source, "method": "comment-tree", "comments": [], "error": str(e)[:300]}
+    except Exception as e:  # a bug in the tool: fall back to the old way, but say so
+        out = _fetch_comments_old(url)
+        out["tool_error"] = f"{type(e).__name__}: {str(e)[:250]}"
+        return out
+    flat = [c.text.strip() for _, c in t.walk() if c.text.strip()]
+    return {"source": source, "method": t.method, "comments": flat, "tree": t.to_dict(),
+            "text": t.to_text(max_chars=max_chars)}
+
+
+def _fetch_comments_old(url: str, max_c: int = 25) -> dict:
+    """Before D52: the first 25 YouTube comments as flat text; Instagram's call never worked (B40)."""
     if "instagram.com" in url:
         return _ig_comments(url, max_c)
     try:

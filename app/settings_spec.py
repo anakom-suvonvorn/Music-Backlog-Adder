@@ -14,7 +14,7 @@ from app.db.session import set_setting
 
 BOOL = ("true", "false")
 
-# key: ("choice", options) | ("number", lo, hi) | ("whole", lo, hi) | ("text", max_len)
+# key: ("choice", options) | ("number", lo, hi) | ("whole", lo, hi) | ("text", max_len) | ("levels", depth, max)
 SPEC: dict[str, tuple] = {
     # Preferences: the look
     "ui_theme": ("choice", ("tomato", "lime")),
@@ -45,6 +45,9 @@ SPEC: dict[str, tuple] = {
     "ms_ocr_fps": ("number", 0.1, 10.0),
     "ms_ocr_max_frames": ("whole", 1, 1000),
     "ms_shazam_mode": ("choice", ("smart", "exhaustive")),
+    "ms_comment_levels": ("levels", 3, 500),
+    "ms_comment_sort": ("choice", ("top", "new")),
+    "ms_comment_chars": ("whole", 500, 50000),
     "ms_gap_skip": ("choice", BOOL),
     "ms_use_marks": ("choice", BOOL),
     "ms_clip_in_part": ("choice", BOOL),
@@ -66,6 +69,12 @@ def check(key: str, value: str) -> tuple[str | None, str | None]:
     kind = spec[0]
     if kind == "choice":
         return (value, None) if value in spec[1] else (None, "That isn't one of the options.")
+    if kind == "levels":  # "50,10,3": up to `depth` widths, each 1..max or "all" (comment-tree's format)
+        parts = [p.strip().lower() for p in value.split(",")]
+        ok = 0 < len(parts) <= spec[1] and all(p == "all" or (p.isdigit() and 1 <= int(p) <= spec[2])
+                                                for p in parts)
+        return ((",".join(parts), None) if ok else
+                (None, f"Write up to {spec[1]} numbers with commas, like 50,10,3 (each 1 to {spec[2]}, or all)."))
     if kind == "text":
         return (value, None) if 0 < len(value) <= spec[1] else (None, "Fill this in (it can't be empty).")
     try:
