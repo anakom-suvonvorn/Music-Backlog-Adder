@@ -7,7 +7,7 @@ _Last updated: 2026-12-20 (item numbers "#580" + #search in Explore; B38 chart b
 - **Clip test DONE 2026-12-19** (`data/detector/clip_test/summary.txt`; `--fill` reran the 91 clips that had timed out): songs named today 63.2%, in-part model clips 67.8%, marks 10 s 64.4%, **marks in-part 82.2%**. `ms_clip_in_part` default now true (D49); the owner's DB still has false until they switch it in Setup. Video 580 = 16 one-second snippets, unfixable.
 - **2026-12-20:** every item shows its number ("#580"); `#580` in Explore's search finds it (refer to items as "item #N" with the owner). Fixed B38 (Dashboard's smallest bars hidden behind the scrollbar until a redraw) and B39 (ticking reject/playlist/choice chips made the column jump).
 - **Owner's thought on D51 (no action):** they first pictured "old send groups × age"; fine with the new model. Offered: add "send groups × age" as a third choice if they ever want to compare.
-- **Next:** D (comment tool, its own repo; best in a fresh session). Later: join short neighbouring parts once the song-identity model exists.
+- **Next:** D, the comment tool: **full plan in `docs/PLAN_COMMENT_TOOL.md`** (own repo `../comment-tree`, local git only; steps 0-1 = skeleton + spike can start now; section 10 = 7 owner choices before step 2). Best in a fresh session. Later: join short neighbouring parts once the song-identity model exists.
 - **Owner must restart the app** (Setup → App → Restart the app) to load D48-D51 (new `raw_mentions.weight` column is added on start).
 
 ---

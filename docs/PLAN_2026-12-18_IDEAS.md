@@ -145,6 +145,8 @@ Status: **built 2026-12-18 (D50)**. Slider labelled "How much you want it" / "Co
 
 ## D. The comment tool (its own project)
 
+**Full plan: `docs/PLAN_COMMENT_TOOL.md` (2026-12-20)**, which supersedes the notes below. Found while planning: the Instagram cookies are fresh (exported 2026-12-18, login valid to 2027-06), so today's failure is not expired cookies; yt-dlp 2026.10.26 already supports order, top-level count, replies per thread and depth.
+
 ### Where comments come from today
 - **YouTube:** yt-dlp (`tools.fetch_comments`, `getcomments` with `max_comments = 25`). That limit counts
   everything, replies included, in YouTube's default order; only the text is kept, so who replied to whom is lost,
