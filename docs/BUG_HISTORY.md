@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-17._
+_Last updated: 2026-12-20 (B38, B39)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -266,3 +266,15 @@ Dashboard didn't. **Root cause:** the Dashboard banner used `client.is_configure
 invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network hiccup" wording when it's transient.
 **Verification:** preview copy without a login shows the banner; the faked-connected copy shows none.
 
+## B38. Dashboard odds chart: the smallest bars vanished until a bar-height button was pressed
+**Symptoms:** on every load the lowest-chance bars showed as nothing; pressing "Compared to the tallest bar" / "Within each group" brought tiny bars back.
+**Root cause:** `drawPool` read the box's height before setting the canvas width. The chart is wider than its box, so a horizontal scrollbar appears only after that, taking 15 px off the bottom (`.pool-chart` has a fixed height, `overflow-y: hidden`): the canvas was 208 px tall in a 193 px window, and every bar under 15 px sat behind the scrollbar. A redraw measured again with the scrollbar there, so it fit.
+**Fix:** set the width first (height 1 px while measuring), then read `clientHeight` (`static/js/pages/dashboard.js`).
+**Verification:** preview: canvas 193 px = visible 193 px on first load; the sent-once bars show at the 2 px minimum above the scrollbar.
+
+## B39. Ticking a reject tag (or a playlist / choice chip) made the page jump
+**Symptoms:** in Review's reject panel, ticking or unticking a tag sometimes pushed the whole column up or down.
+**Root cause:** the hidden tick boxes inside chip labels (`.rchip`, `.pchip`, `.seg.pick`, `.theme-card`) were `position: absolute` with no positioned parent, so they were placed against the page, not their chip. When the column scrolled (`split-scroll`), the box stayed behind; clicking the chip focuses it, and the browser scrolled the column to show it (reproduced: 193 → 131 after one click). "Sometimes" = only after scrolling. Ticked chips also turned bold, so a chip could widen and push the last one onto a new line.
+**Fix:** the label is `position: relative` and the input fills it (`inset: 0`); a ticked chip changes colour and border only, never weight (`components.css`).
+**Verification:** preview, column scrolled to 171: a real mouse click ticks and unticks with the scroll staying at 171.
+**Lesson:** a visually hidden input must live inside its own label's box, or focus will scroll to wherever it really is.

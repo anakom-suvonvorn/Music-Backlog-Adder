@@ -73,7 +73,7 @@ def item_views(s: Session, links: list[Link]) -> dict[int, dict]:
         title, channel = item_title(lk, meta)
         when = first.get(lk.id)
         out[lk.id] = {
-            "title": title, "channel": channel,
+            "id": lk.id, "title": title, "channel": channel,
             "url": lk.canonical_url, "kind": lk.kind, "sent": lk.times_mentioned or 1,
             "first_sent": when.strftime("%d %b %Y").lstrip("0") if when else "",
             "sources": sorted(set(sources.get(lk.id, []))),

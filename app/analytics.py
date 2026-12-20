@@ -9,6 +9,8 @@ Snooze is transient state, not a setting, so it's excluded here.
 """
 from __future__ import annotations
 
+import re
+
 from collections import Counter, defaultdict
 
 from sqlalchemy import and_, exists, func, not_, or_, select
@@ -78,6 +80,18 @@ def _state_condition(state: str, decided: tuple[str, ...]):
     return None  # "all"
 
 
+_ITEM_NO = re.compile(r"#(\d+)")
+
+
+def item_numbers(q: str | None) -> list[int]:
+    """The item numbers in a search made only of them ("#580", "#580 #612"; the number every item
+    shows, _ui/item.html item_no), else []. Plain words and numbers stay a text search."""
+    q = (q or "").strip()
+    if not q or _ITEM_NO.sub("", q).replace(",", "").strip():
+        return []
+    return [int(n) for n in _ITEM_NO.findall(q)]
+
+
 def _filter_conditions(f: dict, decided: tuple[str, ...] = _DECIDED) -> list:
     """Build the WHERE clauses for the Explore filter, reusable across queries.
 
@@ -86,6 +100,9 @@ def _filter_conditions(f: dict, decided: tuple[str, ...] = _DECIDED) -> list:
     title/caption/uploader/channel/description — whatever the resolver stored),
     the user note, AND the resolved song fields (title/artist/album/context).
     """
+    ids = item_numbers(f.get("q"))
+    if ids:  # "#580": exactly those items, whatever the other filters say
+        return [Link.id.in_(ids)]
     conds: list = []
     state_cond = _state_condition(f.get("state") or DEFAULT_STATE, decided)
     if state_cond is not None:

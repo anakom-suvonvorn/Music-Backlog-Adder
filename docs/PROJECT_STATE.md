@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-18 (Quick add D50, Review odds multiply D51)._
+_Last updated: 2026-12-20 (item numbers + #search; Quick add D50, Review odds multiply D51)._
 
 ---
 
@@ -102,6 +102,8 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 **Add history**
 - A single review action that added one song to several playlists shows as **one row** with playlist pills + "· N playlists" (adjacent `AddHistory` rows sharing song+action+mode within 120s are grouped). **Pagination is by group, not raw row** (group the whole history, then slice), so one action's adds are never split across a page boundary.
+
+**Item numbers (2026-12-20):** every item shows its number (`Link.id`) as a quiet "#580" (`_ui/item.html` `item_no`): at the start of the grey facts line in lists (bins, Manual bin, Rejected, Ignored, History, Quick add, Explore), next to the title on Review's card, the run page, the runs list and the labelling page, and in the Dashboard bar tooltip. Typing `#580` (or `#580 #612`) in Explore's search finds exactly those items whatever the other filters (`analytics.item_numbers`; also works in a Review pool).
 
 **Review odds (D51):** Preferences → "How Review picks the next item": **Multiply** (default; each item's chance ∝ age part × sends^power × same-song × already-in; "How much sends count" 0–3, default 1; age measured by time or order) or **Send groups** (the old tiers + age mix). The age slider (Review chooser + Dashboard) drives the age part in both; the Dashboard sentence explains it per model.
 

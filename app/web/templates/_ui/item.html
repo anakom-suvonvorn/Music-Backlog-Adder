@@ -3,6 +3,12 @@
    `v` is one entry of web/items.item_views(). #}
 {% from "_ui/icons.html" import open_link %}
 
+{# An item's number (Link.id): how the owner and Claude refer to one item ("item #580"). Typing #580 in the
+   Dashboard's Explore search finds it. In lists it starts the grey facts line; in headers it sits by the title. #}
+{% macro item_no(id) -%}
+<span class="item-no" title="Item number. Type #{{ id }} in the Dashboard's Explore search to find it">#{{ id }}</span>
+{%- endmacro %}
+
 {% macro kind_pill(kind) -%}
 <span class="kind k-{{ kind }}">{{ kind|kind }}</span>
 {%- endmacro %}
@@ -13,7 +19,7 @@
     <span class="title">{% if v.is_text %}"{{ v.title }}"{% else %}{{ v.title }}{% endif %}</span>
     {% if v.url %}{{ open_link(v.url) }}{% endif %}
   </div>
-  <div class="sub">{% if v.channel %}{{ v.channel }} · {% endif %}sent {{ v.sent }}×{% if v.first_sent %} · first sent {{ v.first_sent }}{% endif %}{% if v.sources %} · {{ v.sources|join(", ") }}{% endif %}</div>
+  <div class="sub">{{ item_no(v.id) }} · {% if v.channel %}{{ v.channel }} · {% endif %}sent {{ v.sent }}×{% if v.first_sent %} · first sent {{ v.first_sent }}{% endif %}{% if v.sources %} · {{ v.sources|join(", ") }}{% endif %}</div>
   {% if note %}<div class="sub note">Note: {{ note }}</div>{% endif %}
 </div>
 {% endmacro %}

@@ -2,6 +2,7 @@
     static/js/pages/label.js; the timeline is <wave-timeline editable> (sections.js has the rules). -#}
 {% extends "base.html" %}
 {% from "_ui/icons.html" import icon, open_link %}
+{% from "_ui/item.html" import item_no %}
 {% from "_ui/filters.html" import choice, range, toggle %}
 {% block title %}Where is each song?{% endblock %}
 {% block body %}
@@ -36,7 +37,7 @@
     <span class="kind">{{ link.kind|kind }}</span>
     <div class="grow">
       <div class="row nowrap"><h2>{{ meta_title or link.canonical_url or "Untitled" }}</h2>
-        {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}</div>
+        {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}{{ item_no(link.id) }}</div>
       {% if saved and saved.label in ("multi", "single") %}<div class="muted small">You labelled this
         "{{ "multiple songs" if saved.label == "multi" else "one song" }}"{% if saved.sections %}, {{ saved.sections|length }}
         part{{ '' if saved.sections|length == 1 else 's' }} marked{% else %}, songs not marked yet{% endif %}.</div>{% endif %}

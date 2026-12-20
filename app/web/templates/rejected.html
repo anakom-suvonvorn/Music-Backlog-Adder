@@ -3,7 +3,7 @@
     reload and can be undone. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{% from "_ui/item.html" import kind_pill %}
+{% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/icons.html" import open_link %}
 {% block title %}Rejected{% endblock %}
 {% block body %}
@@ -33,7 +33,7 @@
     <div class="grow">
       <div class="row nowrap item-title"><span class="title">{{ song.title }}{% if song.artist %} · {{ song.artist }}{% endif %}</span>
         {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}</div>
-      <div class="sub">Detected in: {{ it.v.title }}</div>
+      <div class="sub">{{ item_no(link.id) }} · Detected in: {{ it.v.title }}</div>
       {% if it.tags %}<div class="row tags-on">{% for t in it.tags %}<span class="chip" title="{{ t.description or '' }}">{{ t.name }}</span>{% endfor %}</div>{% endif %}
       {% if song.user_note %}<div class="sub note">Note: {{ song.user_note }}</div>{% endif %}
     </div>

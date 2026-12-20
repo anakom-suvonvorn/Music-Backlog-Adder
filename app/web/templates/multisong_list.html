@@ -2,7 +2,7 @@
     a normal row when done, without reloading the page. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
-{% from "_ui/item.html" import kind_pill %}
+{% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/icons.html" import open_link %}
 {% block title %}Multi-song runs{% endblock %}
 {% block body %}
@@ -17,7 +17,7 @@
     <div class="grow">
       <div class="row nowrap item-title">
         <span class="title">{% if it.v.is_text %}"{{ it.v.title }}"{% else %}{{ it.v.title }}{% endif %}</span>
-        {% if it.link.canonical_url %}{{ open_link(it.link.canonical_url) }}{% endif %}
+        {% if it.link.canonical_url %}{{ open_link(it.link.canonical_url) }}{% endif %}{{ item_no(it.link.id) }}
       </div>
       {% if r.status == "running" %}
         <div class="sub">{{ it.when }}</div>

@@ -46,9 +46,14 @@ function drawPool() {
   box.classList.toggle("is-empty", !n);
   if (!n) { canvas.hidden = true; box.dataset.empty = "The review pool is empty."; return; }
   canvas.hidden = false;
-  const H = box.clientHeight || 200, W = Math.max(n * (BAR + GAP), box.clientWidth - 2);
+  // Width first: a chart wider than its box gets a scrollbar, which takes room off the bottom. Measuring
+  // the height before that drew the lowest 15 px behind the scrollbar, hiding every small bar until a
+  // redraw. (A tiny height while measuring keeps the old canvas from adding a vertical scrollbar.)
+  const W = Math.max(n * (BAR + GAP), box.clientWidth - 2);
+  canvas.style.width = W + "px"; canvas.style.height = "1px";
+  const H = box.clientHeight || 200;
   const dpr = devicePixelRatio || 1;
-  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  canvas.style.height = H + "px";
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   ctx.scale(dpr, dpr);
@@ -79,7 +84,7 @@ canvas.addEventListener("mousemove", (e) => {
   const x = (D.pool || [])[barAt(e)];
   if (!x) return hideTip();
   const more = x.n > 1 ? ` <span class="dim">+${x.n - 1} more song${x.n > 2 ? "s" : ""}</span>` : "";
-  showTip(`<b>${esc(x.t)}</b>${more}<br><span class="dim">${esc(word(x.k))}${x.d ? " · first sent " + esc(x.d) : ""}</span><br>`
+  showTip(`<b>${esc(x.t)}</b>${more}<br><span class="dim">#${x.id} · ${esc(word(x.k))}${x.d ? " · first sent " + esc(x.d) : ""}</span><br>`
     + `Sent ${x.m}× · shown-next chance <b>${pct(x.p, 2)}</b>`
     + (x.dup > 1 ? `<br><span class="dim">This song is in ${x.dup} waiting items (boosted)</span>` : "")
     + (x.already_in ? `<br><span class="dim">Already in a playlist (comes up less)</span>` : "")

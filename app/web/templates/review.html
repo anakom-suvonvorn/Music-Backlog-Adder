@@ -4,7 +4,7 @@
     (D16). Every form carries `pool` so the next item comes from the same pool (review_pool, D45).
     Behaviour lives in pages/review.js. -#}
 {% extends "base.html" %}
-{% from "_ui/item.html" import kind_pill %}
+{% from "_ui/item.html" import kind_pill, item_no %}
 {% set link = card.link %}
 {% set multi = force_multi or (card.songs | length) != 1 %}
 {% set in_rabbit = 'rabbit_hole' in card.bins %}
@@ -64,7 +64,7 @@
 <div class="review-grid">
   {# ================================ the item ================================ #}
   <section class="panel item-col">
-    <div class="row nowrap"><h3 class="over grow">The item</h3>{{ kind_pill(link.kind) }}</div>
+    <div class="row nowrap"><h3 class="over grow">The item</h3>{{ item_no(link.id) }}{{ kind_pill(link.kind) }}</div>
     {% set e = card.embed %}
     {% if e.type == "youtube" %}
       <div class="src-embed wide"><iframe src="https://www.youtube.com/embed/{{ e.video_id }}" title="The item's video" allow="encrypted-media; fullscreen" allowfullscreen></iframe></div>

@@ -3,7 +3,7 @@
     The step descriptions are made in app/web/runs.py; the timeline in a smart run's Shazam step
     is drawn by pages/run.js. -#}
 {% extends "base.html" %}
-{% from "_ui/item.html" import kind_pill %}
+{% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/icons.html" import open_link, icon %}
 {% block title %}Run #{{ run.id }}{% endblock %}
 {% block body %}
@@ -17,7 +17,7 @@
 </div>
 <div class="row nowrap item-title run-item">
   {{ kind_pill(link.kind) }}<span class="title">{{ v.title }}</span>
-  {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}
+  {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}{{ item_no(link.id) }}
 </div>
 <p class="lead" title="{{ run.summary or '' }}">{{ summary }}</p>
 {% if embed.type == "youtube" %}<iframe class="embed run-embed" src="https://www.youtube.com/embed/{{ embed.video_id }}" allow="encrypted-media" allowfullscreen></iframe>{% endif %}

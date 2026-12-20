@@ -1,10 +1,12 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-19 (clip test done: in-part clips on by default; Review odds multiply D51, Quick add D50)._
+_Last updated: 2026-12-20 (item numbers "#580" + #search in Explore; B38 chart bars, B39 chip jump; clip test done)._
 
 **2026-12-18: the owner's six ideas, `docs/PLAN_2026-12-18_IDEAS.md`.** Done: **E** (item-tag hover), **F** (labelling header), **A** (smart Shazam from the owner's marked parts, D49: `signals.part_clip` / `marks_plan`, `pipeline._marks_shazam`, Setup switches `ms_use_marks` / `ms_clip_in_part` / `ms_auto_run_marked`, "Run again with my marks", guide `multisong.html#replay` + `#clips`), **C** (Quick add page, D50: Tools → Quick add, each line = a send like LINE, "Want" slider 1–10 = N sends stored as `raw_mentions.weight`; rows refresh while songs are found), **B** (Review odds multiply, D51: `pick_model` multiply (default) | tiers (old); weight = age part R^position (by time, or order) × sends^`pick_send_power` (1) × same-song × already-in; Preferences shows the rows for the chosen model; Dashboard slider sentence and the guide simulator follow the model). **Owner's age slider is at 1.00 = oldest 900× newest in the new model; suggest ~0.33 (about 10×).** Also: multi-song inspect view lights every overlapping clip; Restart button in Setup → App; Do later model D48.
 - **Clip test DONE 2026-12-19** (`data/detector/clip_test/summary.txt`; `--fill` reran the 91 clips that had timed out): songs named today 63.2%, in-part model clips 67.8%, marks 10 s 64.4%, **marks in-part 82.2%**. `ms_clip_in_part` default now true (D49); the owner's DB still has false until they switch it in Setup. Video 580 = 16 one-second snippets, unfixable.
+- **2026-12-20:** every item shows its number ("#580"); `#580` in Explore's search finds it (refer to items as "item #N" with the owner). Fixed B38 (Dashboard's smallest bars hidden behind the scrollbar until a redraw) and B39 (ticking reject/playlist/choice chips made the column jump).
+- **Owner's thought on D51 (no action):** they first pictured "old send groups × age"; fine with the new model. Offered: add "send groups × age" as a third choice if they ever want to compare.
 - **Next:** D (comment tool, its own repo; best in a fresh session). Later: join short neighbouring parts once the song-identity model exists.
 - **Owner must restart the app** (Setup → App → Restart the app) to load D48-D51 (new `raw_mentions.weight` column is added on start).
 
