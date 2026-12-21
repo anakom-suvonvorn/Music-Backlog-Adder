@@ -22,6 +22,17 @@ MULTISONG_DIR = DATA_DIR / "multisong"   # per-run artifacts (OCR frames, audio 
 SOURCES_DIR = DATA_DIR / "sources"       # imported source files (LINE/notes/obsidian)
 DB_PATH = DATA_DIR / "backlog.db"
 
+# Trained models that come with the app (D54): used when you haven't trained your own in data/detector/.
+# Only weights and thresholds live here, never per-video results. Refreshed by scripts/ship_models.py.
+SHIPPED_MODELS_DIR = ROOT / "models"
+# The caption model's text encoder (public intfloat/multilingual-e5-small, int8 ONNX, 135 MB) is too big for
+# git: it's a download from this project's GitHub release (docs/HOW_TO_RELEASE_MODELS.md), checked by SHA-256.
+MODELS_RELEASE_URL = "https://github.com/anakom-suvonvorn/Music-Backlog-Adder/releases/download/models-v1/"
+CAPTION_ENCODER_FILES = {
+    "encoder.onnx": "da62f31732482ba6ccb3aecbde06a6b347985c6c078293ce19247d1dd93864c5",
+    "tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+}
+
 # Preview mode (MBA_PREVIEW=1, used by `.claude/launch.json` "preview"): a second copy of the app
 # for working on the pages while the real one runs. It reads a COPY of the database and keeps its
 # log and login files in data/_preview/, where there are none, so it can't reach YouTube or

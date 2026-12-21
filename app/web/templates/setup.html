@@ -194,8 +194,17 @@
 
 {# ---------------------------------------------------------------- Multi-song finder #}
 <section class="tab-panel" id="multisong" role="tabpanel">
-  <p class="muted">Settings for finding every song in a video. The automatic parts use the model from <a href="/train">Train</a>
-    and do nothing until one exists.</p>
+  <p class="muted">Settings for finding every song in a video. The automatic parts use the model on <a href="/train">Train</a>:
+    the one that came with the app, or your own once you retrain.</p>
+  <div class="panel">
+    <h2>Caption model</h2>
+    {% if caption_missing %}
+    <div class="set-row"><div class="set-text"><span class="set-name">Download the caption model (135 MB, once)</span>
+      <span class="hint">Reads a video's caption to tell whether it lists several songs. Until it's here that part is skipped; everything else works.</span></div>
+      <button type="button" id="modelsDownload">Download</button></div>
+    <div class="progress-box" id="modelsProgress" aria-live="polite" hidden></div>
+    {% else %}<p class="muted small">Downloaded and in use.</p>{% endif %}
+  </div>
   <div class="panel">
     <h2>Automatic</h2>
     {% call row("Check new videos in the background") %}{{ toggle("ms_screen_enabled", settings.ms_screen_enabled == "true") }}{% endcall %}

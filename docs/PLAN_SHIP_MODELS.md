@@ -1,7 +1,7 @@
 # Plan: ship the trained models with the app
 
 _Written 2026-12-21 (owner: "shouldn't we ship the model? not everybody has the hardware or wants to label").
-Plan only, nothing changed yet._
+Built 2026-12-21 as D54 (owner chose: ship the three small models, a GitHub release for the encoder, the live version)._
 
 ## 1. Why ship them
 - **Most people can't train.** Training needs an NVIDIA GPU (`requirements-train.txt`, D-entries on training);

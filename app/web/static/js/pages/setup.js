@@ -180,3 +180,21 @@ restartBtn?.addEventListener("click", async () => {
   }
   note.textContent = "It hasn't come back after a minute. Start it with the \"Start Music Backlog Adder\" shortcut.";
 });
+
+// ---- caption model download (D54) --------------------------------------------------------
+const dl = /** @type {HTMLButtonElement | null} */ (document.getElementById("modelsDownload"));
+async function pollModels() {
+  const box = $("modelsProgress");
+  const d = await (await fetch("/setup/models/progress")).json();
+  box.hidden = false;
+  if (d.error) { box.innerHTML = `<p class="bad-text">${d.error}</p>`; if (dl) dl.disabled = false; return; }
+  if (!d.missing.length) { box.innerHTML = '<p class="good-text">Downloaded. Reloading…</p>'; setTimeout(() => location.reload(), 1000); return; }
+  const mb = (/** @type {number} */ b) => `${Math.round(b / 1e6)} MB`;
+  box.innerHTML = bar(d.file || "Starting…", d.total_bytes ? `${mb(d.done_bytes)} / ${mb(d.total_bytes)}` : "", pct(d.done_bytes, d.total_bytes), "");
+  if (d.active) setTimeout(pollModels, 800);
+}
+if (dl) dl.addEventListener("click", async () => {
+  dl.disabled = true;
+  await post("/setup/models/download", {});
+  pollModels();
+});

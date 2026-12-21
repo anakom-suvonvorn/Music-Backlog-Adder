@@ -51,7 +51,11 @@
     would take many hours. Labelling still works; the labels are used next time you retrain on the laptop with the card.</p>{% endif %}
 
   <div class="model-box">
-    {% if not metrics %}
+    {% if det_shipped %}
+      <span class="label">Model in use · the one that came with the app ({{ det_shipped }})</span>
+      <p class="muted">Trained on the project owner's videos (mostly Instagram reels and edits), so it may be less sharp on
+        yours; when unsure the app still sweeps the whole video. Label videos and retrain to make it your own: yours then replaces it.</p>
+    {% elif not metrics %}
       <b>No model trained yet.</b>
       <p class="muted">The app keeps using the full Shazam sweep and doesn't screen videos until there is one. Label some videos first.</p>
     {% else %}{% set op = metrics.operating_point %}
@@ -100,6 +104,8 @@
   </div>
   {% if not enough %}<p class="muted small">Needs at least {{ gap_min.videos }} videos with no-music parts and {{ gap_min.seconds }} seconds of them
     (you have {{ labels.with_gaps }} and {{ labels.gap_seconds|int }} s).</p>{% endif %}
+  {% if gap_shipped %}<div class="model-box"><span class="label">Model in use · the one that came with the app</span>
+    <p class="muted">Retrain to use one learned from your own labels.</p></div>{% endif %}
   {% if gap_metrics %}
   <div class="model-box">
     {% if gap_metrics.live %}{% set v = gap_metrics.version or "" %}<span class="label">Model in use · {% if v[:5] == "gaps-" and v|length >= 18 %}trained {{ day(v[5:9] ~ "-" ~ v[9:11] ~ "-" ~ v[11:13]) }}, {{ v[14:16] }}:{{ v[16:18] }}{% else %}{{ v }}{% endif %}</span>

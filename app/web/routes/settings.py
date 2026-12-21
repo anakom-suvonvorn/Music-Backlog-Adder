@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from app import analytics, paging, review, workers
+from app import models_download as _models_download
 from app.logsetup import log as _log
 from app.db.models import (
     AddHistory,
@@ -147,6 +148,7 @@ def setup_page(request: Request, msg: str | None = None):
              "refreshing": workers.status().get("refreshing", False),
              "ytm_configured": client.is_configured(),
              "ig_ready": ig_ready, "ig_pending": ig_pending, "llm_status": llm_status,
+             "caption_missing": _models_download.missing(),
              "auth": client.backend_status(), "settings": settings,
              "ms_windows": ms_windows, "sources_info": sources_info,
              "ytm_health": client.connection_health()},
@@ -202,6 +204,18 @@ def match_progress():
             Song.status == "unmatched")) or 0
     return JSONResponse({"total": matched + pending + failed, "matched": matched,
                          "pending": pending, "failed": failed})
+
+
+@router.post("/setup/models/download")
+def models_download_start():
+    """Fetch the caption model's 135 MB text encoder from the project's release (D54); Setup polls."""
+    started = _models_download.start()
+    return JSONResponse({"ok": True, "started": started})
+
+
+@router.get("/setup/models/progress")
+def models_download_progress():
+    return JSONResponse({**_models_download.PROGRESS, "missing": _models_download.missing()})
 
 
 @router.post("/setup/rematch")

@@ -92,7 +92,7 @@ committed `*.example.*` template: copy it and fill in your own values.
   8079 with its own copy of the database (`scripts/preview_db.py` refreshes it), without logins or background work.
 
 ### First run
-A new install starts empty: no sources, no songs, no trained models.
+A new install starts empty: no sources, no songs. Trained models come with it (`models/`, see below).
 1. **Setup → YouTube Music:** connect (see "Connect YouTube Music" below).
 2. **Setup → Playlists:** tick the playlists you add songs to.
 3. **Setup → Sources:** add your files: a **LINE chat export** (PC or phone app, any language's dates; "BE"
@@ -103,9 +103,14 @@ A new install starts empty: no sources, no songs, no trained models.
 4. **Review.** Songs are looked up in the background as items come in.
 
 Good to know:
-- **The multi-song detector starts untrained.** Until you label videos (Tools → Train) and train it, a video
-  with several songs is found by sweeping it with Shazam end to end: it works, just slower. Training needs an
-  NVIDIA GPU (see "Training the detector").
+- **The multi-song models come with the app** (`models/`, described in `models/MODELS.md`): the song-change
+  detector, the no-music detector and the caption model's trained part, all running on the CPU. They were
+  trained on the project owner's videos (mostly Instagram reels and edits), so they may be less sharp on yours;
+  when unsure the app still sweeps the whole video with Shazam. Labelling videos and retraining (Tools → Train,
+  needs an NVIDIA GPU, see "Training the detector") makes your own, which then replaces the shipped one.
+- **The caption model's text encoder** (135 MB, too big for git) is a one-time download: Setup → Multi-song
+  finder → **Download**, or `.\.venv\Scripts\python.exe scripts\get_models.py`. Without it only the caption
+  check is skipped.
 - **Comments** for the multi-song finder come from the optional **comment-tree** tool when it's installed next
   to this folder (`.\.venv\Scripts\python.exe -m pip install --no-deps -e ..\comment-tree`); without it a
   simpler built-in reader is used (25 YouTube comments, Instagram top comments).

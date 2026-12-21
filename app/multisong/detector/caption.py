@@ -23,6 +23,11 @@ CAPTION_DIR = config.DATA_DIR / "detector" / "caption"
 ENCODER = CAPTION_DIR / "encoder.onnx"
 TOKENIZER = CAPTION_DIR / "tokenizer.json"
 WEIGHTS = CAPTION_DIR / "caption_lr.json"
+SHIPPED_WEIGHTS = config.SHIPPED_MODELS_DIR / "caption_lr.json"   # used when you haven't trained your own (D54)
+
+
+def _weights():
+    return WEIGHTS if WEIGHTS.exists() else SHIPPED_WEIGHTS
 PREFIX = "query: "   # what e5 expects in front of a text it should embed
 MAX_TOKENS = 256     # the length used when the model was chosen (phase 0, caption_lab)
 DIM = 384
@@ -36,12 +41,20 @@ def encoder_available() -> bool:
 
 
 def available() -> bool:
-    return encoder_available() and WEIGHTS.exists()
+    return encoder_available() and _weights().exists()
+
+
+def source() -> str | None:
+    """"own" / "shipped" for the trained part; None when it or the downloaded encoder is missing."""
+    if not available():
+        return None
+    return "own" if WEIGHTS.exists() else "shipped"
 
 
 def _load(threads: int = 2):
     with _lock:
-        key = (ENCODER.stat().st_mtime, WEIGHTS.stat().st_mtime if WEIGHTS.exists() else None)
+        w = _weights()
+        key = (ENCODER.stat().st_mtime, str(w), w.stat().st_mtime if w.exists() else None)
         if _loaded["key"] != key:
             import onnxruntime as ort
             from tokenizers import Tokenizer
@@ -52,7 +65,7 @@ def _load(threads: int = 2):
             tok.enable_truncation(max_length=MAX_TOKENS)
             tok.no_padding()
             _loaded["tok"] = tok
-            _loaded["lr"] = json.loads(WEIGHTS.read_text(encoding="utf-8")) if WEIGHTS.exists() else None
+            _loaded["lr"] = json.loads(w.read_text(encoding="utf-8")) if w.exists() else None
             _loaded["key"] = key
         return _loaded["session"], _loaded["tok"], _loaded["lr"]
 

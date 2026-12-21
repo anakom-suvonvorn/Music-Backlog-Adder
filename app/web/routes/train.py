@@ -60,7 +60,7 @@ def train_page(request: Request, msg: str | None = None, done: str | None = None
     from app.multisong.detector import gaps as det_gaps, model as det_model, screener, service as det_service
     metrics = None
     path = det_model.MODEL_DIR / "metrics.json"
-    if det_model.available() and path.exists():
+    if det_model.source() == "own" and path.exists():
         metrics = json.loads(path.read_text(encoding="utf-8"))
     gap_metrics = None
     if det_gaps.METRICS.exists():
@@ -82,7 +82,10 @@ def train_page(request: Request, msg: str | None = None, done: str | None = None
     return TEMPLATES.TemplateResponse(request, "train.html", {
         "metrics": metrics, "scored": scored, "flagged": flagged, "waiting": waiting,
         "labels": labels, "msg": msg, "done": done, "can_train": can_train, "has_gpu": has_gpu, "job": _train_job_state(),
-        "gap_metrics": gap_metrics,
+        "gap_metrics": gap_metrics if det_gaps._MODEL.exists() else None,
+        # No model of your own yet: the one that came with the app is in use (D54).
+        "det_shipped": (det_model.meta() or {}).get("version") if det_model.source() == "shipped" else None,
+        "gap_shipped": not det_gaps._MODEL.exists() and det_gaps.SHIPPED.exists(),
         "gap_min": {"videos": det_gaps.GAP_MIN_VIDEOS, "seconds": det_gaps.GAP_MIN_SECONDS}})
 
 

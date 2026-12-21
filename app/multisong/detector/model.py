@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import threading
+from pathlib import Path
 
 import numpy as np
 
@@ -19,25 +20,42 @@ from app.multisong.detector import features, gaps, signals
 MODEL_DIR = config.DATA_DIR / "detector" / "model"
 _ONNX = MODEL_DIR / "detector.onnx"
 _META = MODEL_DIR / "meta.json"
+SHIPPED_DIR = config.SHIPPED_MODELS_DIR / "detector"   # used when you haven't trained your own (D54)
 
 _lock = threading.Lock()
 _loaded: dict = {"mtime": None, "session": None, "meta": None}
 
 
+def _files() -> tuple[Path, Path]:
+    """Your own trained model if there is one, else the one that came with the app."""
+    if _ONNX.exists() and _META.exists():
+        return _ONNX, _META
+    return SHIPPED_DIR / "detector.onnx", SHIPPED_DIR / "meta.json"
+
+
 def available() -> bool:
-    return _ONNX.exists() and _META.exists()
+    onnx, meta_ = _files()
+    return onnx.exists() and meta_.exists()
+
+
+def source() -> str | None:
+    """"own" (trained here), "shipped" (came with the app) or None."""
+    if _ONNX.exists() and _META.exists():
+        return "own"
+    return "shipped" if available() else None
 
 
 def _load():
     with _lock:
-        mtime = _ONNX.stat().st_mtime
+        onnx, meta_path = _files()
+        mtime = (str(onnx), onnx.stat().st_mtime)
         if _loaded["mtime"] != mtime:
             import onnxruntime as ort
             opts = ort.SessionOptions()
             opts.intra_op_num_threads = 2  # this runs next to the web app; leave it room
-            _loaded["session"] = ort.InferenceSession(str(_ONNX), opts,
+            _loaded["session"] = ort.InferenceSession(str(onnx), opts,
                                                       providers=["CPUExecutionProvider"])
-            _loaded["meta"] = json.loads(_META.read_text(encoding="utf-8"))
+            _loaded["meta"] = json.loads(meta_path.read_text(encoding="utf-8"))
             _loaded["mtime"] = mtime
         return _loaded["session"], _loaded["meta"]
 

@@ -22,6 +22,11 @@ from app.multisong.detector.features import FRAME_S
 MODEL_DIR = config.DATA_DIR / "detector" / "gap_model"
 _MODEL = MODEL_DIR / "gap_model.json"
 METRICS = MODEL_DIR / "metrics.json"
+SHIPPED = config.SHIPPED_MODELS_DIR / "gap_model.json"   # used when you haven't trained your own (D54)
+
+
+def _model_file():
+    return _MODEL if _MODEL.exists() else SHIPPED
 
 SILENCE_DB = -50.0  # a second this quiet has nothing Shazam could match
 MIN_GAP_S = 5       # shorter than this, a 10 s window would still reach music on one side
@@ -99,12 +104,13 @@ def silence_mask(mel: np.ndarray) -> np.ndarray:
 
 
 def _load() -> dict | None:
-    if not _MODEL.exists():
+    path = _model_file()
+    if not path.exists():
         return None
     with _lock:
-        mtime = _MODEL.stat().st_mtime
+        mtime = (str(path), path.stat().st_mtime)
         if _loaded["mtime"] != mtime:
-            _loaded["model"] = json.loads(_MODEL.read_text(encoding="utf-8"))
+            _loaded["model"] = json.loads(path.read_text(encoding="utf-8"))
             _loaded["mtime"] = mtime
         return _loaded["model"]
 
