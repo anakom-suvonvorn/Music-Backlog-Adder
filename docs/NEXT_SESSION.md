@@ -1,7 +1,9 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-21 (models ship with the app, D54; release models-v1 live and checked)._
+_Last updated: 2026-12-21 (history rewritten without the owner's folder path; force-push pending; comment-tree repo next)._
+
+**2026-12-21: history rewritten to drop the owner's folder path** (from `docs/PLAN_COMMENT_TOOL.md` and `docs/HOW_TO_RELEASE_MODELS.md`, now `C:\path\to\…`); same done in comment-tree. **The owner must force-push main** (`git push --force-with-lease`); afterwards old commits can be pruned locally (`git gc --prune=now`). Backup bundle of the old history in the session scratchpad. **comment-tree:** owner is publishing it as its own public repo `comment-tree`; when they send the address, add it to `requirements.txt` as a git install, fix both READMEs (the app's says "install from the folder next to this one", which only works for the owner), test on `scripts/run_fresh.py`.
 
 **2026-12-21 DONE: the trained models ship with the app (D54).** `models/` in git (detector 20261204-0456, gap model, caption head; `MODELS.md`); your own in `data/detector/` wins; Train shows "came with the app"; `scripts/ship_models.py` copies a newer one (allow-listed keys only). Caption encoder (135 MB): Setup → Multi-song finder → Download / `scripts/get_models.py`, from GitHub release `models-v1`, SHA-256 checked. **Release `models-v1` published by the owner and checked 2026-12-21:** on an empty install Setup's Download fetched both files (118 + 17 MB), fingerprints matched, "Downloaded and in use", caption model runs.
 
