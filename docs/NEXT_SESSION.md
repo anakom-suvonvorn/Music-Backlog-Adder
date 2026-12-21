@@ -1,9 +1,9 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-21 (models ship with the app: D54; release models-v1 waiting on the owner)._
+_Last updated: 2026-12-21 (models ship with the app, D54; release models-v1 live and checked)._
 
-**2026-12-21 DONE: the trained models ship with the app (D54).** `models/` in git (detector 20261204-0456, gap model, caption head; `MODELS.md`); your own in `data/detector/` wins; Train shows "came with the app"; `scripts/ship_models.py` copies a newer one (allow-listed keys only). Caption encoder (135 MB): Setup → Multi-song finder → Download / `scripts/get_models.py`, from GitHub release `models-v1`, SHA-256 checked. **Waiting on the owner:** push, then publish the release by `docs/HOW_TO_RELEASE_MODELS.md` (repo must be public); then check the download on `scripts/run_fresh.py` (launch "fresh").
+**2026-12-21 DONE: the trained models ship with the app (D54).** `models/` in git (detector 20261204-0456, gap model, caption head; `MODELS.md`); your own in `data/detector/` wins; Train shows "came with the app"; `scripts/ship_models.py` copies a newer one (allow-listed keys only). Caption encoder (135 MB): Setup → Multi-song finder → Download / `scripts/get_models.py`, from GitHub release `models-v1`, SHA-256 checked. **Release `models-v1` published by the owner and checked 2026-12-21:** on an empty install Setup's Download fetched both files (118 + 17 MB), fingerprints matched, "Downloaded and in use", caption model runs.
 
 **2026-12-21 DONE: a fresh clone works for anyone (D53, B41; `docs/PLAN_WORKS_FOR_ANYONE.md`).** LINE reads any sender (Setup → Sources "Your name in LINE", or worked out) in PC and phone layouts; no owner sources on first start; comments fallback has the Instagram headers; dead `POST /ingest` removed; `scripts/run_fresh.py` (launch "fresh", 8081) checks an empty install; README "First run". Owner's choices: auto-detect, Windows only, phone samples in `just testing/from phone thing/`.
 
