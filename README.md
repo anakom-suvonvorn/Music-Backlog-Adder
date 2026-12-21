@@ -111,9 +111,10 @@ Good to know:
 - **The caption model's text encoder** (135 MB, too big for git) is a one-time download: Setup → Multi-song
   finder → **Download**, or `.\.venv\Scripts\python.exe scripts\get_models.py`. Without it only the caption
   check is skipped.
-- **Comments** for the multi-song finder come from the optional **comment-tree** tool when it's installed next
-  to this folder (`.\.venv\Scripts\python.exe -m pip install --no-deps -e ..\comment-tree`); without it a
-  simpler built-in reader is used (25 YouTube comments, Instagram top comments).
+- **Comments** for the multi-song finder come as a tree (top comments, their replies, replies to those) from the
+  separate [CommentTree-Fetcher](https://github.com/anakom-suvonvorn/CommentTree-Fetcher) tool, which
+  `requirements.txt` installs (pinned to a tested version). If it's ever missing, a simpler built-in reader is
+  used (25 YouTube comments, Instagram top comments).
 - Instagram needs your browser's cookies in `instagram_cookies.txt` (see "Secret files").
 
 ### Command line

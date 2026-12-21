@@ -13,6 +13,10 @@ ytmusicapi>=1.7.0
 shazamio>=0.7
 
 # --- Multi-song pipeline + detector ---
+# Comments as a tree (D52): the owner's separate tool, https://github.com/anakom-suvonvorn/CommentTree-Fetcher,
+# pinned to a tested commit (a zip, so no git needed). To work on the tool itself, install your own copy over it:
+#   .venv\Scripts\python.exe -m pip install -e path\to\CommentTree-Fetcher
+comment-tree @ https://github.com/anakom-suvonvorn/CommentTree-Fetcher/archive/40dae2a3eae17c57fa15eb77e6df2996e894e9f8.zip
 rapidocr-onnxruntime>=1.4
 # (Training the detector uses its own venv: see requirements-train.txt.)
 numpy>=2.0
