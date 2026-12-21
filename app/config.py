@@ -13,7 +13,10 @@ import os
 # Project root = the folder that contains this app/ package.
 ROOT = Path(__file__).resolve().parent.parent
 
-DATA_DIR = ROOT / "data"
+# MBA_DATA_DIR (optional, relative to ROOT or absolute) points the app at another data folder: used to
+# check what a brand-new install looks like (an empty folder; with MBA_PREVIEW=1 so no logins are read).
+# Keep it on the project's drive: source paths are stored relative to ROOT.
+DATA_DIR = (ROOT / os.environ["MBA_DATA_DIR"]) if os.environ.get("MBA_DATA_DIR") else ROOT / "data"
 CACHE_DIR = DATA_DIR / "cache"
 MULTISONG_DIR = DATA_DIR / "multisong"   # per-run artifacts (OCR frames, audio clips)
 SOURCES_DIR = DATA_DIR / "sources"       # imported source files (LINE/notes/obsidian)
@@ -67,13 +70,9 @@ if PREVIEW:  # no logins in preview mode: point every secret at the (empty) prev
     IG_COOKIES_PATH = PREVIEW_DIR / "instagram_cookies.txt"
     ANTHROPIC_KEY_PATH = PREVIEW_DIR / "anthropic_key.txt"
 
-# The three "main" source files the user provided, with their parser kind.
-# Paths are relative to ROOT so the project stays portable.
-DEFAULT_SOURCES = [
-    {"name": "LINE - Music stuff", "kind": "line", "path": "data/sources/[LINE]Music stuff.txt"},
-    {"name": "iPhone notes", "kind": "iphone", "path": "data/sources/From iPhone notes.txt"},
-    {"name": "Obsidian note", "kind": "obsidian", "path": "data/sources/music to add to da playlist.md"},
-]
+# Sources made on first start. None (D53): each person adds their own files in Setup -> Sources
+# (a fresh install used to get three sources named after the owner's files, which it didn't have).
+DEFAULT_SOURCES: list[dict] = []
 
 # Default values seeded into the `settings` table on first run.
 DEFAULT_SETTINGS = {
@@ -114,6 +113,7 @@ DEFAULT_SETTINGS = {
     # Multi-song detector. smart = probe only around predicted cuts (falls back to the full
     # sweep when there's no model, or when smart finds nothing); exhaustive = always sweep.
     "pick_age_bias": "0",            # -1 newer .. 0 off .. 1 older; tilts the pick odds by item age (D30)
+    "line_sender_name": "",          # whose LINE messages are items; empty = whoever sent the most in the file (D53)
     "pick_model": "multiply",        # how Review's odds are made (D51): multiply (age x sends x ...) | tiers (send groups, the old way)
     "pick_send_power": "1.0",        # multiply model: sends part = sends ^ this (0 ignores sends, 1 = sent 5x is 5x as likely)
     "pick_age_by": "time",           # multiply model: age measured by first-sent time (default) or by order

@@ -107,16 +107,6 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
         )
 
 
-@router.post("/ingest")
-def ingest():
-    with get_session() as s:
-        res = import_all(s)
-    nm = sum(c["new_mentions"] for c in res.values())
-    nl = sum(c["new_links"] for c in res.values())
-    msg = f"Imported {nm} new items ({nl} new unique)." if nm else "No new items — sources already imported."
-    return RedirectResponse(f"/?msg={quote(msg)}", status_code=303)
-
-
 @router.post("/resolve-now")
 def resolve_now():
     def _job():

@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-21 (B38, B39)._
+_Last updated: 2026-12-21 (B41)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -285,3 +285,10 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Fix:** D52: comments now come from the comment-tree tool, which sends those headers, pages comments and replies (replies via `next_min_child_cursor`), and turns non-data answers into plain errors (cookies expired / blocked / comments off).
 **Verification:** through `tools.fetch_comments`, a real reel gave 77 comments with replies in 21 s; the run page showed them nested (preview copy).
 **Lesson:** a 200 answer can still be the wrong thing: check the content type before parsing, and say what came back instead of the parser's error.
+
+## B41. Someone else's LINE export imported nothing, with no error
+**Symptoms:** (found by audit, 2026-12-21) any LINE file not sent by "Anakom" gave "0 new items".
+**Root cause:** `line.MSG_RE` had the owner's name written into it; every other sender's line failed to match and was dropped (or glued onto the previous message). The import only reported counts, so 0 looked like "nothing new".
+**Fix:** D53: any sender, chosen by setting or worked out from the file; imports name the sender read and warn when a file has messages but none from that name (`runner.line_note`).
+**Verification:** owner's PC file identical before/after (8,951 mentions); phone group export 78 of 84 (6 media placeholders skipped), phone 1-to-1 chat 18 (the header's "with" person ruled out); on an empty install a wrong name gives the warning and another person's name reads their 20 messages.
+**Lesson:** an import that can silently read nothing needs to say how much it saw.

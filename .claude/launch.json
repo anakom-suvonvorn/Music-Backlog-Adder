@@ -42,6 +42,14 @@
         "scripts/run_preview_connected.py"
       ],
       "port": 8080
+    },
+    {
+      "name": "fresh",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "scripts/run_fresh.py"
+      ],
+      "port": 8081
     }
   ]
 }

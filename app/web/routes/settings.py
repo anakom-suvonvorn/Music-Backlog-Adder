@@ -38,6 +38,20 @@ router = APIRouter()
 
 
 
+def _line_who(path: str, name: str) -> dict | None:
+    """For Setup: the name a LINE file is read as (the setting, or worked out) and the senders in it."""
+    import os
+    from app.ingest import line as _line
+    from app.ingest.runner import _resolve_path
+    full = _resolve_path(path)
+    if not os.path.exists(full):
+        return None
+    counts = _line.senders(full)
+    who = name or _line.guess_sender(counts, _line.other_person(full))
+    others = [(n, c) for n, c in counts.most_common() if n != who][:4]
+    return {"who": who, "n": counts.get(who, 0), "set": bool(name), "others": others}
+
+
 @router.get("/preferences", response_class=HTMLResponse)
 def preferences_page(request: Request):
     """How the app looks (light/dark, theme, your own colours) and behaves for you (review
@@ -114,6 +128,12 @@ def setup_page(request: Request, msg: str | None = None):
             for n, newest in [s.execute(select(func.count(), func.max(_RM.created_at))
                                         .where(_RM.source_file_id == sf.id)).one()]
         ]
+        # LINE sources: whose messages are read, and who else is in the file (D53).
+        line_name = get_setting(s, "line_sender_name", "") or ""
+        for it in sources_info:
+            if it["src"].kind == "line":
+                it["line"] = _line_who(it["src"].path, line_name)
+        settings["line_sender_name"] = line_name
         from app import config as _cfg
         ig_ready = _cfg.IG_COOKIES_PATH.exists()
         ig_pending = s.scalar(select(func.count()).select_from(Link).where(
@@ -352,7 +372,7 @@ async def source_update(source_id: int = Form(...), file: UploadFile = File(...)
     Re-import is idempotent (id-based content hash), so only genuinely new lines add
     new items; the background worker then resolves them."""
     import os
-    from app.ingest.runner import _resolve_path, import_source
+    from app.ingest.runner import _resolve_path, import_source, line_note
     content = await file.read()
     with get_session() as s:
         src = s.get(SourceFile, source_id)
@@ -371,7 +391,7 @@ async def source_update(source_id: int = Form(...), file: UploadFile = File(...)
                 name, res["new_mentions"], res["new_links"], len(content))
     workers.kick()
     msg = (f"Updated “{name}”: +{res['new_mentions']} new items "
-           f"({res['new_links']} new unique). Resolving in the background.")
+           f"({res['new_links']} new unique). Resolving in the background.") + line_note(res)
     return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
 
 
@@ -380,7 +400,7 @@ async def source_add(name: str = Form(...), kind: str = Form(...), file: UploadF
     """Add a NEW source file: save it into data/sources/, register it, and import."""
     import os
     from app import config as _cfg
-    from app.ingest.runner import PARSERS, import_source
+    from app.ingest.runner import PARSERS, import_source, line_note
     if kind not in PARSERS:
         return RedirectResponse(f"/setup?msg={quote('Unknown source type.')}", status_code=303)
     content = await file.read()
@@ -402,7 +422,7 @@ async def source_add(name: str = Form(...), kind: str = Form(...), file: UploadF
         s.commit()
     workers.kick()
     msg = (f"Added “{name}”: {res['new_mentions']} items "
-           f"({res['new_links']} new unique). Resolving in the background.")
+           f"({res['new_links']} new unique). Resolving in the background.") + line_note(res)
     return RedirectResponse(f"/setup?msg={quote(msg)}", status_code=303)
 
 

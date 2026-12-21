@@ -82,6 +82,7 @@
       {% for it in sources_info %}
       <div class="item">
         <div class="grow"><b>{{ it.src.name }}</b>
+          {% if it.line %}<div class="sub">Reads messages from <b>{{ it.line.who }}</b> ({{ "{:,}".format(it.line.n) }}{{ ", your setting" if it.line.set else ", worked out from the file" }}){% if it.line.others %} · also in the chat: {% for n, c in it.line.others %}{{ n }} ({{ c }}){{ ", " if not loop.last }}{% endfor %}{% endif %}</div>{% endif %}
           <div class="sub">{{ KINDS.get(it.src.kind, it.src.kind) }} · {{ "{:,}".format(it.mentions) }} items ·
             {% if it.last_new %}new items last added {{ it.last_new|local("%d %b %Y") }}{% else %}nothing imported yet{% endif %}
             {%- if it.src.last_imported_at %} · last checked {{ it.src.last_imported_at|local }}{% endif %}</div></div>
@@ -95,6 +96,10 @@
       <div class="empty">No sources yet. Add your first file below.</div>
       {% endfor %}
     </div>
+  </div>
+  <div class="panel">
+    <h2>LINE</h2>
+    {% call row("Your name in LINE", "LINE files hold everyone's messages; only yours become items. Leave empty to use whoever sent the most messages in the file (never the person a phone export says the chat is with). Update the file again after changing it.") %}<input type="text" name="line_sender_name" value="{{ settings.line_sender_name }}" data-setting class="text-in" placeholder="Worked out from the file" spellcheck="false">{% endcall %}
   </div>
   <div class="panel">
     <h2>Add a new source</h2>

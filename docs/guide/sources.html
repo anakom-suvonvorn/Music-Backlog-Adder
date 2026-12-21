@@ -56,6 +56,7 @@
 </figure>
 
 <h2 id="formats"><span class="names">app/ingest/line.py · iphone.py · obsidian.py</span>Three formats, three parsers</h2>
+<p><b>LINE, any person, PC or phone (<a href="history.html#D53">D53</a>).</b> A LINE file holds everyone's messages; only one person's become items: your name from Setup → Sources ("Your name in LINE"), or, when that's empty, whoever sent the most messages, never the person a phone export's first line says the chat is "with". Both export layouts are read: the PC app's (<code>2025.11.12 Wednesday</code>, <code>00:54 Name text</code>) and the phone app's (<code>Mon, 26/01/2569 BE</code> with day first and the Thai Buddhist year turned into 2026, fields split by tabs, messages over several lines in quotes). Photos, stickers and files are skipped. A file with messages but none from that name says so instead of a quiet "0 new".</p>
 <p>A parser only reads; it never touches the database. That keeps each one small and lets the runner treat them all the same. (Samples below are made up but in the real formats.)</p>
 <div class="split">
 <div>

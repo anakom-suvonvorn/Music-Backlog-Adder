@@ -24,6 +24,7 @@ SPEC: dict[str, tuple] = {
     "picker_stepdown": ("number", 0.0, 0.99),
     "pick_age_bias": ("number", -1.0, 1.0),        # Review's "Random leans to" (also on the Dashboard)
     "pick_model": ("choice", ("multiply", "tiers")),
+    "line_sender_name": ("text", 100),
     "pick_send_power": ("number", 0.0, 3.0),
     "pick_age_by": ("choice", ("time", "order")),
     "pick_dup_bonus": ("number", 0.0, 10.0),

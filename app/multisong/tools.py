@@ -81,6 +81,11 @@ def _ig_comments(url: str, max_c: int) -> dict:
             "X-IG-App-ID": "936619743392459",
             "X-Requested-With": "XMLHttpRequest",
             "Referer": url,
+            # Without these Instagram answers with its whole web page (the "Expecting value" in every run
+            # before B40); the same set comment-tree sends. This is the fallback when that tool is missing.
+            "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9", "Origin": "https://www.instagram.com",
+            "X-ASBD-ID": "359341", "X-IG-WWW-Claim": "0",
+            "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin",
         }
         if cookies.get("csrftoken"):
             headers["X-CSRFToken"] = cookies["csrftoken"]

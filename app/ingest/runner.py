@@ -94,8 +94,14 @@ def import_source(s: Session, source: SourceFile) -> dict[str, int]:
     new_mentions = 0
     new_links = 0
     seen_this_run: set[str] = set()
+    line_info = None
+    if source.kind == "line":   # whose messages to read: the setting, or worked out from the file (D53)
+        from app.db.session import get_setting
+        mentions, line_info = line.read(path, get_setting(s, "line_sender_name", "") or None)
+    else:
+        mentions = list(parser(path))
 
-    for pm in parser(path):
+    for pm in mentions:
         h = pm.content_hash(str(source.id))
         if h in existing_hashes or h in seen_this_run:
             continue
@@ -106,7 +112,24 @@ def import_source(s: Session, source: SourceFile) -> dict[str, int]:
         new_mentions += 1
 
     source.last_imported_at = datetime.now(timezone.utc)
-    return {"new_mentions": new_mentions, "new_links": new_links}
+    out = {"new_mentions": new_mentions, "new_links": new_links}
+    if line_info is not None:
+        out["line"] = {"sender": line_info.sender, "detected": line_info.detected, "kept": line_info.kept,
+                       "messages": sum(line_info.senders.values())}
+    return out
+
+
+def line_note(res: dict) -> str:
+    """The LINE part of an import message: whose messages were read, and a plain warning when a file
+    has messages but none from that name (before D53 another person's export imported 0, silently)."""
+    li = res.get("line")
+    if not li:
+        return ""
+    if li["messages"] and not li["kept"]:
+        return (f" Found {li['messages']:,} messages but none from “{li['sender']}”: set your name in LINE "
+                "above (Setup → Sources) and update the file again.")
+    how = "worked out from the file" if li["detected"] else "your setting"
+    return f" Read messages from “{li['sender']}” ({how})."
 
 
 def import_all(s: Session) -> dict[str, dict[str, int]]:

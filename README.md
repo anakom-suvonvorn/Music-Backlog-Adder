@@ -46,7 +46,8 @@ and everything else still works.
 
 ## Requirements
 
-- Windows (the launchers are `.bat` files; the app itself is plain Python).
+- **Windows** is the only tested platform (the launchers are `.bat` files; the app itself is plain Python, so
+  `python -m uvicorn app.main:app --port 8077` may work elsewhere, untested).
 - **Python 3.12**.
 - **ffmpeg** on `PATH` (audio and frames).
 - **Node.js** on `PATH`. yt-dlp needs it to download from YouTube, and the database browser uses it.
@@ -90,8 +91,25 @@ committed `*.example.*` template: copy it and fill in your own values.
 - **Preview copy** for working on pages: `.\.venv\Scripts\python.exe scripts\run_preview.py` runs on port
   8079 with its own copy of the database (`scripts/preview_db.py` refreshes it), without logins or background work.
 
-First time: add your source files in **Setup → Sources**, connect YouTube Music (below), pick your
-playlists in **Setup → Playlists**, then open **Review**.
+### First run
+A new install starts empty: no sources, no songs, no trained models.
+1. **Setup → YouTube Music:** connect (see "Connect YouTube Music" below).
+2. **Setup → Playlists:** tick the playlists you add songs to.
+3. **Setup → Sources:** add your files: a **LINE chat export** (PC or phone app, any language's dates; "BE"
+   Buddhist years are converted), **iPhone notes / plain text** (one thing per line) or an **Obsidian /
+   markdown** note. LINE files hold everyone's messages: only yours become items. The app works out who you
+   are (whoever sent the most, never the person a phone export says the chat is "with") and shows it; set
+   **Your name in LINE** there if it guessed wrong. Or skip files and type things in **Tools → Quick add**.
+4. **Review.** Songs are looked up in the background as items come in.
+
+Good to know:
+- **The multi-song detector starts untrained.** Until you label videos (Tools → Train) and train it, a video
+  with several songs is found by sweeping it with Shazam end to end: it works, just slower. Training needs an
+  NVIDIA GPU (see "Training the detector").
+- **Comments** for the multi-song finder come from the optional **comment-tree** tool when it's installed next
+  to this folder (`.\.venv\Scripts\python.exe -m pip install --no-deps -e ..\comment-tree`); without it a
+  simpler built-in reader is used (25 YouTube comments, Instagram top comments).
+- Instagram needs your browser's cookies in `instagram_cookies.txt` (see "Secret files").
 
 ### Command line
 
