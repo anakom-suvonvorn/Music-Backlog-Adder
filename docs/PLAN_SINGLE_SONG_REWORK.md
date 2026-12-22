@@ -154,6 +154,8 @@ A rejection picks up at step 3.
 Question given to them: section 6, longer version, plans unnamed. Answers land in `data/notes/council_2026-12-22/` (local).
 **Mistake found in section 2c:** a 29 s reel heard in the middle leaves ~9.5 s on each side, so the "stop under ~15 s" rule means ONE listen, as today; it only starts working at ~40 s. (The owner's 30-45 s limit only starts at ~70-100 s.) The limit has to be far lower for short clips: middle, start, end.
 
+**Owner's reminder (2026-12-22):** the live prediction model is NOT the latest; the newer one is stuck behind the broken laptop and nobody knows yet how good it is. So 73% / 70% describes today's model only. Don't settle "is the confirming listen worth it" for good on it: make the confirming listen a setting, log what it finds, and measure again once the new model is in.
+
 **What all five advisors said independently (reviews and verdict still to come):**
 - Choose no full plan until the 50-item test reports. Nobody knows why the 847 failed.
 - **Keep the audio** of every download (missing from both plans): then any idea can be replayed without touching Instagram. Re-downloading the 847 is the real cost and account risk, not the Shazam calls.
