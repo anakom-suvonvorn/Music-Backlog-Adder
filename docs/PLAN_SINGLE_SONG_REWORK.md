@@ -195,7 +195,8 @@ Full text: `data/notes/council_2026-12-22/verdict.md` (local). **A stripped-down
 
 **My stand:** agree, with three notes. The YouTube Music links fix and the wrong-video check are small and can go in "now". Instead of a % show plain words ("heard twice", "heard once"). Cutting no-music parts can wait: half of the reels have none.
 
-**Waiting for the owner:** a yes to this version, and a go for tests 1 and 2 (no Instagram). Test 3 asks again.
+**Owner's go (2026-12-22): "let's just run the 3 tests first and adjust the plan accordingly".** All three are approved, test 3 (Instagram, ~50 spaced-out downloads) included. The design itself is NOT approved yet: decide after the results.
+**Test files:** scripts and results in `data/single_song_test/` (local, never in git: fetched content). Never writes to the real DB. Results go in section 6d.
 
 ## 7. Build order (after the go)
 1. Run records + version label + Shazam failure as its own state.
