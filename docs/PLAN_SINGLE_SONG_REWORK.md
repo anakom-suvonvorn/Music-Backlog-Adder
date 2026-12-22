@@ -198,6 +198,10 @@ Full text: `data/notes/council_2026-12-22/verdict.md` (local). **A stripped-down
 **Owner's go (2026-12-22): "let's just run the 3 tests first and adjust the plan accordingly".** All three are approved, test 3 (Instagram, ~50 spaced-out downloads) included. The design itself is NOT approved yet: decide after the results.
 **Test files:** scripts and results in `data/single_song_test/` (local, never in git: fetched content). Never writes to the real DB. Results go in section 6d.
 
+## 6d. Test results (running since 2026-12-22)
+Tools in `data/single_song_test/` (local): `listen.py` (the only one calling Shazam, 6.5 s apart), `fetch_yt.py`, `fetch_ig.py`, `heldout.py`, `labels.py`. All resumable: run again from that folder with the venv's python if they stopped.
+- **Test 1, prediction alone** (live model `20261204-0456`, scores from versions that hadn't seen the reel): catches **46 of 60** "multiple not just one" reels (77%); wrongly flags 9 of 225 accepted single-song reels (4%). So the confirming listen can add at most 14 of 60. Redo with the newer model.
+
 ## 7. Build order (after the go)
 1. Run records + version label + Shazam failure as its own state.
 2. Listening (parts, longest unheard stretch, confirm), YouTube included.
