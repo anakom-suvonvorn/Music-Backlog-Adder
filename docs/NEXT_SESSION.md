@@ -1,9 +1,9 @@
 # NEXT_SESSION
 
 _The live working state. READ THIS FIRST every session. Keep it short and current — update it whenever you finish or start something._
-_Last updated: 2026-12-22 (single-song pipeline deep dive in progress; force-push of main still pending)._
+_Last updated: 2026-12-22 (single-song rework planned, waiting on the owner; force-push of main still pending)._
 
-**CURRENT (2026-12-22): the single-song pipeline, explain first.** The owner asked for a deep read of how one item becomes one song today (code AND data: how Shazam is really called given its 10 s limit, how titles are used, the effort tiers), then a detailed plain-words explanation; a redesign may follow, only after they've read it. Change no code yet. Working notes: `docs/SINGLE_SONG_NOTES.md`.
+**CURRENT (2026-12-22): rework of the single-song pipeline, planning stage.** Read `docs/PLAN_SINGLE_SONG_REWORK.md` (the owner's proposal, my review, open choices, the council question, build order) and `docs/SINGLE_SONG_NOTES.md` (how it works today, measured). The owner's exact words: `data/notes/2026-12-22_single_song_proposal.txt` (local). Next: go through the choices with the owner, run the council if they want it, get a go for the small Instagram test. **Not approved yet: the test (uses their account) and any building.**
 
 **2026-12-21: history rewritten to drop the owner's folder path** (from `docs/PLAN_COMMENT_TOOL.md` and `docs/HOW_TO_RELEASE_MODELS.md`, now `C:\path\to\…`); same done in comment-tree. **The owner must force-push main** (`git push --force-with-lease`); afterwards old commits can be pruned locally (`git gc --prune=now`). Backup bundle of the old history in the session scratchpad. **comment-tree: DONE 2026-12-21:** published as https://github.com/anakom-suvonvorn/CommentTree-Fetcher; `requirements.txt` installs it from a zip pinned to commit 40dae2a (checked: fresh venv installs it, fetches real YouTube comments; the app's full requirements resolve). To ship a newer tool version: push it, then bump the commit in `requirements.txt`. Its README change (GitHub install) is a local commit there for the owner to push.
 
