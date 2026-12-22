@@ -198,14 +198,30 @@ Full text: `data/notes/council_2026-12-22/verdict.md` (local). **A stripped-down
 **Owner's go (2026-12-22): "let's just run the 3 tests first and adjust the plan accordingly".** All three are approved, test 3 (Instagram, ~50 spaced-out downloads) included. The design itself is NOT approved yet: decide after the results.
 **Test files:** scripts and results in `data/single_song_test/` (local, never in git: fetched content). Never writes to the real DB. Results go in section 6d.
 
-## 6d. Test results (running since 2026-12-22)
+## 6d. Test results (all done, 2026-12-22: 1,180 listens 6.5 s apart, 0 failed)
 Tools in `data/single_song_test/` (local): `listen.py` (the only one calling Shazam, 6.5 s apart), `fetch_yt.py`, `fetch_ig.py`, `heldout.py`, `labels.py`. All resumable: run again from that folder with the venv's python if they stopped.
 - **Test 1, prediction alone** (live model `20261204-0456`, scores from versions that hadn't seen the reel): catches **46 of 60** "multiple not just one" reels (77%); wrongly flags 9 of 225 accepted single-song reels (4%). So the confirming listen can add at most 14 of 60. Redo with the newer model.
 
 - **Test 1, the extra listen, on the 60 "multiple" reels with a fair score:** prediction alone 46; plus one listen at the start **55**, at the end 54, at both ends 57. Of the 14 the prediction missed, one listen at the start finds a different song in 9. False alarms on the accepted reels: still being heard (`analyse1.py` prints both halves; its "different" list for accepted reels must be read by eye, since another spelling or version counts as "different" there).
 - **Test 3, Instagram posts: the music label exists and is readable** with the owner's cookies: `GET /api/v1/media/<id>/info/`, `music_metadata.music_info.music_asset_info` (title, display_artist). 8 of the 10 "couldn't open" posts still exist and ALL 8 gave a song (the other 2 answered 400/404, probably gone). For reels it's `clips_metadata.music_info`; no-song reels mostly say just "Original audio", which is no help.
-- **Test 3, no-song reels:** 39 of 40 fetched (1 gone), Instagram never objected. 3 of the 39 have a real song label, 36 say "Original audio". Their median length is 48 s, against 29 s for reels where a song was found: the single middle listen misses more on longer reels. Listening results: pending.
+- **Test 3, no-song reels:** 39 of 40 fetched (1 gone), Instagram never objected. 3 of the 39 have a real song label, 36 say "Original audio". Their median length is 48 s, against 29 s for reels where a song was found: the single middle listen misses more on longer reels. Listening results below.
 - **Test 2, YouTube downloads:** 74 of 95 came first time, 17 refused with 403 (being retried), 3 private/removed, 1 too long. YouTube's own track field: filled for only 4, all already right. Not worth building on.
+
+- **Test 1, false alarms:** 245 accepted reels are long enough for a second piece (20 aren't). The start piece names something "different" on 23 (9%); read by eye, a good part of those is the same song under another name, version or compilation, and a few really hold several songs. The cost is an unneeded multi-song run, not a wrong song.
+- **Test 2, YouTube** (85 of 95 fetched). Of the 50 title picks the owner accepted, listening names the right song on about 35, **nothing on 13** (small original / vocaloid songs), a wrong one on 2 (#4707, #4864). Of the 35 rejected ones it hears a proven song on 11, nothing on 9. So listening adds a lot, but the title can't be dropped. 60 of 85 needed 2 listens or fewer.
+- **Test 3, listening to 39 no-song reels:** something named on 16, but only **8 are believable** (~1 in 5; small sample, so roughly 10-35%): #1140 #831 #3482 #3633 #3678 proven, #4248 #3655 heard in two overlapping pieces, #4397 agrees with Instagram's label. Maybe: #540 #4417 #3576. Likely chance: #651 #80 (label says another song) #3793 #1595 #3736. 3 of the 8 answer in the very middle the app already tried. NOT yet checked by the owner's ear. #3678 is a 3 min mix.
+- **Proof that costs nothing:** Shazam says where in the song it is. The same song in two pieces that moved on by the same time = real (`analyse3.py`). A song heard once is weak.
+
+## 6e. The plan after the tests (my proposal, waiting for the owner's OK; replaces 6c where they differ)
+**Build now**
+1. Record per item: every listen, version, failed state; keep the audio of unsolved items.
+2. **Instagram's music label, moved up from "later":** posts take their song from it (then re-run the 374); on reels it's a clue.
+3. Listening rule of 6c for Instagram and YouTube, >= 6.5 s apart. One confirming listen stays, as a setting: 46 -> 55 of 60 caught.
+4. **Proven / heard once / title only** instead of a %: proven = same song twice at the right time, or label and listen agree.
+5. **YouTube keeps its title as the fallback** (changed: the owner's plan dropped it): proven song > title that agrees > title alone, marked as a guess. Try both orders of "A - B".
+6. "Different song" check must accept other spellings and versions (compare what both lead to on YouTube Music) before starting a multi-song run.
+7. YouTube Music links directly; check the YouTube Music pick; remix part out; the caption "by"/dash rule out.
+**After that:** slow retry of the 847, if the owner's ear agrees with the 8. **Later:** AI step, continuing after a rejection, hold-back per song, no-music cutting. Redo test 1 with the newer model.
 
 ## 7. Build order (after the go)
 1. Run records + version label + Shazam failure as its own state.
