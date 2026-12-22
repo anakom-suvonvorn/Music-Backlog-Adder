@@ -150,6 +150,12 @@ A rejection picks up at step 3.
 ## 6. Question for the council
 "A personal app finds the song in saved reels/Shorts. Shazam hears 10 s per call, ~100 calls per 8 min, one at a time. Today: one listen in the middle; 70% named, 25% nothing. Of the rejected Shazam songs, 66 of 104 were because the video had several songs. We have a model that predicts several-songs and one that finds no-music stretches. Compare: (A) the owner's plan, middle of every part, four outcomes, halving, then AI on comments and on-screen text; (B) the changed plan: platform music label first, longest unheard stretch, one confirming listen, AI must name its source. What is over-built, what is missing, what would fail first, what should be built first?"
 
+## 6b. Council, run 2026-12-22 (in progress: advisors, then anonymous reviews, then a verdict)
+Question given to them: section 6, longer version, plans unnamed. Answers land in `data/notes/council_2026-12-22/` (local).
+**Mistake found in section 2c:** a 29 s reel heard in the middle leaves ~9.5 s on each side, so the "stop under ~15 s" rule means ONE listen, as today; it only starts working at ~40 s. (The owner's 30-45 s limit only starts at ~70-100 s.) The limit has to be far lower for short clips: middle, start, end.
+
+**Measured while waiting (DB, no requests):** does the several-songs prediction already catch the 66 "multiple not just one" items? Only 9 of the 66 have a score; 7 of those 9 were flagged, but all 9 were in its training files, so that proves nothing. Its honest held-out figure: catches 73% of several-song videos, 70% of its flags are right (`DETECTOR_EXPLAINED.md` 6). So about 1 in 4 several-song videos would still slip into the single path: the reason for a confirming listen.
+
 ## 7. Build order (after the go)
 1. Run records + version label + Shazam failure as its own state.
 2. Listening (parts, longest unheard stretch, confirm), YouTube included.
