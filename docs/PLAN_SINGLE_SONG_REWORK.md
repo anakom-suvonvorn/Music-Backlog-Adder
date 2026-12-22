@@ -161,7 +161,7 @@ Question given to them: section 6, longer version, plans unnamed. Answers land i
 - **40 is a small sample:** 6 of 40 means somewhere around 6-30%, so no hard cut-off.
 - 100 Shazam calls in 8 minutes is where it goes quiet, not a safe speed: go slower.
 - Stored misses could be tried on a second song-recognition service.
-**Left to do:** verdict (chairman agent; files: `data/notes/council_2026-12-22/`) -> bring the owner the verdict + the choices in section 5.
+**Verdict: in, see 6c.**
 
 **Checked after the reviews (DB + files, no requests):**
 - **Saved audio** (`data/detector/audio`) exists for 64 of the 66 "multiple not just one" reels, 265 of the 373 accepted ones, 4 of the 27 "wrong song" ones. So the confirming listen can be tested WITHOUT Instagram, only Shazam calls. (It does not cover the no-song reels.)
@@ -180,6 +180,22 @@ Question given to them: section 6, longer version, plans unnamed. Answers land i
 - They differ on: confirming always, or only when the clip is long enough / the prediction is unsure; and on the kill line for the test (under 4 or under 6 of 40 rescued = don't build deep listening).
 
 **Measured while waiting (DB, no requests):** does the several-songs prediction already catch the 66 "multiple not just one" items? Only 9 of the 66 have a score; 7 of those 9 were flagged, but all 9 were in its training files, so that proves nothing. Its honest held-out figure: catches 73% of several-song videos, 70% of its flags are right (`DETECTOR_EXPLAINED.md` 6). So about 1 in 4 several-song videos would still slip into the single path: the reason for a confirming listen.
+
+## 6c. The council's verdict (2026-12-22) and my stand. Replaces 2b, 2c and the order in section 7 if the owner agrees
+Full text: `data/notes/council_2026-12-22/verdict.md` (local). **A stripped-down plan 2:**
+1. Several-songs prediction. Several -> multi-song pipeline, once at most; nothing from it -> continue here.
+2. Send separate 10 s pieces: **middle, start, end, then the middle of the longest unheard gap**. Stop at the first song, when no gap of 15 s is left, or after 10 listens.
+3. After a song: **one confirming listen** at the farthest unheard spot. Same song or nothing = accept. Different song = multi-song pipeline. Another version/spelling = same song. (A setting, see the owner's reminder.)
+4. A failed call = its own state, retried later.
+- 29 s reel: up to 3 listens. 3 min video: about 9 if nothing is found.
+
+**Now:** keep the audio, log every listen, failed state, this rule for Instagram AND YouTube, remix part out. **Later, if tests justify it:** music labels, AI step (must quote its source), top-5 name check, continuing after a rejection, new hold-back proof, cutting no-music parts. **Never:** halving, four outcomes per round, certainty scores.
+
+**Tests, in order:** (1) saved audio of the 64 "multiple" + 265 accepted reels, no Instagram: what the prediction catches alone, what the extra listen adds, how many good reels it wrongly flags. Many were used in training, so held-out scores are needed. (2) YouTube: the 95 decided title picks. (3) Instagram, ~50 spaced out: 10 posts for the label, 40 no-song reels, owner checks by ear. Under 6 right = leave the 847; 10+ = retry slowly; between = 40 more.
+
+**My stand:** agree, with three notes. The YouTube Music links fix and the wrong-video check are small and can go in "now". Instead of a % show plain words ("heard twice", "heard once"). Cutting no-music parts can wait: half of the reels have none.
+
+**Waiting for the owner:** a yes to this version, and a go for tests 1 and 2 (no Instagram). Test 3 asks again.
 
 ## 7. Build order (after the go)
 1. Run records + version label + Shazam failure as its own state.
