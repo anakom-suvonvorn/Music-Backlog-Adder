@@ -202,6 +202,9 @@ Full text: `data/notes/council_2026-12-22/verdict.md` (local). **A stripped-down
 Tools in `data/single_song_test/` (local): `listen.py` (the only one calling Shazam, 6.5 s apart), `fetch_yt.py`, `fetch_ig.py`, `heldout.py`, `labels.py`. All resumable: run again from that folder with the venv's python if they stopped.
 - **Test 1, prediction alone** (live model `20261204-0456`, scores from versions that hadn't seen the reel): catches **46 of 60** "multiple not just one" reels (77%); wrongly flags 9 of 225 accepted single-song reels (4%). So the confirming listen can add at most 14 of 60. Redo with the newer model.
 
+- **Test 3, Instagram posts: the music label exists and is readable** with the owner's cookies: `GET /api/v1/media/<id>/info/`, `music_metadata.music_info.music_asset_info` (title, display_artist). 8 of the 10 "couldn't open" posts still exist and ALL 8 gave a song (the other 2 answered 400/404, probably gone). For reels it's `clips_metadata.music_info`; no-song reels mostly say just "Original audio", which is no help.
+- **Test 2, YouTube downloads:** 74 of 95 came first time, 17 refused with 403 (being retried), 3 private/removed, 1 too long. YouTube's own track field: filled for only 4, all already right. Not worth building on.
+
 ## 7. Build order (after the go)
 1. Run records + version label + Shazam failure as its own state.
 2. Listening (parts, longest unheard stretch, confirm), YouTube included.
