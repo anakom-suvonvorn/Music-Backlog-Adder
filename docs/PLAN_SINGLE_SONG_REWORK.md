@@ -204,6 +204,7 @@ Tools in `data/single_song_test/` (local): `listen.py` (the only one calling Sha
 
 - **Test 1, the extra listen, on the 60 "multiple" reels with a fair score:** prediction alone 46; plus one listen at the start **55**, at the end 54, at both ends 57. Of the 14 the prediction missed, one listen at the start finds a different song in 9. False alarms on the accepted reels: still being heard (`analyse1.py` prints both halves; its "different" list for accepted reels must be read by eye, since another spelling or version counts as "different" there).
 - **Test 3, Instagram posts: the music label exists and is readable** with the owner's cookies: `GET /api/v1/media/<id>/info/`, `music_metadata.music_info.music_asset_info` (title, display_artist). 8 of the 10 "couldn't open" posts still exist and ALL 8 gave a song (the other 2 answered 400/404, probably gone). For reels it's `clips_metadata.music_info`; no-song reels mostly say just "Original audio", which is no help.
+- **Test 3, no-song reels:** 39 of 40 fetched (1 gone), Instagram never objected. 3 of the 39 have a real song label, 36 say "Original audio". Their median length is 48 s, against 29 s for reels where a song was found: the single middle listen misses more on longer reels. Listening results: pending.
 - **Test 2, YouTube downloads:** 74 of 95 came first time, 17 refused with 403 (being retried), 3 private/removed, 1 too long. YouTube's own track field: filled for only 4, all already right. Not worth building on.
 
 ## 7. Build order (after the go)
