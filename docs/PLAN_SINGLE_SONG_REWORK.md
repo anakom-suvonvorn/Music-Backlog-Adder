@@ -154,14 +154,18 @@ A rejection picks up at step 3.
 Question given to them: section 6, longer version, plans unnamed. Answers land in `data/notes/council_2026-12-22/` (local).
 **Mistake found in section 2c:** a 29 s reel heard in the middle leaves ~9.5 s on each side, so the "stop under ~15 s" rule means ONE listen, as today; it only starts working at ~40 s. (The owner's 30-45 s limit only starts at ~70-100 s.) The limit has to be far lower for short clips: middle, start, end.
 
-**Anonymous reviews, 3 of 5 in (2026-12-22).** All three pick the Contrarian's answer as strongest, and the Expansionist's as having the biggest blind spot (backs plan 2 without seeing it listens once on a 29 s reel; prices Shazam but not the 847 downloads). What they say everyone missed:
+**Anonymous reviews, all 5 in (2026-12-22).** Four of five pick the Contrarian's answer as strongest (one the Executor's); all five see the Expansionist's as having the biggest blind spot (backs plan 2 without seeing it listens once on a 29 s reel; prices Shazam but not the 847 downloads). What they say everyone missed:
 - **Try YouTube first:** 95 title picks already have the owner's verdict (57 right, 38 wrong), so a listening test there has ready answers and no Instagram risk.
 - **The 50-item test can't judge the confirming listen**, it only has no-song reels. Add already-decided reels: accepted, "wrong song", "multiple songs".
 - **A song found isn't a song that's right:** the owner should listen to the test reels and say what's really there (no song / original audio / remix / known song).
 - **40 is a small sample:** 6 of 40 means somewhere around 6-30%, so no hard cut-off.
 - 100 Shazam calls in 8 minutes is where it goes quiet, not a safe speed: go slower.
 - Stored misses could be tried on a second song-recognition service.
-**Left to do:** last 2 reviews -> verdict (chairman agent; files: `data/notes/council_2026-12-22/`) -> bring the owner the verdict + the choices in section 5.
+**Left to do:** verdict (chairman agent; files: `data/notes/council_2026-12-22/`) -> bring the owner the verdict + the choices in section 5.
+
+**Checked after the reviews (DB + files, no requests):**
+- **Saved audio** (`data/detector/audio`) exists for 64 of the 66 "multiple not just one" reels, 265 of the 373 accepted ones, 4 of the 27 "wrong song" ones. So the confirming listen can be tested WITHOUT Instagram, only Shazam calls. (It does not cover the no-song reels.)
+- **Review backlog:** 1,305 Shazam songs are matched and have no playlist decision yet (627 more were already in a playlist).
 
 **Owner's reminder (2026-12-22):** the live prediction model is NOT the latest; the newer one is stuck behind the broken laptop and nobody knows yet how good it is. So 73% / 70% describes today's model only. Don't settle "is the confirming listen worth it" for good on it: make the confirming listen a setting, log what it finds, and measure again once the new model is in.
 
