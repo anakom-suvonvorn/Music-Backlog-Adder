@@ -154,6 +154,16 @@ A rejection picks up at step 3.
 Question given to them: section 6, longer version, plans unnamed. Answers land in `data/notes/council_2026-12-22/` (local).
 **Mistake found in section 2c:** a 29 s reel heard in the middle leaves ~9.5 s on each side, so the "stop under ~15 s" rule means ONE listen, as today; it only starts working at ~40 s. (The owner's 30-45 s limit only starts at ~70-100 s.) The limit has to be far lower for short clips: middle, start, end.
 
+**What all five advisors said independently (reviews and verdict still to come):**
+- Choose no full plan until the 50-item test reports. Nobody knows why the 847 failed.
+- **Keep the audio** of every download (missing from both plans): then any idea can be replayed without touching Instagram. Re-downloading the 847 is the real cost and account risk, not the Shazam calls.
+- First: Shazam failure as its own state + a log of every listen + stored audio.
+- Listening order for normal reels is just middle, start, end, then the gaps. Both plans' depth rules are over-built.
+- **Listen to YouTube too**: the worst big source (38 of 95 picks rejected), no Instagram risk.
+- The confirming listen is a cheap several-songs check, not a check that Shazam is right ("wrong song" is only 27 of 477).
+- Wait with: AI step, resume after a rejection, hold-back rewrite.
+- They differ on: confirming always, or only when the clip is long enough / the prediction is unsure; and on the kill line for the test (under 4 or under 6 of 40 rescued = don't build deep listening).
+
 **Measured while waiting (DB, no requests):** does the several-songs prediction already catch the 66 "multiple not just one" items? Only 9 of the 66 have a score; 7 of those 9 were flagged, but all 9 were in its training files, so that proves nothing. Its honest held-out figure: catches 73% of several-song videos, 70% of its flags are right (`DETECTOR_EXPLAINED.md` 6). So about 1 in 4 several-song videos would still slip into the single path: the reason for a confirming listen.
 
 ## 7. Build order (after the go)
