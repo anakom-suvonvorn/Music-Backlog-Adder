@@ -1,6 +1,6 @@
 # Plan: how one item becomes one song
 
-_Last updated: 2026-12-23. The whole current plan in one place. NOTHING BUILT; waiting for the owner's OK to build._
+_Last updated: 2026-12-24. The whole current plan in one place. NOTHING BUILT; waiting for the owner's OK to build._
 
 How we got here (proposal, council, test numbers): `PLAN_SINGLE_SONG_HISTORY.md`. How it works today: `SINGLE_SONG_NOTES.md`. Owner's own words: `data/notes/2026-12-22_single_song_proposal.txt` (local).
 
@@ -26,8 +26,11 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
    - With a label: first the sound check against the label's song (YouTube Music part below); lines up -> **proven**, no listening. Else the middle first. Same song -> **proven**, finished after one listen. Other song -> listen on; it only counts as "several songs" if that other song is heard twice.
    - Order: middle, start, end, then always the middle of the biggest unheard gap; equal gaps -> the earlier one. In effect this IS the owner's halving, with both ends heard first.
    - Stops at the first song, or when no gap of 15 s or more is left, or after 10 pieces. 29 s: 3. 60 s: 5. 100 s: 5. 3 min: 9.
-4. **Confirm** (a setting): one more piece, at the unheard spot farthest from the hit; start and end equally far -> the start (it caught 55 of 60, the end 54). Nothing unheard left -> skipped.
-   - same song, right time -> **proven** · same song, other time -> **heard twice** · nothing -> **heard once** · other song -> same song under another name? else multi-song pipeline
+4. **Is it really the song, and the only one?** (changed 2026-12-24) Search YouTube Music, then the sound check (section below), which also shows WHICH PARTS of the video the song covers:
+   - lines up, no uncovered stretch of 10 s or more -> **proven**, finished. No second Shazam listen.
+   - lines up, but 10 s or more is uncovered -> listen in the middle of the longest uncovered stretch. Other song -> multi-song pipeline. Same song or nothing -> **proven**, noted "covers part of the video".
+   - doesn't line up -> the old confirming listen: farthest unheard spot (start if equal). Same song, right time or not -> **heard twice**; nothing -> **heard once**; other song -> same song under another name? else multi-song pipeline.
+   - Test (`cover.py`, judged reels, saved audio): accepted 33 of 34 line up and 32 are covered; "multiple" 35 of 37 are either not lined up (12) or have 10+ s uncovered (23). Better than prediction + listen at the start (55 of 60), with ~2 of 34 false alarms, one of which (#912) seems to hold two songs. Small, and accepted reels are a kind sample.
 5. **Nothing heard:** the title, if its song lines up by sound -> **proven**. Else the label alone, if there is one -> **label only**.
 6. **AI evidence step** (when built): gets everything, the title included.
 7. **Title only, not lined up**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
