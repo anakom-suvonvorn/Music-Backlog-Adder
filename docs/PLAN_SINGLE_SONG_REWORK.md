@@ -23,7 +23,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 1. **Get the audio** and keep it while the item is unsolved, so a retry never downloads again.
 2. **Several-songs prediction.** Yes -> multi-song pipeline, once per item at most; nothing from it -> continue at 3.
 3. **Search:** 10 s pieces, one at a time.
-   - With a label: the middle first. Same song -> **proven**, finished after one listen.
+   - With a label: the middle first. Same song -> **proven**, finished after one listen. Other song -> listen on; it only counts as "several songs" if that other song is heard twice.
    - Order: middle, start, end, then always the middle of the biggest unheard gap; equal gaps -> the earlier one. In effect this IS the owner's halving, with both ends heard first.
    - Stops at the first song, or when no gap of 15 s or more is left, or after 10 pieces. 29 s: 3. 60 s: 5. 100 s: 5. 3 min: 9.
 4. **Confirm** (a setting): one more piece, at the unheard spot farthest from the hit; start and end equally far -> the start (it caught 55 of 60, the end 54). Nothing unheard left -> skipped.
@@ -45,7 +45,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 **Record per item:** version of this process, model version, every piece (where, answer, song id, time in the song), what failed, why it stopped. Everything from before = version 1.
 
 ## Song labels, what we know
-- **Shorts** (all 187 read, public page, no login; `pill_yt.py`): 30 carry a real song name (15 with artist), 131 "Original Sound", 26 nothing. Where both gave a song, label and Shazam agreed 6 of 6; more being heard. #2066: label only, Shazam silent.
+- **Shorts** (all 187 read, public page, no login; `pill_yt.py`): 30 carry a real song name (15 with artist), 131 "Original Sound", 26 nothing. All 30 heard by Shazam: 28 answered, **27 agree with the label** (read by eye: other spellings and a mash-up count as agreeing), 1 unclear (#3456: label "Super Mario 64 Remastered - File Select", Shazam "Station Static" by Fatú three times; owner's ear needed). 2 where only the label knows a song (#2066 #2332). #804: the first piece gave a chance hit ("Just Breathe"), the label and two other pieces say "God Is": the label also protects against a needless multi-song run.
 - **Reels:** 3 of 39 no-song reels had one. Not measured on normal reels. `audio_type` is `licensed_music` (picked from Instagram's library) or `original_sounds` (no name).
 - Not known: how often a label is wrong or hides a second song. Test waiting for the owner's go: read the labels of ~170 reels they already judged AND whose listens are saved (64 multiple, 4 wrong, ~100 accepted): info reads only, no downloads, 8-15 s apart, ~35 min.
 - **Instagram's audio link works** (tried on #3356): the whole song (3:02) and a 30 s preview, no login, runs out after ~5 days, so fetch a fresh one when needed. Use: a play button in Review for photo posts, starting at the part the post uses. Don't store the songs.
