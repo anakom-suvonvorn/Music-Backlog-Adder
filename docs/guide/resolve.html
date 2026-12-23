@@ -16,6 +16,8 @@
 <h1>Working out the song</h1>
 <p class="lead">"Resolving" turns an item (a reel, a video, a line of text) into one or more songs with a title and artist. This page covers each kind of item, the effort tiers, what happens when nothing works, and the smarter retries.</p>
 
+<div class="callout"><b>A new version is planned</b><p>This page is how the app finds songs <i>today</i>. <a href="plan-overview.html">See the whole plan</a>. Nothing of it is built yet.</p></div>
+
 <div class="inshort">
   <b>In short</b>
   <p>The background worker takes each new (<code>pending</code>) link and sends it to the resolver for its kind. <b>Instagram reels</b> are downloaded and <b>Shazam</b> listens to them. <b>YouTube videos</b> get their title from oEmbed, which is split into artist and song; compilations are split by chapters. <b>Text</b> lines are used directly as a search. Each resolver answers <i>found songs</i>, <i>couldn't tell</i> (manual bin), <i>not music</i>, or <i>network trouble, try later</i>. Found songs are then matched to YouTube Music (<a href="youtube.html">next page</a>).</p>

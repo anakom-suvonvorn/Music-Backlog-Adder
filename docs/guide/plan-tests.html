@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The tests behind the plan · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/css/themes.css">
+<script src="/ui/theme.js"></script>
+<link rel="stylesheet" href="assets/guide.css">
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">20 · The planned song finder</span>
+<h1>The tests behind the plan</h1>
+<div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
+<p class="lead">What was tested, what came out, what it changed in the plan, and how far each result can be trusted. Everything was tested on your own items, using the decisions you'd already made as the answers.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Eight tests, all read-only: nothing in your real data was touched. They changed the plan four times. The biggest finds: Instagram's label solves photo posts, YouTube needs both listening <i>and</i> its title, and comparing the sound directly beats every other check that was tried.</p>
+</div>
+
+<div class="stat-row" id="stats"></div>
+
+<h2 id="summary">All tests at a glance</h2>
+<div class="tablewrap"><table><thead><tr><th>Test</th><th>Result</th><th>What it decided</th><th>Trust</th></tr></thead><tbody>
+  <tr><td><a href="#several">1 · Spotting several songs</a></td><td>Prediction alone 46 of 60, plus one listen 55</td><td>The prediction goes first, but not alone</td><td>Good</td></tr>
+  <tr><td><a href="#youtube">2 · Listening to YouTube</a></td><td>Right on about 35 of 50, silent on 13</td><td>Listen first, keep the title as backup</td><td>Good</td></tr>
+  <tr><td><a href="#nosong">3 · Reels with no song</a></td><td>7 of 39 right, by your ear</td><td>Trying the old ones again is worth it, slowly</td><td>Rough</td></tr>
+  <tr><td><a href="#labels">4 · Song labels</a></td><td>43 of 44 right on reels, 8 of 8 posts</td><td>Labels moved to the very front</td><td>Good</td></tr>
+  <tr><td><a href="#names">5 · Comparing names</a></td><td>42 of 54 fit</td><td>Names only sort, they never reject</td><td>Fair</td></tr>
+  <tr><td><a href="#sound">6 · Comparing the sound</a></td><td>504 wrong pairs, none above 10 points</td><td>The sound decides, limit 30</td><td>Good</td></tr>
+  <tr><td><a href="#shazam">7 · Shazam's own song ID</a></td><td>Never changed a pick on 47 songs</td><td>Left out</td><td>Good</td></tr>
+  <tr><td><a href="#cover">8 · How much the song covers</a></td><td>35 of 37 "multiple" noticed, 2 of 34 false alarms</td><td>Replaces the second Shazam listen</td><td>Fair</td></tr>
+</tbody></table></div>
+
+<h2 id="start">Where it started: how today's finder does</h2>
+<p>Your decisions on songs, by how the app found them. Songs you haven't decided yet aren't counted.</p>
+<div class="bars" id="verdicts"></div>
+<p>And why you rejected songs. The biggest reason isn't a wrong song, but a missing second one:</p>
+<div class="bars" id="tags"></div>
+
+<h2 id="several">1 · Spotting several songs</h2>
+<p><b>Question:</b> how many of the reels you rejected as "multiple" could have been noticed beforehand?</p>
+<div class="bars" id="several-b"></div>
+<p>The prediction alone also flagged 9 of 225 reels you had accepted as one song (4%). The extra listen named something different on 23 of 245, partly just other spellings of the same song.</p>
+<div class="callout"><b>How fair is it?</b><p>Many of these reels were used to train the model. So each one was scored by a version that had never seen it. It's still the older model: the newer one is on the broken PC, and this test gets repeated with it.</p></div>
+
+<h2 id="youtube">2 · Listening to YouTube</h2>
+<p><b>Question:</b> would listening have done better than believing the title? 85 of 95 videos you had already judged could be downloaded.</p>
+<div class="bars" id="yt-b"></div>
+<p>So neither is enough alone. Shazam doesn't know small and original songs, and the title is wrong for 4 in 10. <b>How many pieces did it take?</b></p>
+<div class="bars" id="pieces"></div>
+<p>If the first piece has nothing, more pieces rarely help on YouTube: 4 more hits. They cost little, so they stay.</p>
+
+<h2 id="nosong">3 · Reels where nothing was found</h2>
+<p><b>Question:</b> is there still a song in them? 40 were picked at random, 39 could be opened. Shazam named something on 16, of which 8 looked believable. You listened to those 8: <b>7 were right</b>.</p>
+<p>That's about 18%, so roughly 150 of the 847 reels without a song. With only 39 tried, anything from about 65 to 280 is possible. They were also longer than normal (half over 48 s, against 29 s), so one piece in the middle misses more.</p>
+
+<h2 id="labels">4 · Song labels</h2>
+<div class="bars" id="labels-b"></div>
+<ul>
+  <li><b>When there's a label, it's right:</b> 43 of 44 on accepted reels. The one that differs is item #2021; on Shorts it's #3456. Both need your ear.</li>
+  <li><b>It hides second songs:</b> 3 of 62 "multiple" reels had one, naming one song each. That's why it can't finish an item by itself.</li>
+  <li><b>Photo posts:</b> 10 of the ones that "couldn't be opened" were tried. 2 are gone, all 8 others had a label.</li>
+  <li><b>Safe:</b> Instagram never objected, with 8 to 15 s between requests.</li>
+</ul>
+
+<h2 id="names">5 · Comparing names</h2>
+<p><b>Question:</b> can the text alone tell whether a YouTube Music result is the right song? 54 songs, top 5 results each.</p>
+<div class="bars" id="names-b"></div>
+<p>It does well when both are written the same way, and fails when they aren't. So "the names don't fit" can't mean "wrong song".</p>
+
+<h2 id="sound">6 · Comparing the sound</h2>
+<p><b>Question:</b> does it separate right from wrong? 504 deliberately wrong pairs got 10 points at most. Right ones usually get hundreds. See every one of them on the <a href="plan-sound.html#limit">chart with the limit you can move</a>.</p>
+<div class="bars" id="sound-b"></div>
+<p>Of your 80 judged title picks, 52 could be downloaded; the chart only counts those.</p>
+
+<h2 id="shazam">7 · Shazam's own song ID</h2>
+<p><b>Question:</b> does it add anything on top of the sound comparison? On 47 songs compared both ways:</p>
+<div class="bars" id="shz-b"></div>
+<p>In the 5 cases where only the ID agreed, the pick would have been the same anyway. More on this on <a href="plan-sound.html#shazam-id">the matching page</a>.</p>
+
+<h2 id="cover">8 · How much of the video the song covers</h2>
+<p><b>Question:</b> can the same comparison show that there's a second song? Each dot is one judged reel that lined up. The further right, the longer the part of the video where the song does <i>not</i> play. Move the limit:</p>
+<figure class="diagram" style="--part:var(--c-yt)"><div id="cover-fig"></div><figcaption>Reels that didn't line up at all aren't in the picture: 1 accepted, 12 "multiple", and all 4 "wrong song" ones. The plan's limit is 10 s.</figcaption></figure>
+<ul>
+  <li><b>The false alarm at 42 s</b> is item #912. It's 103 s long and another song seems to play at its other end, so it may not be false at all.</li>
+  <li><b>The two that were missed</b> are #4629 and #4635. There the found song runs through nearly the whole video.</li>
+</ul>
+<div class="callout warn"><b>Don't compare 35 of 37 with test 1's 55 of 60</b><p>They're different reels. And 94 reels were planned here, but for 19 the song couldn't be downloaded, so 75 were compared. A fair side-by-side is part of build step 6.</p></div>
+
+<h2 id="unknown">What these tests can't tell</h2>
+<ul>
+  <li><b>Accepted reels are a kind sample.</b> You accepted them because the app was right, so real new items will do a bit worse.</li>
+  <li><b>"Wrong song" is barely tested:</b> only 4 of those 27 reels had kept sound.</li>
+  <li><b>Photo posts:</b> 8 worked. The other 360 or so haven't been tried.</li>
+  <li><b>Sped-up songs</b> aren't solved. They end up as "heard twice" or "heard once", never proven.</li>
+  <li><b>The AI step</b> hasn't been tested at all.</li>
+</ul>
+
+<h2 id="changed">How the plan changed along the way</h2>
+<div class="timeline" style="--part:var(--c-resolve)">
+  <div class="ev"><div class="when">22 December · your proposal</div><b>Prediction first, listen in more places by halving, evidence last, four outcomes, "what was tried", versions.</b> Most of it is still here.</div>
+  <div class="ev"><div class="when">22 December · the council</div><b>Five independent opinions.</b> Test before building, keep every sound, listen to YouTube too, count a failed call as failed. They also found a mistake of mine: my rule would have listened only once to a 29 s reel.</div>
+  <div class="ev"><div class="when">22 December · tests 1 to 3</div><b>YouTube keeps its title. Photo posts can be solved by the label.</b></div>
+  <div class="ev"><div class="when">23 December · your label idea</div><b>Labels moved to the front.</b> And "biggest gap" turned out to be your halving.</div>
+  <div class="ev"><div class="when">23 December · your questions</div><b>"What if Shazam is wrong?" and "what about other languages?"</b> The ID check couldn't answer either. Comparing the sound does.</div>
+  <div class="ev"><div class="when">24 December · test 8</div><b>The same comparison also finds second songs.</b> One step now does two jobs.</div>
+</div>
+
+<h2 id="dropped">Ideas that were dropped</h2>
+<div class="tablewrap"><table><thead><tr><th>Idea</th><th>Why not</th></tr></thead><tbody>
+  <tr><td>Listen to every part, always</td><td>Many more Shazam calls, and the coverage check already points to the part that matters</td></tr>
+  <tr><td>Four outcomes per round</td><td>Replaced by one question: does the sound line up, and where?</td></tr>
+  <tr><td>Stop when parts get shorter than 30 to 45 s</td><td>Half of all reels are under 30 s, so they'd be heard only once. The limit is 15 s now</td></tr>
+  <tr><td>Always do a second, confirming listen</td><td>Only needed when the sound doesn't line up</td></tr>
+  <tr><td>A fixed % per method</td><td>Says nothing about this item. Replaced by words</td></tr>
+  <tr><td>Shazam's song ID to check YouTube Music</td><td>Test 7: it changed nothing</td></tr>
+  <tr><td>Translating names, or comparing their meaning</td><td><a href="plan-sound.html#languages">Why not</a></td></tr>
+  <tr><td>YouTube's hidden "track" field</td><td>Filled in for only 4 videos, all of which were right already</td></tr>
+  <tr><td>Automatic "original version" songs</td><td>23 made, 3 accepted</td></tr>
+</tbody></table></div>
+
+<h2 id="later">Set aside for later</h2>
+<ul>
+  <li><b>Speech and lyrics to text</b> (your idea): good for "this song is called…" and for searching sung lines. These models invent words over music, so it needs its own test on your real PC.</li>
+  <li><b>Judging each song by itself in the multi-song pipeline,</b> not by the share of pieces that got an answer. That share punishes long videos.</li>
+  <li><b>Skipping parts without music.</b> Half of the reels have none.</li>
+  <li><b>One page that lists every AI call,</b> the multi-song ones too.</li>
+</ul>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/plan-data.js"></script>
+<script src="assets/plan.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, D = G.plan, P = G.planui, V = D.verdicts, T = D.tags;
+  // rows: [name, [[class, n], …], text on the right]; every row is drawn against `max`
+  const bars = (id, rows, max) => document.getElementById(id).append(...rows.flatMap(([name, parts, txt]) => { const all = max || parts.reduce((a, p) => a + p[1], 0); return [h("span", {}, name), h("span", { class: "track" }, ...parts.map(([c, n]) => h("i", { class: c, style: `width:${(n / all) * 100}%` }))), h("span", { class: "muted" }, txt)]; }));
+  document.getElementById("stats").append(...[[G.fmt(D.shazamCalls), "Shazam calls, " + D.shazamFailed + " failed"], [G.fmt(D.wrongPairs.length), "wrong pairs compared by sound"], ["356", "song labels read"], ["0", "changes to your real data"]].map(([a, b]) => h("div", { class: "stat" }, h("b", {}, a), h("span", {}, b))));
+  bars("verdicts", [["Shazam", "shazam"], ["YouTube title", "oembed"], ["Reel caption", "ig_caption"], ["Typed text", "text"]].map(([n, k]) => { const a = V[k].accepted, r = V[k].rejected; return [n, [["g", a], ["b", r]], `${a} accepted, ${r} rejected`]; }));
+  const wrong = T["wrong song"] + T["wrong song, same creator"] + T["wrong song, same name"], known = T["multiple not just one"] + wrong + T["is wrong, but wanna add"], rest = Object.values(T).reduce((a, b) => a + b, 0) - known;
+  bars("tags", [["Multiple songs", T["multiple not just one"]], ["Wrong song", wrong], ["Wrong, but wanted", T["is wrong, but wanna add"]], ["Everything else", rest]].map(([n, v]) => [n, [["b", v]], String(v)]), T["multiple not just one"]);
+  bars("several-b", [["Prediction alone", 46], ["+ one piece at the end", 54], ["+ one piece at the start", 55], ["+ both", 57]].map(([n, v]) => [n, [["g", v], ["m", 60 - v]], `${v} of 60`]));
+  bars("yt-b", [["Titles you accepted", [["g", 35], ["b", 2], ["m", 13]], "35 same song, 2 other, 13 silent"], ["Titles you rejected", [["g", 11], ["b", 15], ["m", 9]], "11 a proven song, 15 unsure, 9 silent"]]);
+  const H = D.ytListens; bars("pieces", [...Object.entries(H.hits).map(([k, n]) => [`Found on piece ${k}`, [["g", n]], String(n)]), ["Never", [["m", H.none]], String(H.none)]], H.hits["1"]);
+  bars("labels-b", [["Accepted reels", 44, 99], ["\"Multiple\" reels", 3, 62], ["Reels with no song", 3, 39], ["Shorts", 30, 187], ["Photo posts", 8, 8]].map(([n, a, b]) => [n, [["g", a], ["m", b - a]], `${a} of ${b} have one`]));
+  bars("names-b", [["Plain names", 20, 22], ["Accents (é, ñ, ă)", 7, 8], ["Another script", 15, 25]].map(([n, a, b]) => [n, [["g", a], ["m", b - a]], `${a} of ${b} fit`]).slice(0, 3));
+  const n30 = (a) => a.filter((x) => x >= 30).length; bars("sound-b", [["Titles you accepted", D.titleAccepted], ["Titles you rejected", D.titleRejected], ["Shazam's names", D.firstResults], ["Wrong on purpose", D.wrongPairs]].map(([n, a]) => [n, [["g", n30(a)], ["m", a.length - n30(a)]], `${n30(a)} of ${a.length} line up`]));
+  bars("shz-b", [["Sound lines up", [["g", 36], ["m", 11]], "36"], ["Only the ID agrees", [["g", 5], ["m", 42]], "5"], ["Neither", [["b", 6], ["m", 41]], "6"]]);
+
+  // test 8: longest uncovered part per reel, with a limit to drag
+  const s = P.s, W = 860, L = 150, X = (v) => L + (v / 80) * (W - L - 20), up = (w) => D.cover.filter((r) => r.w === w && r.points >= 30), rows = [["Accepted", up("ok"), "good"], ["\"Multiple\"", up("mult"), "poor"]];
+  const svg = s("svg", { viewBox: `0 0 ${W} 190`, style: "min-width:620px", role: "img", "aria-label": "Longest part of each reel not covered by its song" }), lim = s("line", { class: "limit", y1: 6, y2: 150 }), say = h("p", { class: "ans" });
+  for (let v = 0; v <= 80; v += 10) svg.append(s("line", { class: "grid", x1: X(v), x2: X(v), y1: 6, y2: 150 }), s("text", { x: X(v), y: 170, "text-anchor": "middle", "font-size": 12, class: "muted" }, v + " s"));
+  rows.forEach(([n, a, c], i) => { const y = 42 + i * 70, seen = {}; svg.append(s("text", { x: 0, y: y + 1, "font-size": 13, "font-weight": 600 }, n), s("text", { x: 0, y: y + 17, "font-size": 12, class: "muted" }, a.length + " lined up")); a.forEach((r) => { const k = (seen[r.gap] = (seen[r.gap] || 0) + 1) - 1; svg.append(s("circle", { cx: X(r.gap) + Math.floor(k / 9) * 8, cy: y + (k % 9 % 2 ? 1 : -1) * Math.ceil((k % 9) / 2) * 7, r: 3.6, class: c, opacity: .8 }, s("title", {}, `item #${r.id}: ${r.gap} s not covered, ${r.dur} s long`))); }); });
+  svg.append(lim); const box = h("div", { class: "scroll" }), c = h("div", { class: "controls" }); box.append(svg); document.getElementById("cover-fig").append(box, c, say);
+  const set = (v) => { lim.setAttribute("x1", X(v)); lim.setAttribute("x2", X(v)); const f = (a) => a.filter((r) => r.gap >= v).length; say.textContent = `With a limit of ${v} s: ${f(rows[1][1])} of ${rows[1][1].length} "multiple" reels are noticed, and ${f(rows[0][1])} of ${rows[0][1].length} accepted ones get an extra look.`; };
+  P.range(c, "Uncovered for at least", 2, 60, 1, 10, " s", set); set(10);
+})();
+</script>
+</body>
+</html>

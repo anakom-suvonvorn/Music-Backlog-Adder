@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The item's whole life · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/css/themes.css">
+<script src="/ui/theme.js"></script>
+<link rel="stylesheet" href="assets/guide.css">
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">19 · The planned song finder</span>
+<h1>The item's whole life</h1>
+<div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
+<p class="lead">An item isn't finished when a song is found. This page follows it through everything else: waiting, Review, every kind of rejection, retrying, the bins, coming back, and all the ways it can end.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>An item is always in exactly one of eight places, and there's always a way onward. The app does what it can by itself, never the same thing twice, and tells you what it tried. Only <b>you</b> finish an item: by adding, liking, confirming, or ignoring it. Rejecting a song isn't the end of the item.</p>
+</div>
+
+<h2 id="places">Where an item can be</h2>
+<figure class="diagram stepfig" style="--part:var(--c-review)">
+  <div class="scroll" id="life-fig" data-label="The places an item can be"></div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="new"><b class="st">New</b><p>Saved, not looked at yet. Order: Quick add first, then most-sent, then newest. Today it's simply the order they came in.</p></li>
+    <li data-hl="look"><b class="st">Being looked at</b><p>One item at a time. Everything it learns is written down after each step, so closing the app loses nothing: it goes on at the next step.</p></li>
+    <li data-hl="wait look"><b class="st">Waiting</b><p>Something outside didn't work: no internet, Shazam silent, Instagram login expired. It goes back by itself. <a href="#retry">When exactly</a>.</p></li>
+    <li data-hl="multi look"><b class="st">At the multi-song pipeline</b><p>Predicted, heard, or you said so. Once by itself, as often as you like by button.</p></li>
+    <li data-hl="review"><b class="st">In Review</b><p>It has a song and waits for you. Skip and Do later only hide it for a while.</p></li>
+    <li data-hl="manual"><b class="st">Manual bin</b><p>Nothing found, or it couldn't be opened. You search by hand, try again, or ignore it.</p></li>
+    <li data-hl="rejected look review"><b class="st">Rejected</b><p>The song was wrong. Depending on why, the item goes back to being looked at, or rests here until you want it.</p></li>
+    <li data-hl="done"><b class="st">Finished</b><p>Added, liked, already had it, or ignored. Even this can be undone.</p></li>
+  </ol></div>
+  <figcaption><span class="badge-hand">Hand-drawn from the plan, 2026-12-24</span> The status names in the database stay the same, because Quick add, Do later, search and the Dashboard read them.</figcaption>
+</figure>
+
+<h2 id="retry">Waiting and retrying by itself</h2>
+<p>The most important rule: <b>"it broke" is never "there's no song"</b>. Today a failed Shazam call and a failed search both end up as "nothing found".</p>
+<div class="tablewrap"><table><thead><tr><th>What went wrong</th><th>What the app does</th><th>Does it use up a try?</th></tr></thead><tbody>
+  <tr><td>No internet</td><td>Everything stops, checks again every 10 minutes</td><td>No</td></tr>
+  <tr><td>Shazam goes quiet or refuses</td><td>The same piece again after 1 and 2 minutes, then listening pauses for 10 minutes. Items that don't need Shazam go on</td><td>No</td></tr>
+  <tr><td>YouTube Music search is down</td><td>The song is known, only its match waits. Every 10 minutes</td><td>No</td></tr>
+  <tr><td>Instagram login expired, or Instagram objects</td><td>All Instagram items stop at once, and a notice asks for new cookies. YouTube and text go on</td><td>No</td></tr>
+  <tr><td>This one item won't open</td><td>Again after 1 hour, 6 hours and 1 day. Then: Manual bin, "Couldn't open"</td><td>Yes, 3 tries</td></tr>
+  <tr><td>Deleted or private</td><td>One more try the next day, then "Couldn't open"</td><td>Yes</td></tr>
+  <tr><td>The app was closed in the middle</td><td>Goes on at the next step with the kept sound</td><td>No</td></tr>
+</tbody></table></div>
+<p>With more listening, a batch of 50 items could take over 20 minutes, and buttons like "Try again" do nothing while a batch runs. So batches become small (5 items), and a button press waits its turn instead of being ignored.</p>
+
+<h2 id="multi">The trip to the multi-song pipeline</h2>
+<div class="tablewrap"><table><thead><tr><th>It comes back with</th><th>Then the item</th></tr></thead><tbody>
+  <tr><td><b>Two or more solid songs</b></td><td>becomes a multi-song item: all songs on one Review page</td></tr>
+  <tr><td><b>One song</b></td><td>stays a normal item with the best-supported song, and "also heard: …" in small</td></tr>
+  <tr><td><b>Nothing solid</b></td><td>keeps the song it had before, or goes on where it left off. It's marked "checked for several", so it never bounces</td></tr>
+  <tr><td><b>The daily limit is reached</b></td><td>comes to Review with the song it has and the note "may hold more songs". The run follows another day and only adds what's missing</td></tr>
+</tbody></table></div>
+<p>A song you've already added or rejected is never touched by a later run.</p>
+
+<h2 id="review">In Review</h2>
+<div class="tablewrap"><table><thead><tr><th>You press</th><th>What happens to the item</th></tr></thead><tbody>
+  <tr><td><b>Add to playlist</b></td><td>Only counts once YouTube confirms it. If YouTube refuses, the item stays and says why. The same song on other items is marked "already have it"</td></tr>
+  <tr><td><b>Like</b></td><td>The same, for Liked Music</td></tr>
+  <tr><td><b>Confirm</b></td><td>You already have it: finished</td></tr>
+  <tr><td><b>Pick another result</b> <span class="chip info">new</span></td><td>For unsure songs: swaps to one of the other results on the spot</td></tr>
+  <tr><td><b>Search another song</b></td><td>Replace the song, or add one next to it. Counts as found by you</td></tr>
+  <tr><td><b>What was tried</b> <span class="chip info">new</span></td><td>Opens the list: every step, place and answer</td></tr>
+  <tr><td><b>Skip</b></td><td>Hidden for the next 20 items (your setting), nothing else</td></tr>
+  <tr><td><b>Do later</b></td><td>Hidden for a while and on your Do later list until a song from it is saved. Rejecting doesn't take it off, since you still want something from it</td></tr>
+  <tr><td><b>Rabbit hole</b></td><td>On that list too, and stays there after the song is added</td></tr>
+  <tr><td><b>Ignore</b></td><td>The item is finished without a song. Can be brought back</td></tr>
+  <tr><td><b>Find all songs</b></td><td>To the multi-song pipeline, whatever happened before</td></tr>
+  <tr><td><b>Reject</b></td><td>See below</td></tr>
+</tbody></table></div>
+
+<h2 id="reject">When you reject a song</h2>
+<p>The song is remembered as wrong <b>for this item</b>: that YouTube Music video, that Shazam ID, and the same title and artist. It's never offered here again, but other items may still have it. What comes next depends on the reason. Pick one:</p>
+<figure class="diagram" style="--part:var(--c-review)"><div id="rej"></div><figcaption>The counts are your real rejections so far. A song can have more than one reason; then the first one in this list decides.</figcaption></figure>
+<h3 id="keep-looking">What "keep looking" does, exactly</h3>
+<ol>
+  <li><b>Look at the record</b> and start with the first thing that hasn't been done.</li>
+  <li><b>The other YouTube Music results</b> for the same name, if they weren't compared yet.</li>
+  <li><b>The label</b>, if there is one and it names another song.</li>
+  <li><b>The places Shazam hasn't heard yet.</b> The rejected song counts as "nothing" there. At most 10 pieces in the item's whole life, not 10 each time.</li>
+  <li><b>The title</b>, then the <b>AI step</b> once it exists.</li>
+  <li><b>Something found:</b> back to Review with "second guess". <b>Nothing:</b> Manual bin.</li>
+</ol>
+<div class="callout why"><b>Why not simply start over?</b><p>It would hear the same thing in the same place and give the same wrong answer. The kept record and sound make carrying on cheap: no new download from Instagram.</p></div>
+<div class="callout"><b>Your example: found one, then two</b><p>You reject A. Listening goes on and hears A again: ignored. It hears B: that's the new answer, checked like any other. If B covers only part of the video and the rest is A, it's not "two songs", because you said A is wrong. If the rest is C, it is: multi-song pipeline.</p></div>
+
+<h2 id="manual">The Manual bin</h2>
+<p>Three lists, so you know what kind of help each item needs:</p>
+<div class="cards">
+  <div class="card" style="--part:var(--c-resolve)"><h4>Nothing found</h4><p>Everything was tried and no step gave a song.</p><p class="what">You: listen and search by hand</p></div>
+  <div class="card" style="--part:var(--c-yt)"><h4>Couldn't open</h4><p>Deleted, private, or refused three times.</p><p class="what">You: open it in your own browser, or ignore it</p></div>
+  <div class="card" style="--part:var(--c-bg)"><h4>Has something new to try</h4><p>A step was added or switched on since this item was last looked at.</p><p class="what">You: one button for all of them</p></div>
+</div>
+<p><b>Try again</b> only does what's new: steps that broke, steps that didn't exist yet, the AI step after you switched it on. If there's nothing new it says so, and offers "do it all again anyway". A new model version counts as new for the several-songs prediction only.</p>
+
+<h2 id="again">Coming back</h2>
+<div class="tablewrap"><table><thead><tr><th>What happens</th><th>Result</th></tr></thead><tbody>
+  <tr><td>You send the same link again</td><td>One more "want", so it comes up sooner. If it couldn't be opened, that also earns it one fresh try</td></tr>
+  <tr><td>You send a rejected or ignored one again</td><td>Stays where it is, but the page shows it was sent again. The app doesn't overrule you</td></tr>
+  <tr><td>Restore, on the Rejected page</td><td>The song is offered again and no longer blocked. A search that's running for a replacement stops</td></tr>
+  <tr><td>Restore, on the Ignored page</td><td>Back to Review, or to the Manual bin if it never had a song</td></tr>
+  <tr><td>Do later, after every guess was rejected</td><td>"Restore &amp; review" brings them all back to fix by hand, like today</td></tr>
+  <tr><td>The app finds an added song missing from your playlist</td><td>Back to Review. That's the repair button in Setup; it has already caught 10</td></tr>
+  <tr><td>Two items turn out to be the same song</td><td>Both stay. Once you add it, the other one says "already have it"</td></tr>
+</tbody></table></div>
+
+<h2 id="endings">All the ways it can end</h2>
+<div class="cards">
+  <div class="card" style="--part:var(--c-web)"><h4>Added</h4><p>In a playlist, confirmed by YouTube.</p></div>
+  <div class="card" style="--part:var(--c-web)"><h4>Liked</h4><p>In Liked Music.</p></div>
+  <div class="card" style="--part:var(--c-web)"><h4>Had it</h4><p>You confirmed it's in a playlist already.</p></div>
+  <div class="card" style="--part:var(--c-bg)"><h4>Ignored</h4><p>You don't want anything from it.</p></div>
+  <div class="card" style="--part:var(--c-bg)"><h4>Not music</h4><p>A typed line that was a tip or a note.</p></div>
+  <div class="card" style="--part:var(--c-review)"><h4>Rejected, resting</h4><p>You said no and nothing more is searched. Not quite an end: it can be picked up any time.</p></div>
+</div>
+<p>When an item ends, its kept sound is deleted 30 days later. The record stays.</p>
+
+<h2 id="rules">Rules that always hold</h2>
+<ul>
+  <li>One item is looked at by one thing at a time, and never gets the same song twice.</li>
+  <li>Nothing you decided is changed by the app: added, rejected, ignored and hand-picked songs are safe from every retry and every new version.</li>
+  <li>An add only counts once YouTube says so.</li>
+  <li>Every automatic step has a limit: 10 listens, 3 sound checks per name, one multi-song trip, 3 tries to open.</li>
+  <li>Single-song and multi-song items keep their own Review pages.</li>
+</ul>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/plan-data.js"></script>
+<script src="assets/plan.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, T = G.plan.tags, P = G.planui;
+  P.flow("life-fig", [980, 400], [
+    { k: "new", x: 10, y: 60, w: 120, h: 58, p: "sources", t: "New", l: ["not looked at"] }, { k: "look", x: 230, y: 60, w: 170, h: 58, p: "resolve", t: "Being looked at", l: ["one at a time"], to: "plan-finding.html" },
+    { k: "wait", x: 230, y: 200, w: 170, h: 58, p: "bg", t: "Waiting", l: ["something broke"], to: "#retry" }, { k: "multi", x: 530, y: 10, w: 170, h: 54, p: "multi", t: "Several songs", l: ["its own pipeline"], to: "#multi" },
+    { k: "review", x: 530, y: 120, w: 170, h: 58, p: "review", t: "In Review", l: ["waits for you"], to: "#review" }, { k: "manual", x: 530, y: 230, w: 170, h: 58, p: "bg", t: "Manual bin", l: ["needs your help"], to: "#manual" },
+    { k: "rejected", x: 530, y: 330, w: 170, h: 58, p: "yt", t: "Rejected", l: ["the song was wrong"], to: "#reject" }, { k: "done", x: 830, y: 120, w: 140, h: 58, p: "web", end: 1, t: "Finished", l: [], to: "#endings" },
+  ], [
+    ["new", "r", "look", "l"], ["look", "b", "wait", "t", null, { oa: -30, ob: -30 }], ["wait", "t", "look", "b", null, { oa: 30, ob: 30 }], ["look", "r", "multi", "l", null, { oa: -12, at: 465 }], ["look", "r", "review", "l", "a song", { oa: 0, at: 465, ly: 122 }], ["look", "r", "manual", "l", "nothing", { oa: 12, at: 440, ly: 210, lx: 465 }],
+    ["multi", "b", "review", "t"], ["review", "r", "done", "l"], ["manual", "t", "review", "b", "found by hand"], ["manual", "r", "done", "b", "ignored"], ["review", "r", "rejected", "r", "reject", { oa: 18, at: 760, ly: 310, lx: 760, dash: 1 }], ["rejected", "l", "look", "l", "keep looking", { at: 180, lx: 330, ly: 359, dash: 1, ob: 16 }],
+  ], 840);
+  const R = [
+    ["Multiple, not just one", T["multiple not just one"], "To the multi-song pipeline", "The found song isn't blocked, because it's usually one of the songs. The run starts by itself within the daily limit (<a href='plan-overview.html#choices'>your choice 2</a>)."],
+    ["Wrong song", T["wrong song"], "Keep looking", "The song is blocked for this item and the search goes on where it stopped (<a href='plan-overview.html#choices'>your choice 1</a>)."],
+    ["Wrong song, same creator", T["wrong song, same creator"], "Keep looking, near the same artist", "First the same artist's other songs among the YouTube Music results, by sound. Then like \"wrong song\"."],
+    ["Wrong song, same name", T["wrong song, same name"], "Keep the name, change the artist", "The other results with the same title are compared by sound. Then like \"wrong song\"."],
+    ["Wrong, but I want it anyway", T["is wrong, but wanna add"], "Add it, and leave the item alone", "It isn't in the video, but you like it: it's added as a song of yours. The app doesn't search further unless you press \"Keep looking\"."],
+    ["Remix, I want the original", (T["remix not original"] || 0) + (T["instrumental not original"] || 0), "Look for the original", "The name without \"remix\", \"sped up\" and so on is searched and up to three results are offered. No sound check here: you want a different recording than the one in the video."],
+    ["Original, I want the remix", T["original not remix"], "Look for the version in the video", "The other results are compared by sound, since the version in the video is the one you want. If none lines up: name plus \"remix\", \"cover\", \"acoustic\" to choose from."],
+    ["Only one of the two versions", (T["original not both"] || 0) + (T["remix not both"] || 0), "Nothing more", "This came from the automatic \"original version\" songs, which the plan removes."],
+    ["Error", T["error"], "Once more from the start", "Something went wrong, so the record is set aside and every step runs again, once."],
+    ["It's an artist, or a film or game", (T["is artist"] || 0) + (T["is media/type"] || 0), "Nothing more", "There's no song to find. It rests in Rejected."],
+    ["No reason given", null, "Nothing more", "The app can't know whether the song was wrong or you just don't want it. It rests in Rejected, with a \"Keep looking\" button."],
+  ];
+  const el = document.getElementById("rej"), a = h("div", { class: "ans" }), show = (i) => a.replaceChildren(h("p", {}, h("b", {}, R[i][2] + ". "), h("span", { html: R[i][3] }))); P.pick(el, R.map((r, i) => [i, r[0] + (r[1] ? ` · ${r[1]}` : "")]), 0, show); el.append(a); show(0);
+})();
+</script>
+</body>
+</html>

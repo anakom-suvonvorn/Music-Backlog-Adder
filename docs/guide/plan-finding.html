@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finding the song, step by step · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/css/themes.css">
+<script src="/ui/theme.js"></script>
+<link rel="stylesheet" href="assets/guide.css">
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">17 · The planned song finder</span>
+<h1>Finding the song, step by step</h1>
+<div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
+<p class="lead">From a fresh link to a song's name: which clue comes when, why in that order, and what happens when a step finds nothing or breaks.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Cheap clues first, then listening, then guesses. Whatever names the song, it only counts once the <a href="plan-sound.html">sound check</a> has compared it with the video. A step that fails because of the network never counts as "no song".</p>
+</div>
+
+<h2 id="simulator">Try it: what happens to this item?</h2>
+<p>Pick a situation. The path on the right is exactly what the plan says would happen.</p>
+<figure class="diagram"><div id="sim"></div></figure>
+
+<h2 id="order">Why this order</h2>
+<p>You asked for the best order using accuracy and effort. A third number turned out to matter just as much: <b>how often a step gives any answer at all</b>.</p>
+<div class="tablewrap"><table><thead><tr><th>Clue</th><th>Right how often</th><th>Gives an answer</th><th>Effort</th><th>So it goes</th></tr></thead><tbody>
+  <tr><td><b>Song label</b></td><td>43 of 44 on reels, 27 of 28 on Shorts</td><td>44% of accepted reels, 16% of Shorts</td><td>1 to 3 s</td><td>First: nearly free and nearly always right</td></tr>
+  <tr><td><b>Shazam</b></td><td>373 accepted, 104 rejected (66 of those because there were several songs)</td><td>About 70% of reels with one piece</td><td>6.5 s per piece</td><td>Second: the main worker</td></tr>
+  <tr><td><b>YouTube title</b></td><td>57 accepted, 38 rejected</td><td>Always</td><td>None</td><td>Late: since it always answers, putting it early would hide everything after it</td></tr>
+  <tr><td><b>AI with evidence</b></td><td>Unknown</td><td>Unknown</td><td>Highest</td><td>Last, and only later</td></tr>
+</tbody></table></div>
+<p>The sound check made this order safe. Before, a cheap clue could only be trusted or not. Now each one can be <b>proven</b>, so a label or a title can finish an item without any Shazam call.</p>
+
+<h2 id="steps">Every step in detail</h2>
+
+<div class="step" id="label"><h3><span class="n">0</span>Read the song label <span class="cost">1 to 3 s</span></h3><dl>
+  <dt>What</dt><dd>Reels, Shorts and photo posts often show a song under the video. The app reads it: YouTube's from the public page (no login), Instagram's with your cookies.</dd>
+  <dt>Then</dt><dd>It's remembered. After the prediction, the label's song goes straight to the sound check. If it lines up, the item is done without Shazam.</dd>
+  <dt>Why not trust it alone</dt><dd>It names <b>one</b> song even when there are several. Of 62 "multiple" reels, 3 had a label, each naming just one of the songs.</dd>
+  <dt>Photo posts</dt><dd>The label is the song the uploader picked, so here it is the answer. 8 of 8 posts that still exist had one.</dd>
+  <dt>No label</dt><dd>"Original audio" counts as no label. Normal, go on.</dd>
+</dl></div>
+
+<div class="step" id="audio"><h3><span class="n">1</span>Get the sound, and keep it <span class="cost">about 8 s</span></h3><dl>
+  <dt>What</dt><dd>Download only the sound, at most the first 10 minutes. It's stored until the item is finished.</dd>
+  <dt>Why keep it</dt><dd>Every retry, a later AI step and the model's training can use the same file. Today each of them downloads again, which costs time and risks your Instagram account.</dd>
+  <dt>If it fails</dt><dd>Gone or private: "couldn't open". Login expired: all Instagram items wait. No internet: everything waits. See <a href="plan-life.html#retry">waiting and retrying</a>.</dd>
+</dl></div>
+
+<div class="step" id="prediction" style="--part:var(--c-det)"><h3><span class="n">2</span>Several songs? <span class="cost">about 1 s</span></h3><dl>
+  <dt>What</dt><dd>Your own model listens for song changes. "Several" sends the item to the multi-song pipeline.</dd>
+  <dt>How good</dt><dd>It caught 46 of 60 "multiple" reels and wrongly flagged 9 of 225 single ones. That's the older model; the newer one is still on the broken PC.</dd>
+  <dt>What it misses</dt><dd>The sound check catches most of the rest, by seeing which part of the video the song doesn't cover.</dd>
+  <dt>If it finds nothing</dt><dd>The item comes back here and goes on with step 3. It's sent over once at most.</dd>
+</dl></div>
+
+<div class="step" id="listen"><h3><span class="n">3</span>Listen in more places <span class="cost">6.5 s per piece</span></h3><dl>
+  <dt>What</dt><dd>Shazam gets 10 s pieces: the middle, the start, the end, then always the middle of the biggest part nobody has heard yet. Equal gaps: the earlier one.</dd>
+  <dt>Stops</dt><dd>At the first song, when no unheard gap of 15 s is left, or after 10 pieces.</dd>
+  <dt>Why one at a time</dt><dd>Shazam goes quiet after roughly 100 calls in 8 minutes. At one call every 6.5 s, 1,383 calls went through without a single failure.</dd>
+  <dt>Wrong hits</dt><dd>A piece can sound like another song by chance. That's what the next step is for.</dd>
+</dl></div>
+
+<h3 id="listen-demo">Move the song around</h3>
+<p>The green part is where the song plays. The numbered pieces show the order in which Shazam listens.</p>
+<figure class="diagram"><div id="listen-fig"></div><figcaption>The demo assumes Shazam needs at least 6 s of the song in a piece. The real thing can be better or worse.</figcaption></figure>
+<div class="callout"><b>"Isn't this just halving?"</b><p>Yes, you were right. On one unbroken video it's your halving idea, with both ends heard first. The start and end come first because short reels (half are under about 30 s) barely have gaps to halve.</p></div>
+
+<div class="step" id="prove" style="--part:var(--c-yt)"><h3><span class="n">4</span>Is it really that song, and the only one? <span class="cost">about 11 s</span></h3><dl>
+  <dt>What</dt><dd>Search it on YouTube Music and <a href="plan-sound.html">compare the sound</a>. The answer has two parts: does it line up, and <b>which part of the video does it cover</b>?</dd>
+</dl></div>
+<figure class="diagram"><div class="scroll" id="prove-fig" data-label="What the sound check decides"></div><figcaption>The branches after the sound check. <span class="badge-hand">Hand-drawn from the plan, 2026-12-24</span></figcaption></figure>
+<div class="split">
+  <div class="callout ok"><b>Why 10 seconds uncovered?</b><p>On reels you'd judged, 32 of 34 accepted ones were covered with less than that missing. Of 37 "multiple" ones, 35 weren't. It's also the length of one Shazam piece, so there's always enough to listen to.</p></div>
+  <div class="callout"><b>Where exactly is "once more, far away"?</b><p>Not random: the unheard spot farthest from the hit. If the middle hit, start and end are equally far, so it's the start, which caught 55 of 60 in the test against 54 for the end. No unheard spot left: skipped.</p></div>
+</div>
+<details class="deeper"><summary>"Same song, right time" <small>a second kind of proof, without YouTube Music</small></summary><div>
+  <p>Shazam also says <i>where in the song</i> a piece is. If the second piece starts 20 s later in the video, it should be 20 s later in the song too. 176 of 205 pairs of the same song agreed within 0.3 s. It's saved with the item as extra support. It isn't used to call a song wrong, because edits that jump inside a song break the timing as well.</p>
+</div></details>
+<details class="deeper"><summary>When "another song" is really the same one <small>so good items don't go to the multi-song pipeline for nothing</small></summary><div>
+  <ul><li><b>Other spelling or version:</b> the names agree by text, or both lead to the same YouTube Music video: same song.</li><li><b>There's a label:</b> a different song only counts when it's heard in two pieces. One Short showed why: its first piece gave a chance hit, while the label and two other pieces agreed.</li><li><b>A song you rejected</b> on this item doesn't count as a second song.</li></ul>
+</div></details>
+
+<div class="step" id="nothing"><h3><span class="n">5</span>Shazam heard nothing <span class="cost">about 11 s</span></h3><dl>
+  <dt>Title</dt><dd>YouTube only. The title is cleaned up and searched, both ways round ("A - B" can be artist first or song first). It only counts if the sound lines up: true for 32 of 33 titles you accepted, and 1 of 19 you rejected.</dd>
+  <dt>Why it matters</dt><dd>On 13 of 50 accepted titles, Shazam heard nothing at all: small and original songs it doesn't know. The title is the only way to those.</dd>
+  <dt>Captions</dt><dd>Reel captions aren't guessed from any more. The "by" and dash rules were wrong nearly as often as right (14 accepted, 11 rejected). The AI step gets the caption instead.</dd>
+</dl></div>
+
+<div class="step" id="ai" style="--part:var(--c-multi)"><h3><span class="n">6</span>AI with evidence <span class="cost">built later</span></h3><dl>
+  <dt>What</dt><dd>It gets the title, caption, comments and on-screen text. Later maybe also what's said and sung, turned into text (your idea).</dd>
+  <dt>The leash</dt><dd>Every song must quote where it was seen. No quote, thrown away. Then the sound check, like everything else.</dd>
+  <dt>Why so strict</dt><dd>An earlier AI made up songs when it had nothing to go on (<a href="history.html#B6">B6</a>).</dd>
+  <dt>Limits</dt><dd>Its own switch and a daily limit. Limit reached: the item waits for the next day, it doesn't skip the step.</dd>
+</dl></div>
+
+<div class="step" id="last" style="--part:var(--c-bg)"><h3><span class="n">7</span>The last guess <span class="cost">none</span></h3><dl>
+  <dt>A label nobody could prove</dt><dd><span data-word="label"></span> goes to Review with a note.</dd>
+  <dt>A YouTube title nobody could prove</dt><dd><span data-word="check"></span> goes to Review with a note and the other results.</dd>
+  <dt>Neither</dt><dd><span data-word="manual"></span> The Manual bin, with the list of what was tried.</dd>
+</dl></div>
+
+<h2 id="record">What gets written down</h2>
+<p>For every item, after every step, so closing the app halfway loses nothing:</p>
+<ul>
+  <li>which version of the finder and which model did it (everything before counts as version 1),</li>
+  <li>each listened piece: where, what Shazam said, its ID, and the place in the song,</li>
+  <li>each sound check: which video, how many points, which part of the video is covered,</li>
+  <li>what failed and why, and why it stopped.</li>
+</ul>
+<p>That record is what "what was tried" shows, what a retry reads to skip finished steps, and what lets us compare old and new.</p>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/plan-data.js"></script>
+<script src="assets/plan.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const P = GUIDE.planui; P.sim("sim"); P.listen("listen-fig");
+  P.flow("prove-fig", [980, 420], [
+    { k: "a", x: 10, y: 160, w: 150, h: 64, p: "yt", t: "Sound check", l: ["video against song"], to: "plan-sound.html" },
+    { k: "b", x: 230, y: 30, w: 190, h: 60, t: "Lines up,", l: ["under 10 s uncovered"] }, { k: "c", x: 230, y: 160, w: 190, h: 64, t: "Lines up,", l: ["10 s or more uncovered"] }, { k: "d", x: 230, y: 300, w: 190, h: 64, t: "Doesn't line up", l: ["sped up? cover? wrong?"] },
+    { k: "e", x: 500, y: 160, w: 170, h: 64, p: "resolve", t: "Listen there", l: ["middle of that part"] }, { k: "f", x: 500, y: 300, w: 170, h: 64, p: "resolve", t: "Listen once more", l: ["far from the first spot"] },
+    { k: "p", x: 780, y: 30, w: 180, h: 60, p: "web", end: 1, t: "proven", l: ["straight to Review"] }, { k: "m", x: 780, y: 160, w: 180, h: 64, p: "multi", end: 1, t: "several songs", l: ["multi-song pipeline"] },
+    { k: "t", x: 780, y: 268, w: 180, h: 54, p: "resolve", end: 1, t: "heard twice", l: [] }, { k: "o", x: 780, y: 345, w: 180, h: 54, p: "review", end: 1, t: "heard once", l: [] },
+  ], [
+    ["a", "r", "b", "l"], ["a", "r", "c", "l"], ["a", "r", "d", "l"], ["b", "r", "p", "l"], ["c", "r", "e", "l"], ["d", "r", "f", "l"], ["e", "t", "p", "l", "same song or nothing", { oa: 0, lx: 585, ly: 125 }], ["e", "r", "m", "l", "another song"],
+    ["f", "r", "m", "l", "another song", { oa: -20, at: 735, lx: 722, ly: 262 }], ["f", "r", "t", "l", null, { at: 735 }], ["f", "r", "o", "l", null, { oa: 20, at: 735 }],
+  ], 820);
+})();
+</script>
+</body>
+</html>

@@ -24,6 +24,13 @@ GUIDE.groups = [
     { file: "training.html", title: "The detector: how it learns", part: "det", blurb: "Labels, synthetic splicing, the loss, honest scoring, thresholds you can drag, and the lab notebook of every run." },
     { file: "experiments.html", title: "The detector experiments, explained", part: "det", blurb: "Every detector test of Dec 2026 in one table, the network and the final formula drawn part by part, how the fingerprint learns, the formula and caption searches, and what each test taught us." },
   ]},
+  { name: "The planned song finder", pages: [
+    { file: "plan-overview.html", title: "The whole plan on one map", part: "resolve", blurb: "PLANNED, not built: an item's whole path on one picture, what changes, the words for how sure it is, the owner's choices, the build order." },
+    { file: "plan-finding.html", title: "Finding the song, step by step", part: "resolve", blurb: "PLANNED: every step from link to song name, with a simulator: pick a situation and see what would happen." },
+    { file: "plan-sound.html", title: "Matching it on YouTube Music", part: "yt", blurb: "PLANNED: search, names, and comparing the sound itself, with a slider over the real test results." },
+    { file: "plan-life.html", title: "The item's whole life", part: "review", blurb: "PLANNED: waiting, Review, every reason for rejecting, retrying, the Manual bin, coming back, and all the ways it ends." },
+    { file: "plan-tests.html", title: "The tests behind the plan", part: "db", blurb: "Every test, what it showed, what it decided and how far to trust it, plus the ideas that were dropped." },
+  ]},
   { name: "Living with it", pages: [
     { file: "running.html", title: "Running and operating it", part: "bg", blurb: "Starting and stopping, the two Python environments, files on disk, logs, the DB browser, secrets." },
     { file: "troubleshooting.html", title: "When something goes wrong", part: "yt", blurb: "Symptom → cause → fix, for everything that has gone wrong before." },

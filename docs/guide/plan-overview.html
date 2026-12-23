@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The whole plan on one map · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/css/themes.css">
+<script src="/ui/theme.js"></script>
+<link rel="stylesheet" href="assets/guide.css">
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">16 · The planned song finder</span>
+<h1>The whole plan on one map</h1>
+<div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
+<p class="lead">Everything the new design does with an item, from the moment you save a link to the moment it's finished. Five pages: this map, then finding the song, matching it, the item's whole life, and the tests behind every decision.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p>Today the app listens to 10 seconds in the middle, or reads the title, and believes the answer. The new design <b>looks in more places, and then checks the answer</b>: it compares the video's own sound with the song it found. If they line up, the song is <span data-word="proven"></span>. That one check finds wrong songs, wrong YouTube Music picks and hidden second songs, in any language.</p>
+</div>
+
+<h2 id="map">The whole path on one picture</h2>
+<p>Step through it, or click a box to open the part that explains it.</p>
+<figure class="diagram stepfig">
+  <div class="scroll" id="map-fig" data-label="The whole planned path of an item"></div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="save kind"><b class="st">1 · You save something</b><p>From LINE, notes, Obsidian or Quick add. The same link sent twice stays one item that you want more. What it is decides the path: <a href="#kinds">seven kinds</a>.</p></li>
+    <li data-hl="label audio pred"><b class="st">2 · Cheap clues first</b><p>The song label that Instagram or YouTube already shows, then the video's sound, then the several-songs prediction.</p></li>
+    <li data-hl="listen"><b class="st">3 · Listening</b><p>Shazam hears 10 s pieces, one at a time: middle, start, end, then the gaps. It stops at the first song.</p></li>
+    <li data-hl="ytm sound"><b class="st">4 · Matching and proving</b><p>The song is searched on YouTube Music, and its sound is compared with the video. It also shows which part of the video the song covers.</p></li>
+    <li data-hl="pred multi sound"><b class="st">Side road: several songs</b><p>Predicted, or heard: the item goes to the multi-song pipeline, once at most.</p></li>
+    <li data-hl="more manual listen"><b class="st">5 · Nothing found</b><p>The title gets a try, later an AI that has to quote its source. After that it's yours: the Manual bin, with a list of what was tried.</p></li>
+    <li data-hl="review done"><b class="st">6 · You decide</b><p>Review shows the song and how sure the app is, in words. Add it, like it, or confirm you already have it: finished.</p></li>
+    <li data-hl="review again listen manual"><b class="st">7 · You reject it</b><p>The reason you tick decides what happens next: keep looking without that song, look for several, or stop. All of it: <a href="plan-life.html#reject">rejecting</a>.</p></li>
+  </ol></div>
+  <figcaption><span class="badge-hand">Hand-drawn from the plan, 2026-12-24</span></figcaption>
+</figure>
+
+<h2 id="kinds">What each kind of item does</h2>
+<div class="tablewrap"><table><thead><tr><th>Kind</th><th class="num">You have</th><th>New path</th><th>Today</th></tr></thead><tbody id="kinds-t"></tbody></table></div>
+
+<h2 id="changes">What changes, in one table</h2>
+<div class="tablewrap"><table><thead><tr><th></th><th>Today</th><th>Planned</th></tr></thead><tbody>
+  <tr><td><b>Listening</b></td><td>One piece, in the middle</td><td>Up to 10 pieces, stopping at the first song</td></tr>
+  <tr><td><b>YouTube videos</b></td><td>Title only, never listened to</td><td>Same steps as reels; the title is a backup that has to prove itself</td></tr>
+  <tr><td><b>Photo posts</b></td><td>Nearly all fail</td><td>Instagram's own song label</td></tr>
+  <tr><td><b>YouTube Music pick</b></td><td>First result, unchecked</td><td>Checked by name, then by sound</td></tr>
+  <tr><td><b>Several songs</b></td><td>Found when you reject it</td><td>Prediction first, then the parts of the video the song doesn't cover</td></tr>
+  <tr><td><b>How sure</b></td><td>A fixed % per method (Shazam always 85%)</td><td>Words that say what happened; the % behind them comes from your own decisions</td></tr>
+  <tr><td><b>A failed Shazam call</b></td><td>Counts as "no song"</td><td>Tried again later</td></tr>
+  <tr><td><b>Try again</b></td><td>Does the same thing again</td><td>Only does what hasn't been tried</td></tr>
+  <tr><td><b>After a rejection</b></td><td>Nothing, or an AI that is switched off</td><td>Carries on where it stopped, without that song</td></tr>
+  <tr><td><b>Kept on record</b></td><td>Only the answer</td><td>Every step, answer and failure, plus which version of the finder did it</td></tr>
+  <tr><td><b>Removed</b></td><td colspan="2">Guessing from "by" and dashes in captions, automatic "original version" songs, and the effort tiers</td></tr>
+</tbody></table></div>
+
+<h2 id="words">How sure it is, in words</h2>
+<div class="tablewrap"><table><thead><tr><th>Word</th><th>What happened</th><th>What you see in Review</th></tr></thead><tbody>
+  <tr><td><span data-word="proven"></span></td><td>The video's own sound lines up with the YouTube Music song</td><td>A normal card</td></tr>
+  <tr><td><span data-word="twice"></span></td><td>It doesn't line up, but Shazam named the same song in two places</td><td>Normal card, small note</td></tr>
+  <tr><td><span data-word="once"></span></td><td>It doesn't line up and Shazam named it only once</td><td>Note, and the other results to swap to</td></tr>
+  <tr><td><span data-word="fits"></span></td><td>There was no sound to compare; title, artist and version agree (typed text, Spotify)</td><td>Normal card</td></tr>
+  <tr><td><span data-word="label"></span></td><td>Only the label names it, and the sound didn't back it up</td><td>Note, and the other results</td></tr>
+  <tr><td><span data-word="check"></span></td><td>A guess: only a title, or no result with a fitting name</td><td>Note, and the other results</td></tr>
+  <tr><td><span data-word="manual"></span></td><td>Everything was tried</td><td>Not in Review: the Manual bin</td></tr>
+</tbody></table></div>
+<div class="callout why"><b>And the %?</b><p>It stays, inside the system, because "Add songs automatically when sure" will need it one day (that setting exists, but nothing uses it yet). The number for each word is simply how often you accepted songs with that word. A word with fewer than 30 decisions has no number, and nothing may be added automatically on it.</p></div>
+
+<h2 id="choices">Choices that are yours</h2>
+<p>The plan works with my picks, but these depend on how <i>you</i> want to work. Nothing is built until you've said yes.</p>
+<div class="choice"><h3>1 · You reject a song as "wrong song". Who starts the next search?</h3>
+  <div class="opt pick"><span>my pick</span><div><b>The app, by itself.</b> You already said the song is wrong, so it keeps looking and brings the item back if it finds another one.</div></div>
+  <div class="opt"><span>or</span><div>Only when you press "Keep looking" on the Rejected page. Less Shazam use, more clicks.</div></div></div>
+<div class="choice"><h3>2 · You reject it as "multiple". Does the multi-song pipeline start by itself?</h3>
+  <div class="opt pick"><span>my pick</span><div><b>Yes,</b> within the daily limit for automatic runs (10 today), since each run can use an AI call.</div></div>
+  <div class="opt"><span>or</span><div>Only with the "Find all songs" button, like today.</div></div></div>
+<div class="choice"><h3>3 · How long to keep the downloaded sound?</h3>
+  <div class="opt pick"><span>my pick</span><div><b>Until the item is finished, plus 30 days.</b> About 1 MB per item, so at most about 4 GB if every open reel had one.</div></div>
+  <div class="opt"><span>or</span><div>Keep everything (good for training the model), or delete right away (every retry downloads again, on your Instagram account).</div></div></div>
+<div class="choice"><h3>4 · The AI evidence step</h3>
+  <div class="opt pick"><span>my pick</span><div><b>Build it after the rest works,</b> with its own switch and a limit of 20 items a day. First see how many items are still unsolved.</div></div>
+  <div class="opt"><span>or</span><div>Build it right away, with Claude or the local model.</div></div></div>
+<div class="choice"><h3>5 · What happens to the old items?</h3>
+  <div class="opt pick"><span>my pick</span><div><b>First the photo posts, then the ones with no song, then a sound check on the undecided ones.</b> Slowly, each group only when you say so. Items you've decided are never touched.</div></div>
+  <div class="opt"><span>or</span><div>Only new items use the new finder.</div></div></div>
+<div class="choice"><h3>6 · Unsure songs in Review</h3>
+  <div class="opt pick"><span>my pick</span><div><b>Mixed in, with their note,</b> plus a filter ("only proven", "only unsure") when choosing what to review.</div></div>
+  <div class="opt"><span>or</span><div>Keep them out of Review until you ask for them.</div></div></div>
+
+<h2 id="order">Build order</h2>
+<div class="timeline" style="--part:var(--c-resolve)">
+  <div class="ev"><div class="when">1 · foundations</div><b>Record, failures, kept sound.</b> Every step is written down, a failed call is its own state, and the sound is kept. Nothing looks different yet.</div>
+  <div class="ev"><div class="when">2 · matching</div><b>The YouTube Music part with the sound check.</b> Useful for every item straight away, and all later steps lean on it.</div>
+  <div class="ev"><div class="when">3 · photo posts and labels</div><b>Reading Instagram's and YouTube's labels.</b></div>
+  <div class="ev"><div class="when">4 · listening</div><b>More places, for reels and YouTube.</b> Several-songs prediction in front, uncovered parts after.</div>
+  <div class="ev"><div class="when">5 · Review and the Manual bin</div><b>The words, the other results, "what was tried", a retry that does something new, carrying on after a rejection.</b> The old rules go.</div>
+  <div class="ev"><div class="when">6 · compare</div><b>Old against new on items you've already decided.</b> Only if the new one is better does it take over.</div>
+  <div class="ev"><div class="when">7 · old items</div><b>Group by group, on your go.</b> First a dry run that only counts.</div>
+</div>
+<div class="callout"><b>How we'll know it's better</b><p>On items you've already judged: it must find at least as many of the songs you accepted, fewer of the ones you rejected, and flag more of the "multiple" ones. If a step doesn't help, it goes.</p></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/plan-data.js"></script>
+<script src="assets/plan.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, D = G.plan, P = G.planui;
+  const f = "plan-finding.html#", s = "plan-sound.html#", l = "plan-life.html#";
+  P.flow("map-fig", [980, 500], [
+    { k: "save", x: 10, y: 30, w: 130, h: 58, p: "sources", t: "You save it", l: ["link or text"], to: "sources.html" },
+    { k: "kind", x: 10, y: 130, w: 130, h: 58, p: "sources", t: "What is it?", l: ["seven kinds"], to: "#kinds" },
+    { k: "label", x: 190, y: 130, w: 140, h: 58, p: "resolve", t: "Song label", l: ["nearly free"], to: f + "label" },
+    { k: "audio", x: 370, y: 130, w: 140, h: 58, p: "resolve", t: "Get the sound", l: ["and keep it"], to: f + "audio" },
+    { k: "pred", x: 550, y: 130, w: 150, h: 58, p: "det", t: "Several songs?", l: ["prediction"], to: f + "prediction" },
+    { k: "multi", x: 790, y: 130, w: 170, h: 58, p: "multi", t: "Multi-song pipeline", l: ["once at most"], to: l + "multi" },
+    { k: "listen", x: 550, y: 240, w: 150, h: 58, p: "resolve", t: "Shazam listens", l: ["up to 10 places"], to: f + "listen" },
+    { k: "more", x: 790, y: 240, w: 170, h: 58, p: "resolve", t: "Title, then AI", l: ["the last tries"], to: f + "nothing" },
+    { k: "manual", x: 790, y: 345, w: 170, h: 58, p: "bg", t: "Manual bin", l: ["you search by hand"], to: l + "manual" },
+    { k: "ytm", x: 370, y: 240, w: 140, h: 58, p: "yt", t: "YouTube Music", l: ["search, names"], to: s + "steps" },
+    { k: "sound", x: 370, y: 345, w: 140, h: 58, p: "yt", t: "Sound check", l: ["same recording?"], to: s + "how" },
+    { k: "review", x: 190, y: 345, w: 140, h: 58, p: "review", t: "Review", l: ["you decide"], to: l + "review" },
+    { k: "done", x: 10, y: 345, w: 130, h: 58, p: "web", end: 1, t: "Finished", l: ["added, liked, had it"], to: l + "endings" },
+    { k: "again", x: 190, y: 432, w: 320, h: 50, p: "review", t: "Rejected: the reason decides what's next", l: [], to: l + "reject" },
+  ], [
+    ["save", "b", "kind", "t"], ["kind", "r", "label", "l"], ["label", "r", "audio", "l"], ["audio", "r", "pred", "l"], ["pred", "r", "multi", "l", "several"], ["pred", "b", "listen", "t", "one"],
+    ["listen", "l", "ytm", "r", "song"], ["listen", "r", "more", "l", "nothing"], ["more", "b", "manual", "t", "still nothing"], ["ytm", "b", "sound", "t"], ["sound", "l", "review", "r"], ["review", "l", "done", "r"],
+    ["sound", "r", "multi", "r", "part of it is another song", { at: 973, oa: 12, lx: 640, ly: 386, dash: 1 }], ["review", "b", "again", "t", null, { ob: -90 }], ["again", "r", "listen", "b", "keep looking", { oa: 8, lx: 575, ly: 465, dash: 1 }], ["manual", "b", "review", "b", null, { at: 418, dash: 1 }],
+  ], 860);
+  const K = D.kinds, n = (k, st) => Object.entries(K).reduce((a, [x, c]) => a + (x.startsWith(k + "|") && (!st || x.endsWith("|" + st)) ? c : 0), 0);
+  const rows = [["Instagram reel", n("ig_reel"), "All steps. This is what the design is built around.", "One Shazam piece, else a caption guess"], ["Photo post", n("ig_post"), "Instagram's song label, then the sound check with Instagram's own file of the song. A post that holds a video goes the reel way.", `${n("ig_post", "failed")} couldn't be opened`],
+    ["YouTube Short", n("yt_shorts"), "All steps, with YouTube's song label.", "Title only"], ["YouTube video", n("yt_video"), "All steps, no label. Only the first 10 minutes are listened to. Compilations still use their chapters.", "Title only"],
+    ["Typed text", n("text"), "Same as today, plus the name check on the results.", "Text is the search"], ["Spotify link", n("spotify"), "Title and artist, then the name check.", "Title without the artist"], ["YouTube Music link", n("yt_music"), "That exact video, no search. A playlist link still needs you.", "Reads the title and searches again, which can pick another video"]];
+  document.getElementById("kinds-t").append(...rows.map((r) => h("tr", {}, h("td", {}, h("b", {}, r[0])), h("td", { class: "num" }, G.fmt(r[1])), h("td", {}, r[2]), h("td", { class: "small muted" }, r[3]))));
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # The system guide: design notes and how to keep it alive
 
-_Last updated: 2026-12-13 (the guide follows the app's theme, D47)._
+_Last updated: 2026-12-24 (five pages for the planned song finder)._
 
 This file explains how the guide in this folder was designed, and how to keep it accurate as the app grows. The guide itself is `index.html` (open it in a browser, or go to `/guide` in the running app).
 
@@ -97,7 +97,7 @@ Read on 2026-11-21, read-only: the FPGA Tetris project's `docs/learn/` (Markdown
 
 ```
 docs/guide/
-  index.html … reference.html   21 pages, one per topic (order and titles: assets/pages.js)
+  index.html … reference.html   26 pages, one per topic (order and titles: assets/pages.js)
   assets/guide.css              the guide's stylesheet (after the app's themes.css): its names made from the app's colours, part colours, layout, components
   assets/guide.js               sidebar, search, theme, glossary panel + auto-underlining, step-through diagrams
   assets/widgets.js             shared interactive widgets: spectrogram viewer, threshold demo, picker simulator, tables
@@ -124,6 +124,7 @@ Part of finishing any change (also in `CLAUDE.md`'s documentation protocol):
 
 1. **Regenerate the data:** `.venv/Scripts/python.exe scripts/build_guide_data.py` (2–5 s, read-only). That refreshes every generated list, number and the search index. New routes, tables, columns, settings, files, D#/B# entries, commits and training runs appear by themselves.
 2. **If how something works changed**, edit the page that explains it, and bump its `Hand-drawn, checked against the code <date>` badge. If you can't update it now, note it in `docs/NEXT_SESSION.md`.
+   The five `plan-*.html` pages (2026-12-24) describe the PLANNED song finder (`docs/PLAN_SINGLE_SONG_REWORK.md`), with their own `assets/plan.js` (flow diagrams, charts, simulator), `plan.css` and `plan-data.js` (test numbers only). When it's built: move what became true into `resolve.html` / `review.html`, then drop the "planned" banner or the page.
 3. **If a new kind of thing appeared** (a new subsystem, a new model), add a page: copy a similar one, add it to `assets/pages.js`.
 4. **New jargon** → `assets/glossary.js`.
 5. **Detector experiments:** each `--out` run shows up in the training page's notebook table automatically; add a hand-written entry to the notebook timeline (before / after / what it showed) for anything worth remembering, newest first. The planned "step 2" entry should be updated when it happens.

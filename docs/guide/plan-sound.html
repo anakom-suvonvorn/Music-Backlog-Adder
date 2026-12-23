@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matching it on YouTube Music · Music Backlog Adder guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/css/themes.css">
+<script src="/ui/theme.js"></script>
+<link rel="stylesheet" href="assets/guide.css">
+<link rel="stylesheet" href="assets/plan.css">
+</head>
+<body>
+<main><div class="wrap">
+
+<span class="kicker">18 · The planned song finder</span>
+<h1>Matching it on YouTube Music</h1>
+<div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
+<p class="lead">From "artist and title" to the right song on YouTube Music: searching, sorting by name, and proving it by sound. It works the same in every language.</p>
+
+<div class="inshort">
+  <b>In short</b>
+  <p><b>The search finds, the names sort, the sound decides.</b> YouTube Music almost always returns something, even when it doesn't have the song, so the first result can't be trusted blindly. The app compares the sound of your video with the song itself. Same recording: proven. No translating, no language rules, no Shazam.</p>
+</div>
+
+<h2 id="how">How the sound check works</h2>
+<p>Every sound has peaks: the loudest notes at each moment. The app marks the peaks in your video and in the whole song, then slides one over the other. If it's the same recording, a lot of peaks fall on top of each other at exactly one position. If it isn't, only a few do, by chance.</p>
+<h3 id="slide">Try it: slide the video over the song</h3>
+<figure class="diagram" style="--part:var(--c-yt)"><div id="slide-fig"></div><figcaption>A small drawing to show the idea, not real data. The real check compares thousands of peaks and tries every position by itself, in 2 to 3 seconds.</figcaption></figure>
+<div class="split">
+  <div class="callout ok"><b>What it can do</b><p>Find the song under talking, in any language, for songs Shazam has never heard of, wherever the video's part sits in the song. And it checks against <b>your video</b>, not against what Shazam believed.</p></div>
+  <div class="callout warn"><b>What it can't do</b><p>Recognise the same <i>tune</i>. Sped up, pitched, live, sung by someone else, or very quiet piano won't line up. That's why "doesn't line up" never means "wrong".</p></div>
+</div>
+
+<h2 id="limit">How many points are enough?</h2>
+<p>Every dot is one real comparison from the tests. Move the limit and see what it would let through.</p>
+<figure class="diagram" style="--part:var(--c-yt)"><div id="dots"></div><figcaption>The scale grows tenfold per big step. The plan's limit is 30: three times the highest wrong pair, and below every clear match.</figcaption></figure>
+<details class="deeper"><summary>The few that don't fit the picture <small>looked at one by one</small></summary><div>
+  <ul>
+    <li><b>The rejected title at 435</b> is item #246. You rejected it as "multiple", so the song really is in it.</li>
+    <li><b>The accepted title at 4</b> is a song whose YouTube Music version is another recording.</li>
+    <li><b>The Shazam-named songs under 10:</b> some really are the wrong video, others are piano pieces or other versions of the right song.</li>
+    <li><b>One near miss that isn't in the chart:</b> a very similar track by the same artist got 176 points, the right one 608. That's why the app takes the <b>highest</b> of the results it compares, unless the first one fits by name as well.</li>
+  </ul>
+</div></details>
+
+<h2 id="steps">Step by step</h2>
+<figure class="diagram stepfig" style="--part:var(--c-yt)">
+  <div class="scroll" id="ytm-fig" data-label="From a name to a YouTube Music song"></div>
+  <div class="stepper"><ol class="steps">
+    <li data-hl="in"><b class="st">1 · What goes in</b><p>Title, artist, where the name came from (label, Shazam, title, AI, you) and the item's kept sound. If this exact video was already compared with this song, the old answer is used.</p></li>
+    <li data-hl="search"><b class="st">2 · Search</b><p>"Artist title", songs only, the top 5. Nothing? Again without brackets and "feat.", then normal YouTube. Still nothing: this clue is used up and the next one gets its turn.</p></li>
+    <li data-hl="search wait"><b class="st">The search broke</b><p>No internet or YouTube Music is down: the item waits and tries again. Today this counts as "not found", which hides the song.</p></li>
+    <li data-hl="names"><b class="st">3 · Compare the names</b><p>Only to <b>sort</b>. A name fits when the title, one artist and the version (remix, live, cover, sped up) all agree. Capitals, accents and brackets don't matter. Results that fit go first, the rest keep YouTube Music's order.</p></li>
+    <li data-hl="sound"><b class="st">4 · Compare the sound</b><p>The first one goes first. If its name fits and it lines up (30 points or more), done. If not, up to three results are compared and the highest one with 30 or more wins.</p></li>
+    <li data-hl="yes"><b class="st">It lines up</b><p>Proven. The app also knows which part of the video the song covers, and <a href="plan-finding.html#prove">looks at the rest</a> if 10 s or more is left over.</p></li>
+    <li data-hl="no"><b class="st">Nothing lines up</b><p>A result whose name fits is kept. If none fits, the first result is kept. How sure it is now depends on the clue: heard twice, heard once, label only, or check this.</p></li>
+    <li data-hl="have"><b class="st">5 · Do you have it already?</b><p>The video is looked up in your playlists, like today. If it's there, Review says so.</p></li>
+    <li data-hl="review"><b class="st">6 · Into Review</b><p>With its word, and the other results one click away when it isn't proven.</p></li>
+  </ol></div>
+  <figcaption><span class="badge-hand">Hand-drawn from the plan, 2026-12-24</span></figcaption>
+</figure>
+
+<h2 id="languages">Why no language rules?</h2>
+<p>Your music is in Japanese, Thai, French, Spanish, Chinese, Romanian and more, and the same song can be written in its own script, spelled out in Latin letters, or translated. Any rule about spelling would work for one language and fail for the next.</p>
+<div class="tablewrap"><table><thead><tr><th>Idea</th><th>Verdict</th></tr></thead><tbody>
+  <tr><td>Translate both names and compare</td><td>Song names are often not translated literally, and names of people can't be</td></tr>
+  <tr><td>Compare the meaning with AI</td><td>Says "similar", not "the same song". Two love songs are similar</td></tr>
+  <tr><td>Spell everything in Latin letters</td><td>Several systems per language, and Thai karaoke spelling follows none</td></tr>
+  <tr class="best"><td>Let names only confirm, never reject, and compare the sound</td><td>Sound has no language</td></tr>
+</tbody></table></div>
+<p>How far names alone get, on 54 songs, about half with names in other scripts: the text agreed on 42. For the other 12 the sound has to say it.</p>
+
+<h2 id="shazam-id">Why not Shazam's own ID for each song?</h2>
+<p>That was my first idea: let Shazam listen to the YouTube Music song as well and compare the two IDs. It works, but it has the holes you pointed out:</p>
+<div class="tablewrap"><table><thead><tr><th></th><th>Shazam's ID</th><th>Comparing the sound</th></tr></thead><tbody>
+  <tr><td>Shazam knows nothing about the video</td><td>Can't be used</td><td>Works</td></tr>
+  <tr><td>Shazam was wrong about the video</td><td>Still says "same", because it only checks its own answer</td><td>Doesn't line up: 0 of 4 "wrong song" reels did</td></tr>
+  <tr><td>Which 10 seconds?</td><td>Has to be chosen</td><td>Compares everything</td></tr>
+  <tr><td>Shows a second song</td><td>No</td><td>Yes, as an uncovered part</td></tr>
+  <tr><td>Cost</td><td>Download, 1 to 2 Shazam calls</td><td>Download, 2 to 3 s of work</td></tr>
+  <tr><td>Other versions of the song</td><td>Sometimes recognised (5 of 11 that didn't line up)</td><td>Not recognised</td></tr>
+</tbody></table></div>
+<p>On all 47 songs compared both ways, the ID never led to a different pick. It could be added later to soften a few "didn't line up" notes.</p>
+
+<h2 id="cases">Every special case</h2>
+<div class="tablewrap"><table><thead><tr><th>Situation</th><th>What happens</th></tr></thead><tbody>
+  <tr><td>The song isn't on YouTube Music</td><td>Normal YouTube is searched. A playlist can hold those too</td></tr>
+  <tr><td>A result won't download</td><td>One more try, then the next result. All failed: the pick stays, with "sound not checked"</td></tr>
+  <tr><td>Your own video is among the results</td><td>It would line up with itself, which proves nothing. It's skipped here, and Review offers it separately as "this video itself"</td></tr>
+  <tr><td>The same recording on several albums</td><td>The first one that fits by name wins; they're the same song</td></tr>
+  <tr><td>A remix that uses the original's vocals</td><td>It can line up partly. The highest score wins, and the version has to agree for "name fits"</td></tr>
+  <tr><td>The video is shorter than 10 s</td><td>Everything is compared. Too few peaks to reach 30: not proven, never "wrong"</td></tr>
+  <tr><td>The video is longer than 10 minutes</td><td>Only the first 10 minutes count</td></tr>
+  <tr><td>Photo posts</td><td>Instagram gives the song's own file; that is compared</td></tr>
+  <tr><td>Typed text, Spotify</td><td>No sound to compare. Name fits: normal. If not: "check this"</td></tr>
+  <tr><td>YouTube Music links, songs you picked by hand</td><td>No check. You already chose</td></tr>
+  <tr><td>Songs from the multi-song pipeline</td><td>Names only at first. Short pieces need their own test</td></tr>
+</tbody></table></div>
+<div class="callout bad"><b>Two faults found in today's app on the way</b><ul><li>A search that breaks is filed as "no match", so the song disappears from Review until you press Re-match.</li><li>The optional "already have it, by name" check only keeps a to z. 240 of your 4,265 matched songs end up with an empty name, so it can never recognise them. The new name comparison keeps every script.</li></ul></div>
+
+</div></main>
+<script src="assets/pages.js"></script>
+<script src="assets/glossary.js"></script>
+<script src="data/meta.js"></script>
+<script src="data/search.js"></script>
+<script src="assets/plan-data.js"></script>
+<script src="assets/plan.js"></script>
+<script src="assets/guide.js"></script>
+<script>
+(function () {
+  const G = GUIDE, h = G.h, D = G.plan, P = G.planui, s = P.s;
+  P.dots("dots", [{ name: "Wrong pairs", vals: D.wrongPairs, good: false }, { name: "Titles you rejected", vals: D.titleRejected, good: false }, { name: "Titles you accepted", vals: D.titleAccepted, good: true }, { name: "Shazam's names", vals: D.firstResults, good: true }], {
+    max: 13000, label: "Points that lined up, right and wrong songs", slider: "Limit", smin: 2, smax: 400, start: 30,
+    say: (v, r) => { const n = (i) => r[i].vals.filter((x) => x >= v).length; return [h("p", {}, h("b", {}, `With a limit of ${v}: `), `${n(0)} of ${r[0].vals.length} wrong pairs get through, ${n(1)} of ${r[1].vals.length} rejected titles, ${n(2)} of ${r[2].vals.length} accepted titles, and ${n(3)} of ${r[3].vals.length} of Shazam's names.`), h("p", { class: "muted small" }, v < 11 ? "Too low: chance matches start to count as proof." : v > 87 ? "Too high: real matches get lost." : "Anywhere from 11 to about 80 works equally well here. 30 leaves room on both sides.")]; },
+  });
+  P.flow("ytm-fig", [980, 330], [
+    { k: "in", x: 10, y: 30, w: 140, h: 64, p: "resolve", t: "A name", l: ["and the kept sound"] }, { k: "search", x: 200, y: 30, w: 150, h: 64, p: "yt", t: "Search", l: ["songs, top 5"] }, { k: "wait", x: 200, y: 150, w: 150, h: 56, p: "bg", t: "Wait, try later", l: ["search broke"] },
+    { k: "names", x: 400, y: 30, w: 150, h: 64, p: "yt", t: "Compare names", l: ["best fit first"] }, { k: "sound", x: 600, y: 30, w: 160, h: 64, p: "yt", t: "Compare sound", l: ["up to 3 results"] },
+    { k: "yes", x: 810, y: 30, w: 160, h: 64, p: "web", t: "Lines up", l: ["proven + which part"] }, { k: "no", x: 600, y: 150, w: 160, h: 64, p: "review", t: "Nothing lines up", l: ["best name, or first"] },
+    { k: "have", x: 810, y: 150, w: 160, h: 64, p: "db", t: "Have it already?", l: ["your playlists"] }, { k: "review", x: 810, y: 256, w: 160, h: 58, p: "review", end: 1, t: "Review", l: ["with its word"] },
+  ], [["in", "r", "search", "l"], ["search", "b", "wait", "t"], ["search", "r", "names", "l"], ["names", "r", "sound", "l"], ["sound", "r", "yes", "l"], ["sound", "b", "no", "t"], ["yes", "b", "have", "t"], ["no", "r", "have", "l"], ["have", "b", "review", "t"]], 820);
+
+  // the sliding demo: a made-up song, and a clip cut out of it (or out of another song)
+  const el = document.getElementById("slide-fig"); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const mk = (n) => Array.from({ length: n }, () => [Math.floor(rnd() * 60), Math.floor(rnd() * 14)]); const song = mk(92), other = mk(92), AT = 27, LEN = 18; let which = "same", x = 6;
+  const clip = () => (which === "same" ? song : other).filter(([t]) => t >= AT && t < AT + LEN).map(([t, f]) => [t - AT, f]);
+  const box = h("div", { class: "scroll" }), c = h("div", { class: "controls" }), say = h("div", { class: "ans" });
+  function draw() {
+    const X = (t) => 14 + t * 14, Y = (f) => 16 + f * 11, cl = clip(), set = new Set(song.map(([t, f]) => t + "," + f)), svg = s("svg", { viewBox: "0 0 868 196", style: "min-width:620px", role: "img", "aria-label": "Peaks of a video over the peaks of a song" });
+    svg.append(s("rect", { x: X(x) - 8, y: 6, width: LEN * 14, height: 164, rx: 8, class: "partsoft" })); song.forEach(([t, f]) => svg.append(s("circle", { cx: X(t), cy: Y(f), r: 4, class: "faint" }))); let n = 0;
+    cl.forEach(([t, f]) => { const ok = set.has(t + x + "," + f); n += ok; svg.append(s("circle", { cx: X(t + x), cy: Y(f), r: ok ? 7 : 5.5, class: ok ? "good" : null, style: ok ? null : "fill:none;stroke:var(--part);stroke-width:2" })); });
+    svg.append(s("text", { x: 14, y: 190, "font-size": 12, class: "muted" }, "grey dots: the song's peaks · rings: the video's peaks · green: they fall on each other")); box.replaceChildren(svg);
+    say.replaceChildren(h("p", {}, h("b", {}, `${n} of ${cl.length} peaks line up.`), n > cl.length * 0.8 ? " Same recording: this is the one position where everything fits." : which === "same" ? " Keep sliding: somewhere they all fit." : " However you slide it, only a few ever fit. That's another song."));
+  }
+  P.pick(c, [["same", "The right song"], ["other", "A wrong song"]], which, (v) => { which = v; draw(); }); P.range(c, "Position", 0, 42, 1, x, "", (v) => { x = v; draw(); }); el.append(c, box, say); draw();
+})();
+</script>
+</body>
+</html>
