@@ -66,7 +66,7 @@ Works in any language: no translating, no per-language rules. Text may only say 
 7. **Already in a playlist?** by video id as now, by name too if that setting is on. Then the item is ready and Review can draw it.
 8. **Review:** normal card; "check this" note + the other results only when not checked. Hand-picked songs skip steps 1-4.
 - **Test running/done:** `data/single_song_test/ytm_check.py` (55 songs, picks in `ytm_picks.json`, listens in `listens.jsonl` as test "ytm", id = key_video, why = first / other / ... again). Needed: how often the first result gives the reel's number (same place vs 60%), and how often a wrong-looking result does.
-- **Idea to test:** compare the reel's sound with the result directly (own fingerprint, no Shazam), for songs Shazam doesn't know.
+- **BEST FINDING (2026-12-23): compare the reel's own sound directly with the YouTube Music song, no Shazam** (`direct.py`: loud points in the sound, paired, must line up at one shift; numpy only, ~1.5 s per song on the weak laptop + a ~2 MB download). First 57 comparisons: right songs 41-6,230 points lined up, wrong results 15 or fewer, but one very similar track by the same artist 176. It searches the whole song, so "which 10 s" isn't a question, it works in any language and when Shazam knows nothing, and it checks against the reel itself, not against Shazam's opinion. No match is NOT "wrong": sped up, pitched, live, cover and loud talking won't line up. -> becomes the main sound check, Shazam's number the second one. Harder test: `direct2.py` (title picks accepted/rejected, many wrong pairs).
 
 ## Instagram posts
 - 390 in the DB: 374 couldn't open, 12 no song, 4 with a song (2 caption guesses #2006 #2052, 2 with video #4913 #4894).
