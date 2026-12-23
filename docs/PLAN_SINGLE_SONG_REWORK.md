@@ -18,17 +18,23 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 | Text | as today |
 
 ## Steps for reels, Shorts and videos
+_Changed 2026-12-23 after the owner's comments: labels moved to the front, exact rules for the spots, a % for the system stays._
+0. **Song label** (new, first because it's nearly free): YouTube's pill from the public Shorts page, Instagram's from its internal address. Only remembered here, it doesn't finish a reel or Short by itself: a label names ONE song even if the video has several (#2152). A photo post is finished by it.
 1. **Get the audio** and keep it while the item is unsolved, so a retry never downloads again.
-2. **Several-songs prediction.** Yes -> multi-song pipeline. An item goes there once at most; if it comes back with nothing, continue at 3.
-3. **Search:** Shazam 10 s pieces, one at a time: middle, start, end, then the middle of the longest unheard gap. Stop at the first song, when no gap of 15 s is left, or after 10 pieces. (29 s = up to 3, 3 min = up to 9.)
-4. **Confirm:** one more piece at the end of the clip farthest from the hit (a setting):
-   - same song, right time -> **proven**
-   - same song, other time -> **heard twice** (normal for edits that jump inside a song; also what a chance match looks like)
-   - nothing -> **heard once**
-   - other song -> first check it isn't the same song under another name or version (compare what both lead to on YouTube Music); else multi-song pipeline
-5. **Text clues**, only if nothing was heard or it was heard once. YouTube: the title, both orders of "A - B". Reel: Instagram's label (read only now, to save requests). Clue agrees with what was heard -> **proven**. Only a clue -> **title only** / **label only**.
-6. **YouTube Music:** compare the top results with the wanted title + artist instead of taking the first; a weak fit gets a "check this" mark. The original YouTube video stays available as a choice.
-7. **Review** shows how it was found in words, no %. Nothing at all -> **Manual bin**, with the list of what was tried.
+2. **Several-songs prediction.** Yes -> multi-song pipeline, once per item at most; nothing from it -> continue at 3.
+3. **Search:** 10 s pieces, one at a time.
+   - With a label: the middle first. Same song -> **proven**, finished after one listen.
+   - Order: middle, start, end, then always the middle of the biggest unheard gap; equal gaps -> the earlier one. In effect this IS the owner's halving, with both ends heard first.
+   - Stops at the first song, or when no gap of 15 s or more is left, or after 10 pieces. 29 s: 3. 60 s: 5. 100 s: 5. 3 min: 9.
+4. **Confirm** (a setting): one more piece, at the unheard spot farthest from the hit; start and end equally far -> the start (it caught 55 of 60, the end 54). Nothing unheard left -> skipped.
+   - same song, right time -> **proven** · same song, other time -> **heard twice** · nothing -> **heard once** · other song -> same song under another name? else multi-song pipeline
+5. **Nothing heard:** the label alone, if there is one -> **label only**.
+6. **AI evidence step** (when built): gets everything, the title included.
+7. **Title only**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
+8. **YouTube Music:** take the top 5 results and score each: same title (after removing "(Official Video)", feat. and so on), same artist, same kind of version (remix, cover, live, sped up). Best one wins; none good enough -> first one, marked "check this". Same artist + title in another script counts as fine. Test on saved picks before switching.
+**After a rejection:** the next step that hasn't run yet, never offering the rejected song again (built later).
+
+**The % stays, for the system.** `songs.confidence` is meant for "Add songs automatically when sure" (Setup says "Not working yet": nothing reads `auto_add_threshold`). Review shows words; the number behind each word comes from the owner's own decisions per word (proven > heard twice > heard once > title only), refreshed as they decide. Until a word has enough decisions it has no number, and nothing may be added automatically on it.
 
 **Right time** = Shazam says where in the song the piece is. Listen 8 s later -> must be 8 s further on, within 0.1-0.3 s. Measured: 176 of 205 same-song pairs are within 0.3 s; #831, which the owner thinks is wrong, was 0.7 s off. Outside it is not proof of a wrong song.
 
@@ -38,6 +44,12 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 
 **Record per item:** version of this process, model version, every piece (where, answer, song id, time in the song), what failed, why it stopped. Everything from before = version 1.
 
+## Song labels, what we know
+- **Shorts** (all 187 read, public page, no login; `pill_yt.py`): 30 carry a real song name (15 with artist), 131 "Original Sound", 26 nothing. Where both gave a song, label and Shazam agreed 6 of 6; more being heard. #2066: label only, Shazam silent.
+- **Reels:** 3 of 39 no-song reels had one. Not measured on normal reels. `audio_type` is `licensed_music` (picked from Instagram's library) or `original_sounds` (no name).
+- Not known: how often a label is wrong or hides a second song. Test waiting for the owner's go: read the labels of ~170 reels they already judged AND whose listens are saved (64 multiple, 4 wrong, ~100 accepted): info reads only, no downloads, 8-15 s apart, ~35 min.
+- **Instagram's audio link works** (tried on #3356): the whole song (3:02) and a 30 s preview, no login, runs out after ~5 days, so fetch a fresh one when needed. Use: a play button in Review for photo posts, starting at the part the post uses. Don't store the songs.
+
 ## Instagram posts
 - 390 in the DB: 374 couldn't open, 12 no song, 4 with a song (2 caption guesses #2006 #2052, 2 with video #4913 #4894).
 - The web page has no music, but Instagram's internal address does: `GET /api/v1/media/<id>/info/` with the owner's cookies -> `music_metadata.music_info.music_asset_info` (title, artist), `music_consumption_info.audio_asset_start_time_in_ms` (which part plays), plus a link to the audio itself (link not tried yet; such links usually expire).
@@ -46,6 +58,17 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 
 ## Owner's ear on the no-song reels (2026-12-23)
 #1140 right (its name means "Blooming in the Mud"), #3482 #3633 #4248 #4397 right, #3678 right (7-8 songs), #3655 right song but another singer's cover (the reel is an ad version; wanted: a YouTube video the owner found by hand, which they'd add next to it), #831 probably wrong. So 7 of 39 no-song reels (~18%) -> roughly 150 of the 847, wide margin. Retry is worth it.
+
+## What else this touches (traced 2026-12-23)
+- **The one-pass lock:** a batch is 50 items; with ~4 listens each that's ~20+ min, and `run_exclusive` buttons ("Try again", Dashboard) just do nothing while a pass runs. -> small batches, newest/Quick add first, and buttons that queue.
+- **Multi-song pipeline** shares `ig_fetch.shazam` (failed = "no match" there too, fix both) and decides "add next to it or replace" by `resolution_method != "multisong"`.
+- **Screener + training** download the same audio again (`load_or_build_mel`); the kept audio should serve them all. The caption model reads `metadata_json` title/caption: keep those names. The prediction must run inside this path even with the screener off (3 s to load on the weak laptop, then instant).
+- **Where methods are named:** Dashboard filter + chart, Review, Setup's reprocess counts, `nav.py` words. New ones needed: label, title only.
+- **%:** Review "sure", History's automatic tag, the run page, `song_playlists` / `add_history` copies.
+- **Statuses** `fetched / needs_manual / failed` are read by Quick add, Do later, Manual, Dashboard, search: keep them, add detail in the record.
+- **Tiers** (`max_effort_tried`, `resolution_exhausted`): Manual bin counts and retry use them; replace there first.
+- **Remix:** the 23 existing "original" songs stay visible; `redetect.py` uses the same helpers.
+- **resolve_link never touches an item that has songs** (invariant 2): retry and after-a-rejection need their own explicit path.
 
 ## Build order
 1. Record + version + failed state + keeping the audio.
@@ -57,7 +80,8 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 7. Guide page, D#/B# entries.
 
 ## Later
-- Evidence step with AI (comments, on-screen text; must quote its source), with an on/off and a daily limit.
+- Evidence step with AI (comments, on-screen text, title; must quote its source), with an on/off and a daily limit.
+- **Speech and lyrics as evidence** (owner's idea, both pipelines): a speech-to-text model (e.g. Whisper) on the audio. Good for "this song is called..." and sung lines to search for. Risk: such models invent words over music. Try on the real PC first.
 - After a rejection: carry on listening, ignoring the rejected song. Until then: "multiple" -> multi-song pipeline.
 - Multi-song hold-back: proof per song instead of a share of all pieces.
 - Cutting out no-music parts (half the reels have none).
@@ -65,4 +89,4 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 - Redo test 1 with the newer model; maybe switch the confirming listen off.
 
 ## Dropped, and why
-Halving (barely starts on short clips) · listening to every part / four outcomes (one confirming listen does the job) · a % that climbs (nothing measured behind it).
+Listening to every part / four outcomes (one confirming listen does the job) · a fixed % per method (replaced by one measured from decisions).
