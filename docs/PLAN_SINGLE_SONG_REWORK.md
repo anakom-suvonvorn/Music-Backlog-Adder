@@ -31,11 +31,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 5. **Nothing heard:** the label alone, if there is one -> **label only**.
 6. **AI evidence step** (when built): gets everything, the title included.
 7. **Title only**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
-8. **YouTube Music pick, checked in ANY language** (owner, 2026-12-23: their music is very broad: French, Spanish, Thai incl. "karaoke" spelling, Romanian, Chinese...; no Japanese-only rule, and no translating). Why check at all: the search always returns something, even when it doesn't have the song, and the app takes the first (#276). It's usually right: 928 of 959 Shazam picks looked fine, 73 of 97 title picks. So it's a safety net, in two layers:
-   - **Text, only to say "clearly fine":** top 5 results; title and artist compared after removing accents, brackets, feat.; version words (remix, cover, live) must match. Good match -> done.
-   - **Can't tell from the text** (other script, translated or romanised name) -> NOT counted as wrong; **compare by sound**: let Shazam hear 10 s of the candidate and see if it returns the same Shazam song number as the reel did. Works the same in every language. Costs one small YouTube download + 1-2 Shazam calls, only for the doubtful ones.
-   - Neither helps (Shazam doesn't know the song) -> keep the first result, marked "check this".
-   - **Idea, NOT tested yet:** test on saved picks, with wrong ones and many scripts in the mix, before building.
+8. **YouTube Music pick:** see "The YouTube Music part, step by step" below.
 **After a rejection:** the next step that hasn't run yet, never offering the rejected song again (built later).
 
 **The % stays, for the system.** `songs.confidence` is meant for "Add songs automatically when sure" (Setup says "Not working yet": nothing reads `auto_add_threshold`). Review shows words; the number behind each word comes from the owner's own decisions per word (proven > heard twice > heard once > title only), refreshed as they decide. Until a word has enough decisions it has no number, and nothing may be added automatically on it.
@@ -53,6 +49,24 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 - **Reels:** 3 of 39 no-song reels had one. Not measured on normal reels. `audio_type` is `licensed_music` (picked from Instagram's library) or `original_sounds` (no name).
 - Not known: how often a label is wrong or hides a second song. **Test approved 2026-12-23 and started** (`labels_ig.py`, log `labels_ig.log`, resumable): read the labels of ~170 reels they already judged AND whose listens are saved (64 multiple, 4 wrong, ~100 accepted): info reads only, no downloads, 8-15 s apart, ~35 min.
 - **Instagram's audio link works** (tried on #3356): the whole song (3:02) and a 30 s preview, no login, runs out after ~5 days, so fetch a fresh one when needed. Use: a play button in Review for photo posts, starting at the part the post uses. Don't store the songs.
+
+## The YouTube Music part, step by step (new design, 2026-12-23, NOT built)
+Works in any language: no translating, no per-language rules. Text may only say "clearly fine", never "wrong".
+- **Goes in:** title, artist, where it came from, and if Shazam heard the reel: its song number (`key`) and the place in the song (`offset`). Both must be stored (today they're thrown away).
+1. **Search** "artist title", songs only, top 5 (keep length and album too). Search broke (network) -> stays waiting, tried again later; NOT "no match" (today both end as `unmatched`). Really nothing -> title without brackets/feat., then normal YouTube, then "not found".
+2. **Text check** on all 5: lower case, accents off, brackets/feat. off; letters of every script kept (today's `_norm` keeps only a-z0-9, so 240 of 4,265 matched songs have no name key at all). Fine = title fits AND an artist fits AND same version words (remix, cover, live, sped up...). First fine one from the top wins. Done, no sound needed.
+3. **Sound check**, only if none is fine AND Shazam heard the reel. Results in order, 3 at most: fetch its audio, let Shazam hear 10 s **at the same place in the song as the reel's piece** (Shazam knows that part). Place past the end -> the middle.
+   - same number -> same recording, pick it. Other number but the name Shazam gives fits by text -> same song (one song can have several numbers), pick it.
+   - other song -> one more listen at 60%; still other -> next result.
+   - nothing heard -> one more at 60%; still nothing -> unknown, next result.
+   - Shazam call failed -> try again later, never counts as "nothing".
+4. **None passed / no Shazam on the reel** (label, title, typed text) -> first result, marked "check this".
+5. **What it proves:** only that the YouTube Music result is the song Shazam NAMED. Whether Shazam was right about the reel is the job of the confirm step (second listen, right timing, label).
+6. **Store:** video id, how it was checked (text / sound / not checked), the other results (for a quick swap in Review). A video already checked for a song number is remembered, so the same song never costs a second check.
+7. **Already in a playlist?** by video id as now, by name too if that setting is on. Then the item is ready and Review can draw it.
+8. **Review:** normal card; "check this" note + the other results only when not checked. Hand-picked songs skip steps 1-4.
+- **Test running/done:** `data/single_song_test/ytm_check.py` (55 songs, picks in `ytm_picks.json`, listens in `listens.jsonl` as test "ytm", id = key_video, why = first / other / ... again). Needed: how often the first result gives the reel's number (same place vs 60%), and how often a wrong-looking result does.
+- **Idea to test:** compare the reel's sound with the result directly (own fingerprint, no Shazam), for songs Shazam doesn't know.
 
 ## Instagram posts
 - 390 in the DB: 374 couldn't open, 12 no song, 4 with a song (2 caption guesses #2006 #2052, 2 with video #4913 #4894).
