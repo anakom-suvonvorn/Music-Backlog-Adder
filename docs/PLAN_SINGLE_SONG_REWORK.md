@@ -23,14 +23,14 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 1. **Get the audio** and keep it while the item is unsolved, so a retry never downloads again.
 2. **Several-songs prediction.** Yes -> multi-song pipeline, once per item at most; nothing from it -> continue at 3.
 3. **Search:** 10 s pieces, one at a time.
-   - With a label: the middle first. Same song -> **proven**, finished after one listen. Other song -> listen on; it only counts as "several songs" if that other song is heard twice.
+   - With a label: first the sound check against the label's song (YouTube Music part below); lines up -> **proven**, no listening. Else the middle first. Same song -> **proven**, finished after one listen. Other song -> listen on; it only counts as "several songs" if that other song is heard twice.
    - Order: middle, start, end, then always the middle of the biggest unheard gap; equal gaps -> the earlier one. In effect this IS the owner's halving, with both ends heard first.
    - Stops at the first song, or when no gap of 15 s or more is left, or after 10 pieces. 29 s: 3. 60 s: 5. 100 s: 5. 3 min: 9.
 4. **Confirm** (a setting): one more piece, at the unheard spot farthest from the hit; start and end equally far -> the start (it caught 55 of 60, the end 54). Nothing unheard left -> skipped.
    - same song, right time -> **proven** · same song, other time -> **heard twice** · nothing -> **heard once** · other song -> same song under another name? else multi-song pipeline
-5. **Nothing heard:** the label alone, if there is one -> **label only**.
+5. **Nothing heard:** the title, if its song lines up by sound -> **proven**. Else the label alone, if there is one -> **label only**.
 6. **AI evidence step** (when built): gets everything, the title included.
-7. **Title only**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
+7. **Title only, not lined up**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
 8. **YouTube Music pick:** see "The YouTube Music part, step by step" below.
 **After a rejection:** the next step that hasn't run yet, never offering the rejected song again (built later).
 
@@ -47,26 +47,24 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 ## Song labels, what we know
 - **Shorts** (all 187 read, public page, no login; `pill_yt.py`): 30 carry a real song name (15 with artist), 131 "Original Sound", 26 nothing. All 30 heard by Shazam: 28 answered, **27 agree with the label** (read by eye: other spellings and a mash-up count as agreeing), 1 unclear (#3456: label "Super Mario 64 Remastered - File Select", Shazam "Station Static" by Fatú three times; owner's ear needed). 2 where only the label knows a song (#2066 #2332). #804: the first piece gave a chance hit ("Just Breathe"), the label and two other pieces say "God Is": the label also protects against a needless multi-song run.
 - **Reels:** 3 of 39 no-song reels had one. Not measured on normal reels. `audio_type` is `licensed_music` (picked from Instagram's library) or `original_sounds` (no name).
-- **Judged reels** (`labels_ig.py`, `labels_read.py`; first 139 of 169 read, Instagram never objected): of 79 accepted ones 35 have a label (44%), **34 of 35 are the accepted song** (two only by reading: "Hida Tanhou" = Visit to Hida, 青空のラプソディ = Rhapsody of Blue Sky); #2021 differs (label "Samba Sambo", Shazam "Hot Wings" twice, accepted). Of 55 "multiple" reels only 3 have one (#4453 #4629 #672), each naming ONE of the songs. So a label is nearly always right and also hints at a single song, but can hide a second one. #135 (rejected as wrong song): label "Feels (Sped up)".
+- **Judged reels** (`labels_ig.py`, `labels_read.py`; all read, 167 answered, Instagram never objected): of 99 accepted ones 44 have a label (44%), **43 of 44 are the accepted song** (two only by reading: "Hida Tanhou" = Visit to Hida, 青空のラプソディ = Rhapsody of Blue Sky); #2021 differs (label "Samba Sambo", Shazam "Hot Wings" twice, accepted). Of 62 "multiple" reels only 3 have one (#4453 #4629 #672), each naming ONE of the songs. So a label is nearly always right and also hints at a single song, but can hide a second one. #135 (rejected as wrong song): label "Feels (Sped up)".
 - **Instagram's audio link works** (tried on #3356): the whole song (3:02) and a 30 s preview, no login, runs out after ~5 days, so fetch a fresh one when needed. Use: a play button in Review for photo posts, starting at the part the post uses. Don't store the songs.
 
-## The YouTube Music part, step by step (new design, 2026-12-23, NOT built)
-Works in any language: no translating, no per-language rules. Text may only say "clearly fine", never "wrong".
-- **Goes in:** title, artist, where it came from, and if Shazam heard the reel: its song number (`key`) and the place in the song (`offset`). Both must be stored (today they're thrown away).
-1. **Search** "artist title", songs only, top 5 (keep length and album too). Search broke (network) -> stays waiting, tried again later; NOT "no match" (today both end as `unmatched`). Really nothing -> title without brackets/feat., then normal YouTube, then "not found".
-2. **Text check** on all 5: lower case, accents off, brackets/feat. off; letters of every script kept (today's `_norm` keeps only a-z0-9, so 240 of 4,265 matched songs have no name key at all). Fine = title fits AND an artist fits AND same version words (remix, cover, live, sped up...). First fine one from the top wins. Done, no sound needed.
-3. **Sound check**, only if none is fine AND Shazam heard the reel. Results in order, 3 at most: fetch its audio, let Shazam hear 10 s **at the same place in the song as the reel's piece** (Shazam knows that part). Place past the end -> the middle.
-   - same number -> same recording, pick it. Other number but the name Shazam gives fits by text -> same song (one song can have several numbers), pick it.
-   - other song -> one more listen at 60%; still other -> next result.
-   - nothing heard -> one more at 60%; still nothing -> unknown, next result.
-   - Shazam call failed -> try again later, never counts as "nothing".
-4. **None passed / no Shazam on the reel** (label, title, typed text) -> first result, marked "check this".
-5. **What it proves:** only that the YouTube Music result is the song Shazam NAMED. Whether Shazam was right about the reel is the job of the confirm step (second listen, right timing, label).
-6. **Store:** video id, how it was checked (text / sound / not checked), the other results (for a quick swap in Review). A video already checked for a song number is remembered, so the same song never costs a second check.
-7. **Already in a playlist?** by video id as now, by name too if that setting is on. Then the item is ready and Review can draw it.
-8. **Review:** normal card; "check this" note + the other results only when not checked. Hand-picked songs skip steps 1-4.
-- **Test running/done:** `data/single_song_test/ytm_check.py` (55 songs, picks in `ytm_picks.json`, listens in `listens.jsonl` as test "ytm", id = key_video, why = first / other / ... again). Needed: how often the first result gives the reel's number (same place vs 60%), and how often a wrong-looking result does.
-- **BEST FINDING (2026-12-23): compare the reel's own sound directly with the YouTube Music song, no Shazam** (`direct.py`: loud points in the sound, paired, must line up at one shift; numpy only, ~1.5 s per song on the weak laptop + a ~2 MB download). First 57 comparisons: right songs 41-6,230 points lined up, wrong results 15 or fewer, but one very similar track by the same artist 176. It searches the whole song, so "which 10 s" isn't a question, it works in any language and when Shazam knows nothing, and it checks against the reel itself, not against Shazam's opinion. No match is NOT "wrong": sped up, pitched, live, cover and loud talking won't line up. -> becomes the main sound check, Shazam's number the second one. Harder test: `direct2.py` (title picks accepted/rejected, many wrong pairs).
+## The YouTube Music part, step by step (new design, tested 2026-12-23, NOT built)
+Any language: no translating, no per-language rules. Three helpers: search finds, text sorts, **sound decides**.
+**Sound check** = compare the item's OWN sound with the YouTube Music song directly, no Shazam (`data/single_song_test/direct.py`): loud points in both, paired up, count how many line up at one shift. Searches the whole song. 30 or more = same recording. ~2 MB download + 2-3 s of work per song.
+1. **In:** title, artist, where the name came from, the item's kept audio (photo post: Instagram's song link).
+2. **Search** "artist title", songs only, top 5. Search broke -> waits, tried again later, NOT "not found" (today both become `unmatched`). Nothing -> title without brackets/feat. -> normal YouTube -> "not found" (Manual).
+3. **Text check, only sorts:** lower case, no accents, no brackets/feat., letters of every script kept. "Name fits" = title AND one artist AND same version words (remix, cover, live, sped up). Results where the name fits go first, the rest keep YouTube Music's order. Never says "wrong".
+4. **Sound check** down that list, 3 at most. Name fits and lines up -> picked, stop. Otherwise look at all 3, most points wins if 30+.
+5. **Nothing lines up:** a result whose name fits -> pick it, "name fits, sound not matched". None -> first result, "check this". Not lining up is NOT "wrong": sped up, pitched, live, other performer, quiet piano, loud talking.
+6. **No audio** (typed text, Spotify, audio gone): name fits -> normal; else "check this". Download of a result fails -> once more, then next result; all failed -> step 5, sound "not checked", never "didn't match".
+7. **Store:** video, points, where in the song and in the item, which of the three words, the other results.
+8. Already in a playlist? (as now; the by-name option must keep all scripts: today's `_norm` leaves 240 of 4,265 songs with no name key.) Then Review can draw it. Not proven -> small note + the other results to swap to.
+- Hand-picked songs and YouTube Music links skip 2-6. Multi-song pipeline: steps 2, 3, 5 only at first (its pieces need their own test).
+- **Shazam's song number is NOT used here:** it works, but of 25 songs it helped only once where the direct comparison didn't, and it only proves the result is what Shazam NAMED. The direct one checks against the item itself, so it also catches Shazam being wrong.
+**Numbers:** 504 deliberately wrong pairs: at most 10 points. First results of 36 Shazam-named songs: 28 lined up (87-4,456), 8 didn't (2-8; some truly wrong, some piano/other versions). Title picks the owner judged (52 of 80 downloaded): **accepted 32 of 33 line up, rejected 1 of 19**, and that one (#246) was rejected as "multiple", so the song is in it. One near miss: a very similar track by the same artist, 176 vs 608 for the right one -> why "most points wins". Text alone fits a result in 42 of 54 names, half of them non-English.
+**What this changes elsewhere:** every guess can now be proven. Label -> found -> lines up = **proven, no Shazam needed**. Title, after listening found nothing -> only counts if it lines up; if not -> AI step; only without that shown as "check this". The confirm listen stays, to notice a second song. To test at build: whether the lined-up part's length can do that job too.
 
 ## Instagram posts
 - 390 in the DB: 374 couldn't open, 12 no song, 4 with a song (2 caption guesses #2006 #2052, 2 with video #4913 #4894).
