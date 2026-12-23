@@ -31,7 +31,11 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 5. **Nothing heard:** the label alone, if there is one -> **label only**.
 6. **AI evidence step** (when built): gets everything, the title included.
 7. **Title only**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
-8. **YouTube Music:** take the top 5 results and score each: same title (after removing "(Official Video)", feat. and so on), same artist, same kind of version (remix, cover, live, sped up). Best one wins; none good enough -> first one, marked "check this". Same artist + title in another script counts as fine. Test on saved picks before switching.
+8. **YouTube Music pick, checked in ANY language** (owner, 2026-12-23: their music is very broad: French, Spanish, Thai incl. "karaoke" spelling, Romanian, Chinese...; no Japanese-only rule, and no translating). Why check at all: the search always returns something, even when it doesn't have the song, and the app takes the first (#276). It's usually right: 928 of 959 Shazam picks looked fine, 73 of 97 title picks. So it's a safety net, in two layers:
+   - **Text, only to say "clearly fine":** top 5 results; title and artist compared after removing accents, brackets, feat.; version words (remix, cover, live) must match. Good match -> done.
+   - **Can't tell from the text** (other script, translated or romanised name) -> NOT counted as wrong; **compare by sound**: let Shazam hear 10 s of the candidate and see if it returns the same Shazam song number as the reel did. Works the same in every language. Costs one small YouTube download + 1-2 Shazam calls, only for the doubtful ones.
+   - Neither helps (Shazam doesn't know the song) -> keep the first result, marked "check this".
+   - **Idea, NOT tested yet:** test on saved picks, with wrong ones and many scripts in the mix, before building.
 **After a rejection:** the next step that hasn't run yet, never offering the rejected song again (built later).
 
 **The % stays, for the system.** `songs.confidence` is meant for "Add songs automatically when sure" (Setup says "Not working yet": nothing reads `auto_add_threshold`). Review shows words; the number behind each word comes from the owner's own decisions per word (proven > heard twice > heard once > title only), refreshed as they decide. Until a word has enough decisions it has no number, and nothing may be added automatically on it.
@@ -47,7 +51,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 ## Song labels, what we know
 - **Shorts** (all 187 read, public page, no login; `pill_yt.py`): 30 carry a real song name (15 with artist), 131 "Original Sound", 26 nothing. All 30 heard by Shazam: 28 answered, **27 agree with the label** (read by eye: other spellings and a mash-up count as agreeing), 1 unclear (#3456: label "Super Mario 64 Remastered - File Select", Shazam "Station Static" by Fatú three times; owner's ear needed). 2 where only the label knows a song (#2066 #2332). #804: the first piece gave a chance hit ("Just Breathe"), the label and two other pieces say "God Is": the label also protects against a needless multi-song run.
 - **Reels:** 3 of 39 no-song reels had one. Not measured on normal reels. `audio_type` is `licensed_music` (picked from Instagram's library) or `original_sounds` (no name).
-- Not known: how often a label is wrong or hides a second song. Test waiting for the owner's go: read the labels of ~170 reels they already judged AND whose listens are saved (64 multiple, 4 wrong, ~100 accepted): info reads only, no downloads, 8-15 s apart, ~35 min.
+- Not known: how often a label is wrong or hides a second song. **Test approved 2026-12-23 and started** (`labels_ig.py`, log `labels_ig.log`, resumable): read the labels of ~170 reels they already judged AND whose listens are saved (64 multiple, 4 wrong, ~100 accepted): info reads only, no downloads, 8-15 s apart, ~35 min.
 - **Instagram's audio link works** (tried on #3356): the whole song (3:02) and a 30 s preview, no login, runs out after ~5 days, so fetch a fresh one when needed. Use: a play button in Review for photo posts, starting at the part the post uses. Don't store the songs.
 
 ## Instagram posts
