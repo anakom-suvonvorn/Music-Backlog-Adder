@@ -13,7 +13,7 @@
 <body>
 <main><div class="wrap">
 
-<span class="kicker">19 · The planned song finder</span>
+<span class="kicker">18 · The planned song finder</span>
 <h1>The item's whole life</h1>
 <div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
 <p class="lead">An item isn't finished when a song is found. This page follows it through everything else: waiting, Review, every kind of rejection, retrying, the bins, coming back, and all the ways it can end.</p>
@@ -138,8 +138,8 @@
 <script src="data/meta.js"></script>
 <script src="data/search.js"></script>
 <script src="assets/plan-data.js"></script>
-<script src="assets/plan.js"></script>
 <script src="assets/guide.js"></script>
+<script src="assets/plan.js"></script>
 <script>
 (function () {
   const G = GUIDE, h = G.h, T = G.plan.tags, P = G.planui;
@@ -151,7 +151,7 @@
   ], [
     ["new", "r", "look", "l"], ["look", "b", "wait", "t", null, { oa: -30, ob: -30 }], ["wait", "t", "look", "b", null, { oa: 30, ob: 30 }], ["look", "r", "multi", "l", null, { oa: -12, at: 465 }], ["look", "r", "review", "l", "a song", { oa: 0, at: 465, ly: 122 }], ["look", "r", "manual", "l", "nothing", { oa: 12, at: 440, ly: 210, lx: 465 }],
     ["multi", "b", "review", "t"], ["review", "r", "done", "l"], ["manual", "t", "review", "b", "found by hand"], ["manual", "r", "done", "b", "ignored"], ["review", "r", "rejected", "r", "reject", { oa: 18, at: 760, ly: 310, lx: 760, dash: 1 }], ["rejected", "l", "look", "l", "keep looking", { at: 180, lx: 330, ly: 359, dash: 1, ob: 16 }],
-  ], 840);
+  ], 800);
   const R = [
     ["Multiple, not just one", T["multiple not just one"], "To the multi-song pipeline", "The found song isn't blocked, because it's usually one of the songs. The run starts by itself within the daily limit (<a href='plan-overview.html#choices'>your choice 2</a>)."],
     ["Wrong song", T["wrong song"], "Keep looking", "The song is blocked for this item and the search goes on where it stopped (<a href='plan-overview.html#choices'>your choice 1</a>)."],

@@ -13,7 +13,7 @@
 <body>
 <main><div class="wrap">
 
-<span class="kicker">20 · The planned song finder</span>
+<span class="kicker">19 · The planned song finder</span>
 <h1>The tests behind the plan</h1>
 <div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
 <p class="lead">What was tested, what came out, what it changed in the plan, and how far each result can be trusted. Everything was tested on your own items, using the decisions you'd already made as the answers.</p>
@@ -32,7 +32,7 @@
   <tr><td><a href="#nosong">3 · Reels with no song</a></td><td>7 of 39 right, by your ear</td><td>Trying the old ones again is worth it, slowly</td><td>Rough</td></tr>
   <tr><td><a href="#labels">4 · Song labels</a></td><td>43 of 44 right on reels, 8 of 8 posts</td><td>Labels moved to the very front</td><td>Good</td></tr>
   <tr><td><a href="#names">5 · Comparing names</a></td><td>42 of 54 fit</td><td>Names only sort, they never reject</td><td>Fair</td></tr>
-  <tr><td><a href="#sound">6 · Comparing the sound</a></td><td>504 wrong pairs, none above 10 points</td><td>The sound decides, limit 30</td><td>Good</td></tr>
+  <tr><td><a href="#sound">6 · Comparing the sound</a></td><td>504 wrong pairs, none above 14 points</td><td>The sound decides, limit 30</td><td>Good</td></tr>
   <tr><td><a href="#shazam">7 · Shazam's own song ID</a></td><td>Never changed a pick on 47 songs</td><td>Left out</td><td>Good</td></tr>
   <tr><td><a href="#cover">8 · How much the song covers</a></td><td>35 of 37 "multiple" noticed, 2 of 34 false alarms</td><td>Replaces the second Shazam listen</td><td>Fair</td></tr>
 </tbody></table></div>
@@ -75,7 +75,7 @@
 <p>It does well when both are written the same way, and fails when they aren't. So "the names don't fit" can't mean "wrong song".</p>
 
 <h2 id="sound">6 · Comparing the sound</h2>
-<p><b>Question:</b> does it separate right from wrong? 504 deliberately wrong pairs got 10 points at most. Right ones usually get hundreds. See every one of them on the <a href="plan-sound.html#limit">chart with the limit you can move</a>.</p>
+<p><b>Question:</b> does it separate right from wrong? 504 deliberately wrong pairs got 14 points at most (an earlier random 504: 10). Right ones usually get hundreds. See every one of them on the <a href="plan-sound.html#limit">chart with the limit you can move</a>.</p>
 <div class="bars" id="sound-b"></div>
 <p>Of your 80 judged title picks, 52 could be downloaded; the chart only counts those.</p>
 
@@ -139,13 +139,13 @@
 <script src="data/meta.js"></script>
 <script src="data/search.js"></script>
 <script src="assets/plan-data.js"></script>
-<script src="assets/plan.js"></script>
 <script src="assets/guide.js"></script>
+<script src="assets/plan.js"></script>
 <script>
 (function () {
   const G = GUIDE, h = G.h, D = G.plan, P = G.planui, V = D.verdicts, T = D.tags;
   // rows: [name, [[class, n], …], text on the right]; every row is drawn against `max`
-  const bars = (id, rows, max) => document.getElementById(id).append(...rows.flatMap(([name, parts, txt]) => { const all = max || parts.reduce((a, p) => a + p[1], 0); return [h("span", {}, name), h("span", { class: "track" }, ...parts.map(([c, n]) => h("i", { class: c, style: `width:${(n / all) * 100}%` }))), h("span", { class: "muted" }, txt)]; }));
+  const bars = (id, rows, max) => document.getElementById(id).append(...rows.map(([name, parts, txt]) => { const all = max || parts.reduce((a, p) => a + p[1], 0); return h("div", { class: "row" }, h("span", {}, name), h("span", { class: "track" }, ...parts.map(([c, n]) => h("i", { class: c, style: `width:${(n / all) * 100}%` }))), h("span", { class: "muted" }, txt)); }));
   document.getElementById("stats").append(...[[G.fmt(D.shazamCalls), "Shazam calls, " + D.shazamFailed + " failed"], [G.fmt(D.wrongPairs.length), "wrong pairs compared by sound"], ["356", "song labels read"], ["0", "changes to your real data"]].map(([a, b]) => h("div", { class: "stat" }, h("b", {}, a), h("span", {}, b))));
   bars("verdicts", [["Shazam", "shazam"], ["YouTube title", "oembed"], ["Reel caption", "ig_caption"], ["Typed text", "text"]].map(([n, k]) => { const a = V[k].accepted, r = V[k].rejected; return [n, [["g", a], ["b", r]], `${a} accepted, ${r} rejected`]; }));
   const wrong = T["wrong song"] + T["wrong song, same creator"] + T["wrong song, same name"], known = T["multiple not just one"] + wrong + T["is wrong, but wanna add"], rest = Object.values(T).reduce((a, b) => a + b, 0) - known;

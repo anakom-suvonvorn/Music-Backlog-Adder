@@ -29,7 +29,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 4. **Is it really the song, and the only one?** (changed 2026-12-24) Search YouTube Music, then the sound check (section below), which also shows WHICH PARTS of the video the song covers:
    - lines up, no uncovered stretch of 10 s or more -> **proven**, finished. No second Shazam listen.
    - lines up, but 10 s or more is uncovered -> listen in the middle of the longest uncovered stretch. Other song -> multi-song pipeline. Same song or nothing -> **proven**, noted "covers part of the video".
-   - doesn't line up -> the old confirming listen: farthest unheard spot (start if equal). Same song, right time or not -> **heard twice**; nothing -> **heard once**; other song -> same song under another name? else multi-song pipeline.
+   - doesn't line up -> the old confirming listen: farthest unheard spot (start if equal). Same song, right time or not -> **heard twice** (one hit plus an agreeing label counts as twice); nothing -> **heard once**; other song -> same song under another name? else multi-song pipeline.
    - Test (`cover.py`, judged reels, saved audio): accepted 33 of 34 line up and 32 are covered; "multiple" 35 of 37 are either not lined up (12) or have 10+ s uncovered (23). Better than prediction + listen at the start (55 of 60), with ~2 of 34 false alarms, one of which (#912) seems to hold two songs. Small, and accepted reels are a kind sample.
 5. **Nothing heard:** the title, if its song lines up by sound -> **proven**. Else the label alone, if there is one -> **label only**.
 6. **AI evidence step** (when built): gets everything, the title included.
@@ -66,7 +66,7 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 8. Already in a playlist? (as now; the by-name option must keep all scripts: today's `_norm` leaves 240 of 4,265 songs with no name key.) Then Review can draw it. Not proven -> small note + the other results to swap to.
 - Hand-picked songs and YouTube Music links skip 2-6. Multi-song pipeline: steps 2, 3, 5 only at first (its pieces need their own test).
 - **Shazam's song number is NOT used here:** it works, but on all 47 comparable songs it never changed the pick: 36 line up directly; of the 11 that don't, 5 get the same Shazam number (piano, quiet, other versions), 4 of those already fit by name and the 5th is the first result anyway. It could only turn 5 "not matched" notes into "matched" (possible later add-on), and it only proves the result is what Shazam NAMED. The direct one checks against the item itself, so it also catches Shazam being wrong.
-**Numbers:** 504 deliberately wrong pairs: at most 10 points. First results of 36 Shazam-named songs: 28 lined up (87-4,456), 8 didn't (2-8; some truly wrong, some piano/other versions). Title picks the owner judged (52 of 80 downloaded): **accepted 32 of 33 line up, rejected 1 of 19**, and that one (#246) was rejected as "multiple", so the song is in it. One near miss: a very similar track by the same artist, 176 vs 608 for the right one -> why "most points wins". Text alone fits a result in 42 of 54 names, half of them non-English.
+**Numbers:** 504 deliberately wrong pairs: at most 10 points; a second random 504 on 2026-12-24 (the one in the guide's chart): at most 14, so 30 is about twice the highest. First results of 36 Shazam-named songs: 28 lined up (87-4,456; second draw 29), 8 didn't (2-8; some truly wrong, some piano/other versions). Title picks the owner judged (52 of 80 downloaded): **accepted 32 of 33 line up, rejected 1 of 19**, and that one (#246) was rejected as "multiple", so the song is in it. One near miss: a very similar track by the same artist, 176 vs 608 for the right one -> why "most points wins". Text alone fits a result in 42 of 54 names, half of them non-English.
 **What this changes elsewhere:** every guess can now be proven. Label -> found -> lines up = **proven, no Shazam needed**. Title, after listening found nothing -> only counts if it lines up; if not -> AI step; only without that shown as "check this". The confirm listen stays, to notice a second song. To test at build: whether the lined-up part's length can do that job too.
 
 ## Instagram posts
@@ -77,6 +77,15 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 
 ## Owner's ear on the no-song reels (2026-12-23)
 #1140 right (its name means "Blooming in the Mud"), #3482 #3633 #4248 #4397 right, #3678 right (7-8 songs), #3655 right song but another singer's cover (the reel is an ad version; wanted: a YouTube video the owner found by hand, which they'd add next to it), #831 probably wrong. So 7 of 39 no-song reels (~18%) -> roughly 150 of the 847, wide margin. Retry is worth it.
+
+## The rest of an item's life (settled 2026-12-24; full version with diagrams: `docs/guide/plan-life.html`)
+- **Trouble is never "no song":** no internet / Shazam silent / YouTube Music down -> wait 10 min, no try used up. Instagram login expired or objecting -> all Instagram items stop, notice shown. One item won't open -> again after 1 h, 6 h, 1 day, then Manual "Couldn't open". Deleted/private -> once more next day.
+- **Batches of 5**, a button press waits its turn. Order: Quick add, most-sent, newest.
+- **Rejected:** song blocked for THIS item (video, Shazam number, title + artist). By reason: wrong song -> keep looking; same creator / same name -> first those results; multiple -> multi-song pipeline, song not blocked; wanted remix or original -> search the other version, no sound check when a different recording is wanted; "error" -> everything once more; wanted anyway / artist / media / no reason -> nothing by itself, a "Keep looking" button.
+- **Keep looking** = first thing in the record not done yet; 10 pieces for the item's whole life.
+- **Try again** (Manual) only does what's new or broke; says so if nothing is. Nothing re-runs by itself because of a new version.
+- **Kept sound:** until finished + 30 days (~1 MB each).
+- **Open choices for the owner:** 6, listed on `docs/guide/plan-overview.html#choices` with my picks.
 
 ## What else this touches (traced 2026-12-23)
 - **The one-pass lock:** a batch is 50 items; with ~4 listens each that's ~20+ min, and `run_exclusive` buttons ("Try again", Dashboard) just do nothing while a pass runs. -> small batches, newest/Quick add first, and buttons that queue.

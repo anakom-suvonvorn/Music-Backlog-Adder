@@ -23,7 +23,7 @@
 .choice h3 { margin: 0 0 6px; font-size: 17px; }
 .choice .opt { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px dashed var(--line); font-size: 14.5px; }
 .choice .opt > :first-child { font: 600 12.5px/1.8 var(--mono); color: var(--muted); }
-.choice .opt.pick > :first-child { color: var(--ok); }
+.choice .opt.mine > :first-child { color: var(--ok); }
 
 /* simulator + pickers */
 .sim { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
@@ -54,7 +54,8 @@ svg .shade { fill: var(--ok-soft); }
 svg .part { fill: var(--part, var(--link)); }
 svg .partsoft { fill: var(--part, var(--link)); opacity: .22; }
 .bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 6px 12px; align-items: center; font-size: 14px; margin: 12px 0; }
+.bars .row { display: contents; }
 .bars .track { height: 16px; border-radius: 4px; background: var(--panel-2); overflow: hidden; display: flex; }
 .bars .track i { display: block; height: 100%; }
 .bars .track i.g { background: var(--ok); } .bars .track i.b { background: var(--bad); } .bars .track i.m { background: var(--line-strong); }
-@media (max-width: 560px) { .bars { grid-template-columns: minmax(0, 1fr) max-content; } .bars .track { grid-column: 1 / -1; order: 3; } }
+@media (max-width: 560px) { .bars { grid-template-columns: minmax(0, 1fr); } .bars .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; } .bars .track { flex: 0 0 100%; order: 3; } }

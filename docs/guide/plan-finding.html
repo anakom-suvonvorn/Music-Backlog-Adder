@@ -13,7 +13,7 @@
 <body>
 <main><div class="wrap">
 
-<span class="kicker">17 · The planned song finder</span>
+<span class="kicker">16 · The planned song finder</span>
 <h1>Finding the song, step by step</h1>
 <div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
 <p class="lead">From a fresh link to a song's name: which clue comes when, why in that order, and what happens when a step finds nothing or breaks.</p>
@@ -84,7 +84,7 @@
   <p>Shazam also says <i>where in the song</i> a piece is. If the second piece starts 20 s later in the video, it should be 20 s later in the song too. 176 of 205 pairs of the same song agreed within 0.3 s. It's saved with the item as extra support. It isn't used to call a song wrong, because edits that jump inside a song break the timing as well.</p>
 </div></details>
 <details class="deeper"><summary>When "another song" is really the same one <small>so good items don't go to the multi-song pipeline for nothing</small></summary><div>
-  <ul><li><b>Other spelling or version:</b> the names agree by text, or both lead to the same YouTube Music video: same song.</li><li><b>There's a label:</b> a different song only counts when it's heard in two pieces. One Short showed why: its first piece gave a chance hit, while the label and two other pieces agreed.</li><li><b>A song you rejected</b> on this item doesn't count as a second song.</li></ul>
+  <ul><li><b>Other spelling or version:</b> the names agree by text, or both lead to the same YouTube Music video: same song.</li><li><b>There's a label:</b> if it agrees with Shazam, that counts like hearing the song twice. A different song only counts when it's heard in two pieces. One Short showed why: its first piece gave a chance hit, while the label and two other pieces agreed.</li><li><b>A song you rejected</b> on this item doesn't count as a second song.</li></ul>
 </div></details>
 
 <div class="step" id="nothing"><h3><span class="n">5</span>Shazam heard nothing <span class="cost">about 11 s</span></h3><dl>
@@ -122,8 +122,8 @@
 <script src="data/meta.js"></script>
 <script src="data/search.js"></script>
 <script src="assets/plan-data.js"></script>
-<script src="assets/plan.js"></script>
 <script src="assets/guide.js"></script>
+<script src="assets/plan.js"></script>
 <script>
 (function () {
   const P = GUIDE.planui; P.sim("sim"); P.listen("listen-fig");
@@ -132,10 +132,10 @@
     { k: "b", x: 230, y: 30, w: 190, h: 60, t: "Lines up,", l: ["under 10 s uncovered"] }, { k: "c", x: 230, y: 160, w: 190, h: 64, t: "Lines up,", l: ["10 s or more uncovered"] }, { k: "d", x: 230, y: 300, w: 190, h: 64, t: "Doesn't line up", l: ["sped up? cover? wrong?"] },
     { k: "e", x: 500, y: 160, w: 170, h: 64, p: "resolve", t: "Listen there", l: ["middle of that part"] }, { k: "f", x: 500, y: 300, w: 170, h: 64, p: "resolve", t: "Listen once more", l: ["far from the first spot"] },
     { k: "p", x: 780, y: 30, w: 180, h: 60, p: "web", end: 1, t: "proven", l: ["straight to Review"] }, { k: "m", x: 780, y: 160, w: 180, h: 64, p: "multi", end: 1, t: "several songs", l: ["multi-song pipeline"] },
-    { k: "t", x: 780, y: 268, w: 180, h: 54, p: "resolve", end: 1, t: "heard twice", l: [] }, { k: "o", x: 780, y: 345, w: 180, h: 54, p: "review", end: 1, t: "heard once", l: [] },
+    { k: "t", x: 780, y: 268, w: 180, h: 54, p: "resolve", end: 1, t: "heard twice", l: ["same song again"] }, { k: "o", x: 780, y: 345, w: 180, h: 54, p: "review", end: 1, t: "heard once", l: ["nothing there"] },
   ], [
-    ["a", "r", "b", "l"], ["a", "r", "c", "l"], ["a", "r", "d", "l"], ["b", "r", "p", "l"], ["c", "r", "e", "l"], ["d", "r", "f", "l"], ["e", "t", "p", "l", "same song or nothing", { oa: 0, lx: 585, ly: 125 }], ["e", "r", "m", "l", "another song"],
-    ["f", "r", "m", "l", "another song", { oa: -20, at: 735, lx: 722, ly: 262 }], ["f", "r", "t", "l", null, { at: 735 }], ["f", "r", "o", "l", null, { oa: 20, at: 735 }],
+    ["a", "r", "b", "l"], ["a", "r", "c", "l"], ["a", "r", "d", "l"], ["b", "r", "p", "l"], ["c", "r", "e", "l"], ["d", "r", "f", "l"], ["e", "t", "p", "l", "same song or nothing", { oa: 0, lx: 585, ly: 125 }], ["e", "r", "m", "l", "another song", { lx: 716 }],
+    ["f", "r", "m", "l", "another song", { oa: -20, ob: 16, at: 760, lx: 722, ly: 262 }], ["f", "r", "t", "l", null, { at: 735 }], ["f", "r", "o", "l", null, { oa: 20, at: 735 }],
   ], 820);
 })();
 </script>

@@ -13,7 +13,7 @@
 <body>
 <main><div class="wrap">
 
-<span class="kicker">18 · The planned song finder</span>
+<span class="kicker">17 · The planned song finder</span>
 <h1>Matching it on YouTube Music</h1>
 <div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
 <p class="lead">From "artist and title" to the right song on YouTube Music: searching, sorting by name, and proving it by sound. It works the same in every language.</p>
@@ -34,7 +34,7 @@
 
 <h2 id="limit">How many points are enough?</h2>
 <p>Every dot is one real comparison from the tests. Move the limit and see what it would let through.</p>
-<figure class="diagram" style="--part:var(--c-yt)"><div id="dots"></div><figcaption>The scale grows tenfold per big step. The plan's limit is 30: three times the highest wrong pair, and below every clear match.</figcaption></figure>
+<figure class="diagram" style="--part:var(--c-yt)"><div id="dots"></div><figcaption>The scale grows tenfold per big step. The plan's limit is 30: about twice the highest wrong pair (14), and far below the lowest clear match (87).</figcaption></figure>
 <details class="deeper"><summary>The few that don't fit the picture <small>looked at one by one</small></summary><div>
   <ul>
     <li><b>The rejected title at 435</b> is item #246. You rejected it as "multiple", so the song really is in it.</li>
@@ -105,14 +105,14 @@
 <script src="data/meta.js"></script>
 <script src="data/search.js"></script>
 <script src="assets/plan-data.js"></script>
-<script src="assets/plan.js"></script>
 <script src="assets/guide.js"></script>
+<script src="assets/plan.js"></script>
 <script>
 (function () {
   const G = GUIDE, h = G.h, D = G.plan, P = G.planui, s = P.s;
   P.dots("dots", [{ name: "Wrong pairs", vals: D.wrongPairs, good: false }, { name: "Titles you rejected", vals: D.titleRejected, good: false }, { name: "Titles you accepted", vals: D.titleAccepted, good: true }, { name: "Shazam's names", vals: D.firstResults, good: true }], {
     max: 13000, label: "Points that lined up, right and wrong songs", slider: "Limit", smin: 2, smax: 400, start: 30,
-    say: (v, r) => { const n = (i) => r[i].vals.filter((x) => x >= v).length; return [h("p", {}, h("b", {}, `With a limit of ${v}: `), `${n(0)} of ${r[0].vals.length} wrong pairs get through, ${n(1)} of ${r[1].vals.length} rejected titles, ${n(2)} of ${r[2].vals.length} accepted titles, and ${n(3)} of ${r[3].vals.length} of Shazam's names.`), h("p", { class: "muted small" }, v < 11 ? "Too low: chance matches start to count as proof." : v > 87 ? "Too high: real matches get lost." : "Anywhere from 11 to about 80 works equally well here. 30 leaves room on both sides.")]; },
+    say: (v, r) => { const n = (i) => r[i].vals.filter((x) => x >= v).length; return [h("p", {}, h("b", {}, `With a limit of ${v}: `), `${n(0)} of ${r[0].vals.length} wrong pairs get through, ${n(1)} of ${r[1].vals.length} rejected titles, ${n(2)} of ${r[2].vals.length} accepted titles, and ${n(3)} of ${r[3].vals.length} of Shazam's names.`), h("p", { class: "muted small" }, v < 16 ? "Too low: chance matches start to count as proof." : v > 87 ? "Too high: real matches get lost." : "Anywhere from 16 to 87 works equally well here. 30 leaves room on both sides.")]; },
   });
   P.flow("ytm-fig", [980, 330], [
     { k: "in", x: 10, y: 30, w: 140, h: 64, p: "resolve", t: "A name", l: ["and the kept sound"] }, { k: "search", x: 200, y: 30, w: 150, h: 64, p: "yt", t: "Search", l: ["songs, top 5"] }, { k: "wait", x: 200, y: 150, w: 150, h: 56, p: "bg", t: "Wait, try later", l: ["search broke"] },

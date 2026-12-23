@@ -1,6 +1,7 @@
 // Shared by the plan pages (plan-*.html): flow diagrams from a short list of boxes and arrows, the
 // draggable charts, the listening demo and the "what happens to this item" simulator.
-// Runs before guide.js wires the steppers, so diagrams drawn here can be stepped through.
+// Load it after guide.js (it uses GUIDE.h) and before the page's own script: guide.js wires the
+// steppers once the page is ready, so diagrams drawn here can be stepped through.
 (function () {
   "use strict";
   const G = window.GUIDE, h = G.h, P = (G.planui = {}), NS = "http://www.w3.org/2000/svg";
@@ -23,7 +24,8 @@
       else if (!hor(sa) && !hor(sb)) { const m = o.at ?? (y1 + y2) / 2; d = Math.abs(x1 - x2) < 1 ? `M${x1} ${y1}V${ey}` : `M${x1} ${y1}V${m}H${x2}V${ey}`; lx = (x1 + x2) / 2; ly = m; }
       else if (hor(sa)) { d = `M${x1} ${y1}H${x2}V${ey}`; lx = (x1 + x2) / 2; ly = y1; }
       else { d = `M${x1} ${y1}V${y2}H${ex}`; lx = x1; ly = (y1 + y2) / 2; }
-      const g = s("g", { "data-k": `${a} ${b}` === " " ? null : (o.k || `${a}>${b}`) }, s("path", { d, class: "wire" + (o.dash ? " dash" : "") }));
+      if (o.d) d = o.d;
+      const g = s("g", { "data-k": `${a}>${b}` }, s("path", { d, class: "wire" + (o.dash ? " dash" : "") }));
       if (label) { const w = label.length * 6.3 + 10; g.append(s("rect", { x: (o.lx ?? lx) - w / 2, y: (o.ly ?? ly) - 9, width: w, height: 18, rx: 5, style: "fill:var(--panel)" }), s("text", { x: o.lx ?? lx, y: (o.ly ?? ly) + 4, "text-anchor": "middle", "font-size": 12, class: "muted" }, label)); }
       svg.append(g);
     }
@@ -118,9 +120,11 @@
         if (v.kind !== "video" && v.label !== "none") { if (v.label === "right") { ask.push("sound"); match("The label's song is compared with the video itself."); if (v.sound === "whole") return done("proven", "Shazam was never needed."); if (v.sound === "part") return covered(); } else match("The label's song doesn't line up, so it isn't trusted alone. On to listening."); }
         ask.push("hear"); const n = v.hear === "first" ? 1 : v.hear === "later" ? 3 : 5; add(`Listen: ${n} ${n === 1 ? "piece" : "pieces"} of 10 s`, v.hear === "never" ? "Middle, start, end, then the gaps: Shazam knows none of them (a 1-minute video)." : "Stops at the first piece that has a song.", n * 6.5, n);
         if (v.hear !== "never") {
-          ask.push("sound"); match("Is what Shazam named really what plays here, and where?"); if (v.sound === "whole") return done("proven", "Right song, and it fills the whole video, so there's no second song to look for."); if (v.sound === "part") return covered();
+          const known = v.kind !== "video" && v.label === "right";   // the label's song was compared already and didn't line up
+          if (known) add("Same song as the label", "It was compared already and didn't line up, so that isn't done again. But two sources agree now.", 0); else { ask.push("sound"); match("Is what Shazam named really what plays here, and where?"); }
+          if (!known && v.sound === "whole") return done("proven", "Right song, and it fills the whole video, so there's no second song to look for."); if (!known && v.sound === "part") return covered();
           ask.push("again"); add("Listen once more, far from the first spot", "It may be sped up, a cover or a live version: those never line up, even when they're right.", 6.5, 1);
-          if (v.again === "same") return done("twice", "Shazam agrees with itself in two places."); if (v.again === "other") return multi("Two different songs were heard."); return done("once", "One answer and nothing that backs it up.");
+          if (v.again === "same") return done("twice", "Shazam agrees with itself in two places."); if (v.again === "other") return multi("Two different songs were heard."); if (known) return done("twice", "Heard once, and the label says the same."); return done("once", "One answer and nothing that backs it up.");
         }
         if (yt) { ask.push("title"); match("Shazam knows nothing here, so the video's title gets a try."); if (v.title === "yes") return done("proven", "The title was right, and the sound proves it."); }
         add("AI evidence step (built later)", "Comments, on-screen text, title and caption, with a source for every claim. Its answer is compared by sound too.", 0);

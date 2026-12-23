@@ -13,7 +13,7 @@
 <body>
 <main><div class="wrap">
 
-<span class="kicker">16 · The planned song finder</span>
+<span class="kicker">15 · The planned song finder</span>
 <h1>The whole plan on one map</h1>
 <div class="planned"><b>Planned, not built.</b> <span>The app doesn't work like this yet. How it works today: <a href="resolve.html">Working out the song</a>. Plan of 2026-12-24.</span></div>
 <p class="lead">Everything the new design does with an item, from the moment you save a link to the moment it's finished. Five pages: this map, then finding the song, matching it, the item's whole life, and the tests behind every decision.</p>
@@ -61,7 +61,7 @@
 <h2 id="words">How sure it is, in words</h2>
 <div class="tablewrap"><table><thead><tr><th>Word</th><th>What happened</th><th>What you see in Review</th></tr></thead><tbody>
   <tr><td><span data-word="proven"></span></td><td>The video's own sound lines up with the YouTube Music song</td><td>A normal card</td></tr>
-  <tr><td><span data-word="twice"></span></td><td>It doesn't line up, but Shazam named the same song in two places</td><td>Normal card, small note</td></tr>
+  <tr><td><span data-word="twice"></span></td><td>It doesn't line up, but Shazam named the same song in two places, or in one place and the label agrees</td><td>Normal card, small note</td></tr>
   <tr><td><span data-word="once"></span></td><td>It doesn't line up and Shazam named it only once</td><td>Note, and the other results to swap to</td></tr>
   <tr><td><span data-word="fits"></span></td><td>There was no sound to compare; title, artist and version agree (typed text, Spotify)</td><td>Normal card</td></tr>
   <tr><td><span data-word="label"></span></td><td>Only the label names it, and the sound didn't back it up</td><td>Note, and the other results</td></tr>
@@ -73,22 +73,22 @@
 <h2 id="choices">Choices that are yours</h2>
 <p>The plan works with my picks, but these depend on how <i>you</i> want to work. Nothing is built until you've said yes.</p>
 <div class="choice"><h3>1 · You reject a song as "wrong song". Who starts the next search?</h3>
-  <div class="opt pick"><span>my pick</span><div><b>The app, by itself.</b> You already said the song is wrong, so it keeps looking and brings the item back if it finds another one.</div></div>
+  <div class="opt mine"><span>my pick</span><div><b>The app, by itself.</b> You already said the song is wrong, so it keeps looking and brings the item back if it finds another one.</div></div>
   <div class="opt"><span>or</span><div>Only when you press "Keep looking" on the Rejected page. Less Shazam use, more clicks.</div></div></div>
 <div class="choice"><h3>2 · You reject it as "multiple". Does the multi-song pipeline start by itself?</h3>
-  <div class="opt pick"><span>my pick</span><div><b>Yes,</b> within the daily limit for automatic runs (10 today), since each run can use an AI call.</div></div>
+  <div class="opt mine"><span>my pick</span><div><b>Yes,</b> within the daily limit for automatic runs (10 today), since each run can use an AI call.</div></div>
   <div class="opt"><span>or</span><div>Only with the "Find all songs" button, like today.</div></div></div>
 <div class="choice"><h3>3 · How long to keep the downloaded sound?</h3>
-  <div class="opt pick"><span>my pick</span><div><b>Until the item is finished, plus 30 days.</b> About 1 MB per item, so at most about 4 GB if every open reel had one.</div></div>
+  <div class="opt mine"><span>my pick</span><div><b>Until the item is finished, plus 30 days.</b> About 1 MB per item, so at most about 4 GB if every open reel had one.</div></div>
   <div class="opt"><span>or</span><div>Keep everything (good for training the model), or delete right away (every retry downloads again, on your Instagram account).</div></div></div>
 <div class="choice"><h3>4 · The AI evidence step</h3>
-  <div class="opt pick"><span>my pick</span><div><b>Build it after the rest works,</b> with its own switch and a limit of 20 items a day. First see how many items are still unsolved.</div></div>
+  <div class="opt mine"><span>my pick</span><div><b>Build it after the rest works,</b> with its own switch and a limit of 20 items a day. First see how many items are still unsolved.</div></div>
   <div class="opt"><span>or</span><div>Build it right away, with Claude or the local model.</div></div></div>
 <div class="choice"><h3>5 · What happens to the old items?</h3>
-  <div class="opt pick"><span>my pick</span><div><b>First the photo posts, then the ones with no song, then a sound check on the undecided ones.</b> Slowly, each group only when you say so. Items you've decided are never touched.</div></div>
+  <div class="opt mine"><span>my pick</span><div><b>First the photo posts, then the ones with no song, then a sound check on the undecided ones.</b> Slowly, each group only when you say so. Items you've decided are never touched.</div></div>
   <div class="opt"><span>or</span><div>Only new items use the new finder.</div></div></div>
 <div class="choice"><h3>6 · Unsure songs in Review</h3>
-  <div class="opt pick"><span>my pick</span><div><b>Mixed in, with their note,</b> plus a filter ("only proven", "only unsure") when choosing what to review.</div></div>
+  <div class="opt mine"><span>my pick</span><div><b>Mixed in, with their note,</b> plus a filter ("only proven", "only unsure") when choosing what to review.</div></div>
   <div class="opt"><span>or</span><div>Keep them out of Review until you ask for them.</div></div></div>
 
 <h2 id="order">Build order</h2>
@@ -109,8 +109,8 @@
 <script src="data/meta.js"></script>
 <script src="data/search.js"></script>
 <script src="assets/plan-data.js"></script>
-<script src="assets/plan.js"></script>
 <script src="assets/guide.js"></script>
+<script src="assets/plan.js"></script>
 <script>
 (function () {
   const G = GUIDE, h = G.h, D = G.plan, P = G.planui;
@@ -132,9 +132,9 @@
     { k: "again", x: 190, y: 432, w: 320, h: 50, p: "review", t: "Rejected: the reason decides what's next", l: [], to: l + "reject" },
   ], [
     ["save", "b", "kind", "t"], ["kind", "r", "label", "l"], ["label", "r", "audio", "l"], ["audio", "r", "pred", "l"], ["pred", "r", "multi", "l", "several"], ["pred", "b", "listen", "t", "one"],
-    ["listen", "l", "ytm", "r", "song"], ["listen", "r", "more", "l", "nothing"], ["more", "b", "manual", "t", "still nothing"], ["ytm", "b", "sound", "t"], ["sound", "l", "review", "r"], ["review", "l", "done", "r"],
-    ["sound", "r", "multi", "r", "part of it is another song", { at: 973, oa: 12, lx: 640, ly: 386, dash: 1 }], ["review", "b", "again", "t", null, { ob: -90 }], ["again", "r", "listen", "b", "keep looking", { oa: 8, lx: 575, ly: 465, dash: 1 }], ["manual", "b", "review", "b", null, { at: 418, dash: 1 }],
-  ], 860);
+    ["listen", "l", "ytm", "r", "song"], ["listen", "r", "more", "l", "nothing", { lx: 758 }], ["more", "b", "manual", "t", "still nothing"], ["ytm", "b", "sound", "t"], ["sound", "l", "review", "r"], ["review", "l", "done", "r"],
+    ["sound", "r", "multi", "b", "a second song", { d: "M510 374H722V214H875V191", lx: 800, ly: 214, dash: 1 }], ["review", "b", "again", "t", null, { ob: -90 }], ["again", "r", "listen", "b", "keep looking", { oa: 8, lx: 575, ly: 465, dash: 1 }], ["manual", "b", "review", "b", null, { at: 418, dash: 1 }],
+  ], 770);
   const K = D.kinds, n = (k, st) => Object.entries(K).reduce((a, [x, c]) => a + (x.startsWith(k + "|") && (!st || x.endsWith("|" + st)) ? c : 0), 0);
   const rows = [["Instagram reel", n("ig_reel"), "All steps. This is what the design is built around.", "One Shazam piece, else a caption guess"], ["Photo post", n("ig_post"), "Instagram's song label, then the sound check with Instagram's own file of the song. A post that holds a video goes the reel way.", `${n("ig_post", "failed")} couldn't be opened`],
     ["YouTube Short", n("yt_shorts"), "All steps, with YouTube's song label.", "Title only"], ["YouTube video", n("yt_video"), "All steps, no label. Only the first 10 minutes are listened to. Compilations still use their chapters.", "Title only"],
