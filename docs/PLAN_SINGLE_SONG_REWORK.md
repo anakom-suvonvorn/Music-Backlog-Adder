@@ -30,7 +30,7 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 6. **YouTube Music:** compare the top results with the wanted title + artist instead of taking the first; a weak fit gets a "check this" mark. The original YouTube video stays available as a choice.
 7. **Review** shows how it was found in words, no %. Nothing at all -> **Manual bin**, with the list of what was tried.
 
-**Right time** = Shazam says where in the song the piece is. Listen 8 s later -> must be 8 s further on, within 0.1-0.3 s. Measured: 175 of 204 same-song pairs are within 0.3 s; #831, which the owner thinks is wrong, was 0.7 s off. Outside it is not proof of a wrong song.
+**Right time** = Shazam says where in the song the piece is. Listen 8 s later -> must be 8 s further on, within 0.1-0.3 s. Measured: 176 of 205 same-song pairs are within 0.3 s; #831, which the owner thinks is wrong, was 0.7 s off. Outside it is not proof of a wrong song.
 
 **If the multi-song pipeline finds 0 or 1 song** after step 4 sent it there: the item stays a one-song item, best-supported song on top, the other as "also heard". No going back and forth.
 
