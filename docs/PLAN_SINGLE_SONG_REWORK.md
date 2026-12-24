@@ -44,7 +44,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 
 **If the multi-song pipeline finds 0 or 1 song** after step 4 sent it there: the item stays a one-song item, best-supported song on top, the other as "also heard". No going back and forth.
 
-**A failed Shazam call** = its own state, retried later, never "no song". Pieces go out >= 6.5 s apart (1,180 in a row without one failure).
+**A failed Shazam call** = its own state, retried later, never "no song". Pieces go out 4 s apart (see "Why things fail" for why).
 
 **Record per item:** version of this process, model version, every piece (where, answer, song id, time in the song), what failed, why it stopped. Everything from before = version 1.
 
@@ -113,8 +113,8 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 ## Why things fail (measured 2026-12-24; the app stores no reason today, the rework always must)
 - Reels that won't open: 22 of 25 asked again are gone or private, 3 open now. Photo posts: 11 of 15 are pictures, all 11 with a song label; 4 gone.
 - "No song" reels: no streaks beyond chance, so no Shazam limit. The suspicious 2 Nov night (627 calls) replayed slowly: 5 of 60 answered, 0 errors, so mostly unknown music. Its slow answers stay unexplained.
-- YouTube's "prove you're not a bot" (31x) is a real limiter: pause YouTube downloads an hour. Shazam: keep 6.5 s between calls, in the multi-song pipeline too (today 1 s; ~100 calls in 8 min made it go quiet once).
-- Long videos: the detector looks at 10 min, the multi-song pipeline still listens over the full length in fixed steps.
+- YouTube's "prove you're not a bot" (31x) is a real limiter: pause YouTube downloads an hour. **Shazam pace: 4 s between calls (corrected 2026-12-24, was 6.5), in the multi-song pipeline too; slow down when an answer takes > 20 s; a 45 s timeout is a FAILURE, never "no song".** Evidence: the app's gap is 1 s, but the normal finder really runs at 3-4 s per call (571 songs in its busiest hour, fine); the harvest ran 284 videos at 4 s; it had gone quiet once at ~100 calls in 8 min (B20); multi runs of ~8 pieces at 1.4 s are fine; run #4829 on 2 Nov took 41 s per piece = Shazam not answering, stored as "no song".
+- Long videos: the detector looks at 10 min (`features.MAX_SECONDS`, a round safety number, no measured reason). After that the multi-song pipeline listens every 15 s over the full length. Measured on this laptop: 10 min = 5 s and 509 MB, 30 min = 10 s and 528 MB, so raise it to 30 min (same as `service.MAX_VIDEO_S`). Untested on real long videos: there are none, and the model learned from short ones. Over 30 min: straight to the multi-song pipeline.
 
 ## Reading titles and captions (from reading 170 titles + 130 captions, then counting all; 2026-12-24)
 - Full videos name their song, Shorts don't (~1 in 9). Captions ~1 in 5, on no-song reels ~1 in 10. 134 reels share a caption with another reel (one text on 28): copied, says nothing.

@@ -115,11 +115,20 @@
   <tr><td><b>Reels that won't open</b> (146)</td><td>Mostly deleted or private</td><td>25 random ones asked again: 22 gone or private, 3 open fine now. Old reels fail more (8%) than new ones (1 to 2%)</td></tr>
   <tr><td><b>Photo posts</b> (374)</td><td>The app looks for a video, and there is none</td><td>15 random ones asked again: 11 are pictures, and <b>all 11 have a song label</b>. 4 are gone</td></tr>
   <tr><td><b>Reels with no song</b> (835)</td><td>Shazam doesn't know the music, or missed it once. No rate limit</td><td>A limit would give long rows of failures. The longest row is 6, which chance alone gives too</td></tr>
-  <tr><td><b>Long multi-song runs</b></td><td>Mostly also music Shazam doesn't know</td><td>One night in November looked like a limit: 627 calls, hardly an answer. I sent 60 of those pieces again, slowly: still only 5 answers, no errors</td></tr>
+  <tr><td><b>Long multi-song runs</b></td><td>Both: music Shazam doesn't know, and once Shazam going quiet</td><td>One night in November had five long runs with hardly an answer. In one of them each piece took 41 s, most likely Shazam not answering. 60 pieces of three others, sent again slowly: still only 5 answers, so that music is simply unknown</td></tr>
   <tr><td><b>YouTube</b></td><td>A real limiter: "prove you're not a bot" 31 times</td><td>The log. It hits downloads, not titles</td></tr>
   <tr><td><b>No internet</b></td><td>Rare, but it breaks several in a row</td><td>One evening, 7 multi-song runs failed every 5 minutes</td></tr>
 </tbody></table></div>
-<p>Shazam does have a limit: about 100 calls in 8 minutes made it go quiet once. The app waits 1 s between calls today. The plan's 6.5 s stays under that: over 1,400 calls in these tests, none failed.</p>
+<h3 id="pace">How fast can Shazam be asked?</h3>
+<div class="tablewrap"><table><thead><tr><th>When</th><th>Real pace</th><th>What happened</th></tr></thead><tbody>
+  <tr><td>Normal finder, busiest hour</td><td>One call every 3 to 4 s</td><td>571 songs found, no trouble</td></tr>
+  <tr><td>Collecting data for training, 284 videos</td><td>4 s wait between calls</td><td>Ran to the end</td></tr>
+  <tr><td>The same, on its first try</td><td>About 100 calls in 8 minutes, so one every 5 s</td><td>Shazam stopped answering</td></tr>
+  <tr><td>Multi-song runs, usual size (8 pieces)</td><td>One every 1.4 s</td><td>Fine</td></tr>
+  <tr><td>One multi-song run on 2 November (63 pieces)</td><td>41 s <i>per piece</i></td><td>Most likely Shazam not answering. The app gives up after 45 s and wrote "no song"</td></tr>
+  <tr><td>These tests</td><td>One every 6.5 s</td><td>Over 1,400 calls, none failed</td></tr>
+</tbody></table></div>
+<p>So there's no exact limit to point at. The app's own wait is 1 s, but the normal finder downloads each reel first, which makes it 3 to 4 s in practice. The plan uses <b>4 s</b>: it's the fastest pace that has held up for hours. If an answer takes longer than 20 s, the app slows down by itself.</p>
 
 <h2 id="unknown">What these tests can't tell</h2>
 <ul>
