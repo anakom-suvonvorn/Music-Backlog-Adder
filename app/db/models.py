@@ -159,6 +159,12 @@ class Song(Base):
     max_effort_tried: Mapped[int] = mapped_column(Integer, default=-1)
     resolution_exhausted: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # How sure the YouTube Music pick is (ytmusic/match.py): proven|name_fits|check|picked, None = before that
+    # existed. The rest (points, which parts of the item it covers, the other results) is in match_json.
+    match_word: Mapped[str | None] = mapped_column(String(16))
+    match_json: Mapped[str | None] = mapped_column(Text)
+    match_retry_at: Mapped[datetime | None] = mapped_column(DateTime)  # the search broke: not before this
+
     mention_count: Mapped[int] = mapped_column(Integer, default=1)
     user_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)

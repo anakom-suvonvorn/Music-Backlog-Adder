@@ -23,10 +23,6 @@ class Backend(Protocol):
         """True if this backend has working credentials."""
         ...
 
-    def search_song(self, query: str, artist: str | None = None) -> dict | None:
-        """Return best {videoId,title,artist} match or None."""
-        ...
-
     def list_library_playlists(self) -> list[dict]:
         """Return [{playlistId,title}] for the user's library."""
         ...

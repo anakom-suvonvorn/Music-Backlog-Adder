@@ -39,28 +39,6 @@ class CookieBackend:
         return config.YTMUSIC_AUTH_PATH.exists()
 
     # --- ops --------------------------------------------------------------
-    def search_song(self, query: str, artist: str | None = None) -> dict | None:
-        yt = self._get()
-        q = f"{artist} {query}" if artist else query
-        results = []
-        for kwargs in ({"filter": "songs"}, {}):
-            try:
-                results = yt.search(q, limit=5, **kwargs)
-            except Exception:
-                results = []
-            if results:
-                break
-        for r in results:
-            vid = r.get("videoId")
-            if vid:
-                artists = r.get("artists") or []
-                return {
-                    "videoId": vid,
-                    "title": r.get("title"),
-                    "artist": ", ".join(a.get("name", "") for a in artists) or None,
-                }
-        return None
-
     def list_library_playlists(self) -> list[dict]:
         yt = self._get()
         out = []

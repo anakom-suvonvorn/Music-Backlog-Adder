@@ -1,50 +1,176 @@
-"""Match resolved songs to YouTube Music tracks and flag duplicates.
+"""Find each song on YouTube Music and flag duplicates.
 
-For each resolved song without a videoId: search YT Music, store the videoId/
-url, then check the playlist cache — if it's already in a selected playlist,
-record an `already_present` SongPlaylist so the review UI can show "you already
-have this" instead of offering it again.
+Three helpers, any language: the search finds, the names sort (`names.py`), the SOUND decides
+(`soundcheck.py`): the item's own sound is compared with the results, so a pick can be proven. Before
+this, the first search result was simply taken. The song then carries one of these words:
+
+  proven     the result is the recording that plays in the item
+  name_fits  the name fits, but the sound doesn't line up or couldn't be compared
+  check      neither: the first result, shown as "check this"
+  picked     the owner chose another of the results in Review
+
+"Doesn't line up" never counts as "wrong": sped up, live and covers don't either.
+Then the playlist cache is checked: already in a selected playlist -> an `already_present`
+SongPlaylist, so Review can say so instead of offering it again.
 """
 from __future__ import annotations
 
-from sqlalchemy import select
+import json
+import os
+import re
+from datetime import timedelta
+
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Playlist, PlaylistTrackCache, Song, SongPlaylist
-from app.ytmusic import client
+from app.db.models import LinkSong, Playlist, PlaylistTrackCache, Song, SongPlaylist, _now
+from app.db.session import get_setting
+from app.resolve import reasons, record, sound
+from app.ytmusic import client, names, soundcheck, ytmusic_search
+
+RESULTS = 5
+SEARCH_WAIT_MIN = 10   # the search broke: try the song again after this long
+SEARCH_TRIES = 5       # ... but a search that breaks this often (with internet) counts as "not found"
+# Not compared by sound: several songs in one video (its pieces need their own test first), and names
+# typed on a page, where downloads would make the click wait.
+_NO_SOUND = {"multisong", "chapters", "manual"}
 
 
-def _llm_assisted_search(s: Session, song: Song) -> dict | None:
-    """When a plain search fails, ask the LLM (if enabled) to turn the messy text
-    into a clean query, then re-search. No-op in pure_only mode."""
+def _options(s: Session) -> dict:
+    num = lambda key, default: int(float(get_setting(s, key, default) or default))  # noqa: E731
+    return {"on": get_setting(s, "sound_check", "true") == "true", "need": num("sound_points", "30"),
+            "jump": num("sound_points_jump", "15"), "try": num("sound_try_songs", "3")}
+
+
+def _search(title: str, artist: str | None) -> list[dict]:
+    """The full title, then without brackets and "feat.", then regular YouTube. Raises if it broke."""
+    found = ytmusic_search.search_top(title, artist, RESULTS)
+    short = re.sub(r"\b(feat|ft)\b.*", " ", re.sub(r"[(\[（【].*?[)\]）】]", " ", title), flags=re.IGNORECASE).strip()
+    if not found and short and short != title:
+        found = ytmusic_search.search_top(short, artist, RESULTS)
+    return found or ytmusic_search.youtube_top(title, artist, RESULTS)
+
+
+def pick(title: str, artist: str | None, results: list[dict], sound_path: str | None, opt: dict) -> dict:
+    """Choose among the search results. No database in here, so the slow part can't hold it up.
+    Returns {result | None, word, sound: lines_up|no|not_checked|none, others, points, parts, ...}."""
+    results = [{**r, "fits": names.fits(title, artist, r)} for r in results]
+    order = sorted(results, key=lambda r: not r["fits"])  # stable: the rest keeps YouTube Music's order
+    best, item = None, None
+    for r in order[:opt["try"]] if sound_path else ():
+        if (r.get("seconds") or 0) > soundcheck.SONG_MAX_S:
+            continue
+        path, why = soundcheck.download_song(r["videoId"])
+        if why:
+            r["failed"] = why
+            if why in (reasons.NO_INTERNET, reasons.BOT_CHECK):
+                break  # the next one would fail the same way
+            continue
+        try:
+            item = item or soundcheck.fingerprint(sound_path)
+            r["match"] = soundcheck.compare(item[0], soundcheck.fingerprint(path)[0], item[1], opt["need"], opt["jump"])
+            r["points"] = r["match"]["points"]
+        except Exception as e:  # a broken file: this one just isn't compared
+            r["failed"] = reasons.of(e)
+            continue
+        finally:
+            os.remove(path)
+        if r["points"] >= opt["need"]:
+            if not best or r["points"] > best["points"]:
+                best = r
+            if r["fits"]:
+                break  # name and sound agree. Otherwise look at all of them: the most points win.
+    chosen, word = best, "proven"
+    if not chosen:
+        # A regular YouTube upload is only taken when something speaks for it.
+        chosen = next((r for r in order if r["fits"] or r.get("source") != "youtube"), None)
+        word = "name_fits" if chosen and chosen["fits"] else "check"
+    state = "none" if not sound_path or not chosen else "lines_up" if best else "no" if "points" in chosen else "not_checked"
+    out = {"result": chosen, "word": word if chosen else None, "sound": state,
+           "failed": next((r["failed"] for r in order if r.get("failed")), None),
+           "others": [{k: r.get(k) for k in ("videoId", "title", "artist", "seconds", "source", "points") if r.get(k) is not None}
+                      for r in order if r is not chosen]}
+    if chosen:
+        out["found"] = {"title": chosen.get("title"), "artist": chosen.get("artist")}
+    if chosen and chosen.get("match"):
+        out.update(chosen["match"])
+    return out
+
+
+def _llm_query(s: Session, song: Song) -> tuple[str, str | None] | None:
+    """When a plain search finds nothing, ask the LLM (if enabled) to turn the messy text into a
+    clean query. No-op in pure_only mode."""
     from app.llm.resolver import llm_resolve
 
     cleaned = llm_resolve(s, "clean_query", {"text": song.title or ""}, difficulty=0.6)
-    if not cleaned or not cleaned.get("query"):
-        return None
-    res = client.search_song(cleaned["query"], cleaned.get("artist") or song.artist)
-    if res and cleaned.get("artist") and not song.artist:
-        song.artist = cleaned["artist"]
-    if res:
-        song.resolution_method = (song.resolution_method or "") + "+llm"
-    return res
+    return (cleaned["query"], cleaned.get("artist") or song.artist) if cleaned and cleaned.get("query") else None
 
 
-def match_song(s: Session, song: Song) -> bool:
-    """Resolve a song to a YT Music videoId + dedup check. Returns True on match."""
-    if song.ytmusic_video_id:
-        result = {"videoId": song.ytmusic_video_id}
-    else:
-        result = client.search_song(song.title or "", song.artist)
+def _item(s: Session, song: Song) -> int | None:
+    return s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song.id).order_by(LinkSong.link_id).limit(1))
+
+
+def _wait(s: Session, song: Song, link_id: int | None, error: Exception) -> str:
+    """The search broke. That says nothing about the song, so it waits (B43)."""
+    why = reasons.of(error)
+    tries = (json.loads(song.match_json).get("tries", 0) if song.match_json else 0) + (why != reasons.NO_INTERNET)
+    if link_id and why != reasons.NO_INTERNET:
+        record.add(s, link_id, "ytmusic", "failed", why, song=song.title)
+    if tries >= SEARCH_TRIES:
+        song.match_json, song.match_retry_at = None, None
+        return "unmatched"
+    song.match_json = json.dumps({"tries": tries})
+    song.match_retry_at = _now() + timedelta(minutes=SEARCH_WAIT_MIN)
+    return "waiting"
+
+
+def match_song(s: Session, song: Song) -> str:
+    """Find a song on YouTube Music + dedup check. Returns matched | unmatched | waiting | gone
+    (decided or removed while this was looking). A song that already has its video (picked by hand, a
+    YouTube Music link) only gets the dedup check. Flush changes to `song` before calling this: its
+    status and video are read again from the database after the slow part."""
+    if not song.ytmusic_video_id:
+        link_id, opt, query, llm = _item(s, song), _options(s), (song.title or "", song.artist), False
+        kept = sound.path_for(link_id) if link_id else None
+        # An "original" is another recording than the one playing: the sound would pick the remix.
+        compare = (opt["on"] and kept is not None and kept.exists() and song.role != "original"
+                   and (song.resolution_method or "").split("+")[0] not in _NO_SOUND)
+        try:
+            results = _search(*query)
+            if not results and (cleaned := _llm_query(s, song)):
+                query, llm = cleaned, True
+                results = _search(*query)
+        except Exception as e:
+            return _wait(s, song, link_id, e)
+        got = pick(*query, results, str(kept) if compare else None, opt)
+        s.refresh(song, ["status", "ytmusic_video_id"])  # comparing takes seconds: did something happen meanwhile?
+        if song.status != "resolved" or song.ytmusic_video_id:
+            return "gone"
+        song.match_retry_at = None
+        result = got.pop("result")
+        if link_id:
+            record.add(s, link_id, "ytmusic", "song" if result else "none", None if result else reasons.NO_ANSWER,
+                       song=song.title, video=result and result["videoId"], **{k: v for k, v in got.items() if k not in ("others", "found")})
         if not result:
-            result = _llm_assisted_search(s, song)  # escalate garbled/obscure text
-        if not result:
-            return False
-        song.ytmusic_video_id = result["videoId"]
-        song.ytmusic_url = f"https://music.youtube.com/watch?v={result['videoId']}"
-        if result.get("artist") and not song.artist:
-            song.artist = result["artist"]
+            song.match_word, song.match_json = None, None
+            return "unmatched"
+        song.match_word = got.pop("word")
+        song.match_json = json.dumps(got, ensure_ascii=False)
+        _set_video(song, result["videoId"])
+        if not song.artist:
+            song.artist = query[1] or result.get("artist")
+        if llm:
+            song.resolution_method = (song.resolution_method or "") + "+llm"
+    _flag_saved(s, song)
+    return "matched"
 
+
+def _set_video(song: Song, video_id: str) -> None:
+    song.ytmusic_video_id = video_id
+    song.ytmusic_url = f"https://music.youtube.com/watch?v={video_id}"
+
+
+def _flag_saved(s: Session, song: Song) -> None:
     for pl in client.playlists_containing_song(s, song):
         exists = s.scalar(
             select(SongPlaylist).where(
@@ -53,6 +179,33 @@ def match_song(s: Session, song: Song) -> bool:
         )
         if not exists:
             s.add(SongPlaylist(song_id=song.id, playlist_id=pl.id, status="already_present"))
+
+
+def info(song: Song) -> dict:
+    """What Review shows about the pick; {} for songs matched before this existed."""
+    return {"word": song.match_word, **json.loads(song.match_json or "{}")} if song.match_word else {}
+
+
+def swap(s: Session, song: Song, video_id: str) -> bool:
+    """The owner takes another of the results found for the same song. Only for an undecided song."""
+    data = json.loads(song.match_json or "{}")
+    new = next((r for r in data.get("others") or [] if r["videoId"] == video_id), None)
+    if not new or song.status != "resolved" or any(sp.status in _DECIDED for sp in song.playlists):
+        return False
+    old = {"videoId": song.ytmusic_video_id, **(data.get("found") or {"title": song.title, "artist": song.artist})}
+    for sp in list(song.playlists):
+        if sp.status == "already_present":
+            s.delete(sp)
+    s.flush()
+    song.match_word = "picked"
+    # Points and covered parts belonged to the old pick.
+    song.match_json = json.dumps({"sound": data.get("sound"), "was": old["videoId"],
+                                  "found": {"title": new.get("title"), "artist": new.get("artist")},
+                                  "others": [old] + [r for r in data["others"] if r is not new]}, ensure_ascii=False)
+    _set_video(song, video_id)
+    _flag_saved(s, song)
+    if link_id := _item(s, song):
+        record.add(s, link_id, "ytmusic", "song", song=song.title, video=video_id, word="picked", was=old["videoId"])
     return True
 
 
@@ -88,7 +241,6 @@ def recheck_duplicates(s: Session) -> int:
         flag(song_id, playlist_id)
 
     # 2) normalized title+artist matches (different upload of the same song) — opt-in
-    from app.db.session import get_setting
     if (get_setting(s, "dedup_match_mode", "videoid") or "videoid") != "videoid_name":
         return created
     name_idx: dict[str, set[int]] = {}
@@ -105,6 +257,11 @@ def recheck_duplicates(s: Session) -> int:
         for pid in name_idx.get(key, ()):
             flag(song.id, pid)
     return created
+
+
+def _forget(song: Song) -> None:
+    song.ytmusic_video_id = song.ytmusic_url = None
+    song.match_word = song.match_json = song.match_retry_at = None
 
 
 _DECIDED = ("added", "auto_added", "rejected", "confirmed")
@@ -132,8 +289,7 @@ def rematch_undecided(s: Session) -> int:
             if sp.status == "already_present":
                 s.delete(sp)
         song.status = "resolved"          # revive parked 'unmatched' ones
-        song.ytmusic_video_id = None
-        song.ytmusic_url = None
+        _forget(song)
         n += 1
         if n % 100 == 0:
             s.commit()
@@ -148,24 +304,26 @@ def retry_unmatched(s: Session) -> int:
     songs = s.scalars(select(Song).where(Song.status == "unmatched")).all()
     for song in songs:
         song.status = "resolved"
-        song.ytmusic_video_id = None
-        song.ytmusic_url = None
+        _forget(song)
     return len(songs)
 
 
-def match_pending(s: Session, limit: int = 100) -> dict[str, int]:
+def match_pending(s: Session, limit: int = 10) -> dict[str, int]:
+    """The newest first: something just sent shouldn't wait behind a big redo. Few at a time, because
+    comparing sound takes seconds per song and a pass blocks the "try again" buttons meanwhile."""
     songs = s.scalars(
         select(Song).where(
-            Song.status == "resolved", Song.ytmusic_video_id.is_(None)
-        ).limit(limit)
+            Song.status == "resolved", Song.ytmusic_video_id.is_(None),
+            or_(Song.match_retry_at.is_(None), Song.match_retry_at <= _now()),
+        ).order_by(Song.id.desc()).limit(limit)
     ).all()
-    counts = {"matched": 0, "unmatched": 0}
+    counts = {"matched": 0, "unmatched": 0, "waiting": 0, "gone": 0}
     for song in songs:
-        ok = match_song(s, song)
-        if not ok:
-            # No YT Music match found — park it so it isn't retried forever and
-            # doesn't show up half-ready in review. The Re-match button revives it.
+        how = match_song(s, song)
+        if how == "unmatched":
+            # Not on YouTube Music: parked, so it isn't searched forever and doesn't show up
+            # half-ready in Review. "Try the failed ones again" revives it.
             song.status = "unmatched"
-        counts["matched" if ok else "unmatched"] += 1
+        counts[how] += 1
         s.commit()  # release the write lock between songs (avoids web-request 500s)
     return counts

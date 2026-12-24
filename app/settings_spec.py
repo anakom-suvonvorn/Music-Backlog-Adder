@@ -40,6 +40,10 @@ SPEC: dict[str, tuple] = {
     # Setup
     "shazam_gap_s": ("number", 1.0, 60.0),
     "long_video_min": ("whole", 5, 180),
+    "sound_check": ("choice", BOOL),
+    "sound_points": ("whole", 15, 500),
+    "sound_points_jump": ("whole", 5, 500),
+    "sound_try_songs": ("whole", 1, 5),
     "dedup_match_mode": ("choice", ("videoid", "videoid_name")),
     "auto_add_enabled": ("choice", BOOL),
     "auto_add_threshold": ("number", 0.0, 1.0),

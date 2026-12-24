@@ -37,7 +37,7 @@ def run_one_pass(batch: int = 50) -> dict:
         if client.is_configured():
             try:
                 with get_session() as s:
-                    match_counts = match.match_pending(s, limit=batch)
+                    match_counts = match.match_pending(s)
             except Exception as e:  # auth/library not ready — skip quietly
                 match_counts = {"error": str(e)}
         result = {"resolve": counts, "match": match_counts}
@@ -69,7 +69,9 @@ def _loop(interval: float, batch: int) -> None:
                 _prune_sound()
             res = run_one_pass(batch)
             # If nothing was resolved this pass, idle longer.
-            did_work = sum(res["resolve"].values()) if res.get("resolve") else 0
+            matched = res.get("match") or {}
+            did_work = (sum(res["resolve"].values()) if res.get("resolve") else 0) \
+                or matched.get("matched", 0) or matched.get("unmatched", 0)
             _stop.wait(interval if did_work else interval * 4)
         except Exception:
             _log().exception("worker loop pass failed")  # was silently swallowed before

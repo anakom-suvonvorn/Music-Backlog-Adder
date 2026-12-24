@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-24 (D55)._
+_Last updated: 2026-12-24 (D56)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -405,3 +405,17 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 - Shazam pace is the setting `shazam_gap_s` (4, was a fixed 1). Slow answers double the wait (up to 8x); 3 missing in a row pause it for 10 min. A multi-song run waits twice, then stops with a message instead of storing an empty result; unanswered pieces don't count in the auto guard.
 - `long_video_min` (30) is the one limit for downloading sound and predicting song changes (was 30 and 10 min).
 **Why 4 s:** the normal finder's real pace was 3-4 s for hours, and the 284-video harvest ran at 4 s.
+
+## D56. The YouTube Music pick is proven by comparing sound (2026-12-24)
+**Context:** the first search result was simply taken, with nothing to say how sure that was. Step 2 of `PLAN_SINGLE_SONG_REWORK.md`; the guide's `plan-sound.html` explains the idea.
+**Decision:**
+- Search finds, names sort (`ytmusic/names.py`, all scripts), sound decides (`ytmusic/soundcheck.py`): up to 3 results are downloaded and compared with the item's kept sound. 30+ points lining up = same recording. Name and sound agree -> stop; otherwise the most points win.
+- `songs.match_word`: proven / name_fits / check / picked; `match_json`: points, which parts of the item it covers (step 4 needs that), the other results. Empty = matched before this; nothing old is redone on its own.
+- Not lining up is never "wrong". Review shows the word; only an unproven pick lists the other results, "Use this one" swaps the video and keeps the song (`POST /review/swap`).
+- Not compared: several-song videos (multi-song finder, chapters), typed names, and "original" siblings (the sound would pick the remix).
+- A regular YouTube upload is only taken when its name or sound fits.
+- Matching goes newest first, 10 songs a pass. The backends' own `search_song` is gone: everything searches through `ytmusic_search`.
+- Settings: `sound_check`, `sound_try_songs` (3), `sound_points` (30), `sound_points_jump` (15).
+- The by-name playlist key keeps every script (`names.clean`); all keys are made again once (`norm_key_version`).
+**Tested on judged songs:** accepted ones, 28 of 32 proven, 4 not lined up, never a worse pick; ones rejected as wrong, 1 of 8 proven, and that was another version than the rejected one. The labelled videos give exactly the tested numbers (55 of 55).
+**Tradeoff:** 10-20 s per song on the weak laptop, about 2 MB per compared result.

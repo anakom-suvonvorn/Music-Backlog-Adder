@@ -154,7 +154,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 | Picker | `app/picker.py` |
 | Suggestions (learning) | `app/suggest.py` |
 | Worker | `app/workers.py` (loop, pass lock, kick, cache refresh, verify) |
-| YT Music | `app/ytmusic/client.py` (orchestration, health), `app/ytmusic/backends/*`, `app/ytmusic/match.py`, `app/ytmusic/{ytmusic_search,ytdlp_search}.py`, `app/ytmusic/oauth_setup.py` |
+| YT Music | `app/ytmusic/client.py` (orchestration, health), `app/ytmusic/backends/*`, `app/ytmusic/match.py` (the pick), `app/ytmusic/soundcheck.py` (same recording?), `app/ytmusic/names.py`, `app/ytmusic/{ytmusic_search,ytdlp_search}.py`, `app/ytmusic/oauth_setup.py` |
 | LLM | `app/llm/{resolver,prompts,local_ollama,api_anthropic}.py` |
 | Multi-song | `app/multisong/{pipeline,tools,media,llm_combine}.py` |
 | Multi-song detector | `app/multisong/detector/{features,signals,model,caption,gaps,service,screener}.py`, `scripts/gap_train.py`, `data/detector/model/`, `data/detector/caption/`, `data/detector/gap_model/` (gitignored) |
@@ -175,7 +175,7 @@ Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `s
 - **`source_files`** — the import files (name, kind, path, last_imported_at).
 - **`raw_mentions`** — one row per occurrence; `content_hash` (unique) = dedup fingerprint; `link_id`.
 - **`links`** — deduped unique items; `dedup_key` (unique), `kind`, `times_mentioned`, `fetch_status` (pending/fetched/needs_manual/failed/not_music/ignored), `metadata_json`, `max_effort_tried`, `resolution_exhausted`, snooze fields, `user_note`.
-- **`songs`** — resolved tracks; `title/artist/album/context`, `ytmusic_video_id/url`, `confidence`, `resolution_method`, `status` (resolved/rejected/unmatched/discarded/superseded/needs_manual…), `role` (detected/original), `variant_of`.
+- **`songs`** — resolved tracks; `title/artist/album/context`, `ytmusic_video_id/url`, `confidence`, `resolution_method`, `status` (resolved/rejected/unmatched/discarded/superseded/needs_manual…), `role` (detected/original), `variant_of`, `match_word` (proven/name_fits/check/picked) + `match_json` (points, covered parts, other results), `match_retry_at`.
 - **`link_songs`** — M:N link↔song.
 - **`playlists`** — YT playlists; `ytmusic_playlist_id`, `name`, `is_selected`, `total_tracks`, `track_cache_updated_at`.
 - **`playlist_track_cache`** — snapshot of real playlist contents for dedup; `video_id`, `title`, `artist`, indexed `norm_key`. Unique (playlist_id, video_id).

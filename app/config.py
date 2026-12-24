@@ -91,6 +91,10 @@ DEFAULT_SETTINGS = {
     "ig_strategy": "fingerprint_caption",   # fingerprint_caption | max_scrape
     "shazam_gap_s": "4",                    # seconds between two Shazam calls (4 has held up for hours)
     "long_video_min": "30",                 # song-change prediction and sound download: at most this long
+    "sound_check": "true",                  # compare the item's sound with the YouTube Music results
+    "sound_points": "30",                   # this many points line up = same recording (wrong ones: 14 at most)
+    "sound_points_jump": "15",              # enough to find a proven song again after a jump inside it
+    "sound_try_songs": "3",                 # at most this many results are downloaded and compared
     "keep_sound": "all",                    # all | 30days (after the item is finished)
     "auto_add_enabled": "false",
     "auto_add_threshold": "0.9",            # min confidence to auto-add

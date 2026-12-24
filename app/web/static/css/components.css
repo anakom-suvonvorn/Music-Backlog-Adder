@@ -650,3 +650,11 @@ label.check input { width: auto; margin: 0; flex: none; }
 
 /* An item's number, "#580" (_ui/item.html item_no): quiet, mono, never wraps. */
 .item-no { font: 500 0.75rem "JetBrains Mono", monospace; color: var(--muted); white-space: nowrap; flex: none; }
+
+/* How sure the YouTube Music pick is, and the other results (Review) */
+.match-note { margin: 0.5rem 0; }
+.match-note .saved-line { margin: 0; }
+.match-note p { margin: 0.25rem 0 0; }
+.match-note .others > summary { cursor: pointer; color: var(--muted); margin-top: 0.4rem; font-size: 0.875rem; }
+.match-note .other { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+.match-note .other p { margin: 0 0 0.4rem; overflow-wrap: anywhere; }

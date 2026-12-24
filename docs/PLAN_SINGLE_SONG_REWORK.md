@@ -54,7 +54,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
 - **Judged reels** (`labels_ig.py`, `labels_read.py`; all read, 167 answered, Instagram never objected): of 99 accepted ones 44 have a label (44%), **43 of 44 are the accepted song** (two only by reading: "Hida Tanhou" = Visit to Hida, 青空のラプソディ = Rhapsody of Blue Sky); #2021 differs (label "Samba Sambo", Shazam "Hot Wings" twice, accepted). Of 62 "multiple" reels only 3 have one (#4453 #4629 #672), each naming ONE of the songs. So a label is nearly always right and also hints at a single song, but can hide a second one. #135 (rejected as wrong song): label "Feels (Sped up)".
 - **Instagram's audio link works** (tried on #3356): the whole song (3:02) and a 30 s preview, no login, runs out after ~5 days, so fetch a fresh one when needed. Use: a play button in Review for photo posts, starting at the part the post uses. Don't store the songs.
 
-## The YouTube Music part, step by step (new design, tested 2026-12-23, NOT built)
+## The YouTube Music part, step by step (tested 2026-12-23, BUILT 2026-12-24, D56)
 Any language: no translating, no per-language rules. Three helpers: search finds, text sorts, **sound decides**.
 **Sound check** = compare the item's OWN sound with the YouTube Music song directly, no Shazam (`data/single_song_test/direct.py`): loud points in both, paired up, count how many line up at one shift. Searches the whole song. 30 or more = same recording. ~2 MB download + 2-3 s of work per song.
 1. **In:** title, artist, where the name came from, the item's kept audio (photo post: Instagram's song link).
@@ -103,7 +103,8 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 
 ## Build order
 1. **BUILT 2026-12-24 (D55):** record + version + failed state + keeping the audio + settings (`shazam_gap_s`, `long_video_min`, `keep_sound`).
-2. Posts from Instagram's label.
+2. **BUILT 2026-12-24 (D56):** the YouTube Music part with the sound check, its word and other results in Review.
+   Then posts from Instagram's label (the guide's `plan-overview.html#order` is the order the owner approved).
 3. Steps 1-4 for reels and YouTube.
 4. Steps 5-7: text clues, YouTube Music check, YouTube Music links, words instead of %. Remove the remix part, the caption "by"/dash rule, the "tiers".
 5. Manual bin: "what was tried", and a retry that does something new.

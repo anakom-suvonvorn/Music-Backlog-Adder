@@ -207,6 +207,28 @@ if (D) {
     addEventListener("pageshow", (ev) => { if (ev.persisted) { clearTimeout(show); clearInterval(poll); ov.hidden = true; } }, { once: true });
   }
 
+  // ---- Another version of the same song, from the results found for it ----------------------
+  document.addEventListener("click", async (e) => {
+    const b = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-swap]"));
+    const note = /** @type {HTMLElement | null} */ (b?.closest(".match-note"));
+    if (!b || !note) return;
+    b.disabled = true;
+    try {
+      const d = await post("/review/swap", { song_id: note.dataset.song || "", video_id: b.dataset.swap || "" });
+      const old = $(`yt-player[data-main="${note.dataset.song}"]`), now = document.createElement("yt-player");
+      now.setAttribute("video", d.video);
+      now.dataset.main = note.dataset.song;
+      old?.replaceWith(now);
+      const name = b.closest(".other")?.querySelector("p")?.textContent?.trim();
+      note.innerHTML = `<div class="saved-line"><i class="dot good"></i><span>You picked this version</span></div>`
+        + `<p class="muted small">On YouTube Music: ${esc(name)}</p>`
+        + (d.already_in.length ? `<p class="good-text small">Already in: ${esc(d.already_in.join(", "))}</p>` : "");
+    } catch (err) {
+      b.disabled = false;
+      b.insertAdjacentHTML("afterend", ` <span class="bad-text small">${esc(/** @type {Error} */ (err).message)}</span>`);
+    }
+  });
+
   // ---- Search YouTube Music + YouTube -------------------------------------------------------
   /** @param {string} q */
   async function search(q) {

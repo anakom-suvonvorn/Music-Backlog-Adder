@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-24 (B42)._
+_Last updated: 2026-12-24 (B43)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -300,3 +300,11 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Fix:** D55: `ig_fetch.hear` answers song / none / failed; failed ones wait and are tried again.
 **Verification:** 36 checks on a database copy with faked answers, plus one real reel (same song as accepted) and one real photo post.
 **Lesson:** a function that turns errors into "nothing found" makes an outage look like data.
+
+## B43. A broken YouTube Music search counted as "not on YouTube Music"
+**Symptoms:** a song whose search failed (no internet, an error) was parked as `unmatched` for good.
+**Root cause:** `search_top` turned every exception into an empty list, the same mistake as B42.
+**Fix:** D56: the search raises; the song waits 10 min and is tried again. Without internet that doesn't count; broken 5 times otherwise -> not found.
+**Also found while testing:** YouTube refuses about one song download in four at random (HTTP 403) and gives the same song a moment later. `download_song` tries 4 times with a fresh address; before that, 4 of 45 songs were left uncompared.
+**Verification:** 29 checks on a database copy (search broken, no internet, decided meanwhile, swap, settings), real searches and downloads for 40 judged songs.
+**Lesson:** when testing a helper that hides errors, look for its siblings.

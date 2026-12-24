@@ -93,12 +93,6 @@ class DataApiBackend:
         return "quotaExceeded" in str(e) or "dailyLimitExceeded" in str(e)
 
     # --- ops --------------------------------------------------------------
-    def search_song(self, query: str, artist: str | None = None) -> dict | None:
-        # Use free unauthenticated YT Music search (proper song version, no quota)
-        # instead of the Data API's 100-unit video search.
-        from app.ytmusic import ytmusic_search
-        return ytmusic_search.search(query, artist)
-
     def list_library_playlists(self) -> list[dict]:
         out, token = [], None
         while True:

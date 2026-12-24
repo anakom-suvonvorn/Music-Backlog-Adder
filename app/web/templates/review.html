@@ -17,6 +17,26 @@
 <span class="mono muted sure">{{ song.resolution_method|method }}{% if song.resolution_method != "manual" %} · {{ "%.0f"|format((song.confidence or 0) * 100) }}% sure{% endif %}</span>
 {%- endmacro %}
 
+{# How sure the YouTube Music pick is (ytmusic/match.py). Only an unproven one gets the other results. #}
+{% macro match_note(item) -%}
+{% set m = item.match %}{% if m %}
+<div class="match-note" data-song="{{ item.song.id }}">
+  <div class="saved-line"><i class="dot {{ 'good' if m.word in ('proven', 'picked') else 'warn' if m.sound == 'no' }}"></i>
+    {%- if m.word == "proven" %}<span class="good-text">Same sound as in the item</span>
+    {%- elif m.word == "picked" %}<span>You picked this version</span>
+    {%- elif m.word == "name_fits" %}<span>{{ "Name fits, but the sound doesn't line up" if m.sound == "no" else "Name fits, sound not compared" }}</span>
+    {%- elif m.sound == "no" %}<span class="warn-text">Check this one</span> <span class="muted">neither the name nor the sound fits</span>
+    {%- else %}<span>The name is written differently, sound not compared</span>{% endif %}</div>
+  {% if m.word != "proven" %}
+  {% if m.found %}<p class="muted small">On YouTube Music: <span class="found">{{ m.found.title }}{% if m.found.artist %} · {{ m.found.artist }}{% endif %}</span></p>{% endif %}
+  {% if m.others %}<details class="others"><summary>Other results ({{ m.others|length }})</summary>
+    {% for r in m.others %}<div class="other"><p><b>{{ r.title }}</b>{% if r.artist %} <span class="muted">{{ r.artist }}</span>{% endif %}{% if r.source == "youtube" %} <span class="chip">YouTube</span>{% endif %}</p>
+      <yt-player video="{{ r.videoId }}"></yt-player>
+      <button type="button" class="sm" data-swap="{{ r.videoId }}">Use this one</button></div>{% endfor %}
+  </details>{% endif %}{% endif %}
+</div>{% endif %}
+{%- endmacro %}
+
 {% macro saved_line(item, label="Already in") -%}
 {% if item.saved_in %}<div class="saved-line"><i class="dot good"></i><span class="good-text">{{ label }}</span>
   {% for pl in item.saved_in %}<span class="chip">{{ pl.name }}</span>{% endfor %}<span class="muted">(stays there)</span></div>{% endif %}
@@ -145,7 +165,8 @@
       <h3 class="over">{{ "Original version" if song.role == "original" else "Detected song" }}</h3>
       <p class="song-head"><span class="song-title">{{ song.title }}</span>{% if song.artist %} <span class="song-artist">{{ song.artist }}</span>{% endif %}</p>
       {{ sure(song) }}
-      {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}"></yt-player>{% endif %}
+      {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}" data-main="{{ song.id }}"></yt-player>{% endif %}
+      {{ match_note(item) }}
       {% if in_later %}<p class="muted small">This item is in Do later: saving a song from it (add, like or confirm) takes it out of the bin; rejecting doesn't.</p>{% endif %}
 
       {% if not have_playlists %}
@@ -242,7 +263,8 @@
           <label class="btn sm undo" for="rej{{ song.id }}">Undo</label>
         </div>
         <div class="song-body">
-          {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}"></yt-player>{% endif %}
+          {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}" data-main="{{ song.id }}"></yt-player>{% endif %}
+          {{ match_note(item) }}
           {{ saved_line(item) }}
           {% if have_playlists and ytm_ok %}{{ pl_chips("add_" ~ song.id, item.ranked_playlists, "Add to more:" if item.saved_in else "Add to:") }}
           {% elif not have_playlists %}<p class="muted small">Choose your playlists in <a href="/setup#playlists">Setup</a> to add songs.</p>{% endif %}

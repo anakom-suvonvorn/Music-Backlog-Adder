@@ -7,7 +7,6 @@ adds consume meaningful quota (~200/day).
 """
 from __future__ import annotations
 
-from app.ytmusic import ytmusic_search
 from app.ytmusic.backends.dataapi import DataApiBackend
 
 
@@ -22,9 +21,6 @@ class HybridBackend:
 
     def health_check(self) -> bool:
         return self._data.health_check()
-
-    def search_song(self, query: str, artist: str | None = None) -> dict | None:
-        return ytmusic_search.search(query, artist)
 
     def list_library_playlists(self) -> list[dict]:
         return self._data.list_library_playlists()

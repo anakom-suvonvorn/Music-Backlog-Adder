@@ -42,12 +42,25 @@
     <path class="wire" d="M670 32H718"/><path class="wire" d="M670 50Q695 100 718 100"/>
   </svg>
   </div>
-  <figcaption>Every backend offers the same small set of actions, so switching on the Setup page changes nothing else. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
+  <figcaption>Every backend offers the same small set of actions, so switching on the Setup page changes nothing else. <span class="badge-hand">Hand-drawn, checked against the code 2026-12-24</span></figcaption>
 </figure>
 <div class="callout story"><b>Why "hybrid" exists (B2, D3)</b><p>The first version logged in with browser cookies. It worked once, then logged out within hours: Google rotates two of those cookies constantly (and an early bug threw them away). The official API's login lasts far longer, but its search costs 100 quota points a time, which would allow only about 100 searches a day. Hybrid takes the best of both: free unofficial search, official everything else.</p></div>
 
-<h2 id="search"><span class="names">ytmusic/match.py · match_song · ytmusic_search.search</span>Finding the song: search</h2>
-<p>For each newly resolved song, the worker searches YouTube Music for "title artist" with the <b>songs</b> filter, which returns the official audio track rather than a fan upload or a music video. The top hit's <span class="t" data-t="videoid">videoId</span> is stored on the song (<a href="history.html#D4">D4</a>). No hit at all: the song is parked as <code>unmatched</code> and never shown half-ready in review; Setup has a "Retry unmatched" button.</p>
+<h2 id="search"><span class="names">ytmusic/match.py · match_song · ytmusic_search.search_top</span>Finding the song: search</h2>
+<p>For each newly found song, the worker searches YouTube Music with the <b>songs</b> filter, which returns the official audio rather than a fan upload. Then two helpers choose among the first 5 results (<a href="history.html#D56">D56</a>):</p>
+<ol>
+  <li><b>The name sorts.</b> Results where title, artist and version (remix, live...) fit go first. It works in every script and never says "wrong", because many right songs are written differently on YouTube Music.</li>
+  <li><b>The sound decides.</b> Up to 3 results are downloaded and compared with the item's own kept sound. If 30 or more sound points line up, it's the same recording. If name and sound agree, it stops there. <a href="plan-sound.html">How comparing works</a>.</li>
+</ol>
+<div class="tablewrap"><table>
+  <tr><th>Review says</th><th>It means</th></tr>
+  <tr><td><b>Same sound as in the item</b></td><td>Proven. The other results aren't shown.</td></tr>
+  <tr><td><b>Name fits, but the sound doesn't line up</b></td><td>Often still right: sped up, live, a cover, or loud talking.</td></tr>
+  <tr><td><b>Name fits</b> or <b>is written differently</b>, <b>sound not compared</b></td><td>No kept sound, a typed name, or a video with several songs.</td></tr>
+  <tr><td><b>Check this one</b></td><td>The sound was compared too, and neither fits. It's just the first result.</td></tr>
+</table></div>
+<p>For the last three you can open "Other results", listen, and press "Use this one". The song stays, only its video changes. The numbers behind this are settings (Setup, Finding songs).</p>
+<p>No result at all: the song is parked as <code>unmatched</code> and never shown half-ready in Review; Setup has a button to try those again. A search that <b>broke</b> is something else: the song waits 10 minutes and is tried again (<a href="history.html#B43">B43</a>).</p>
 <p>When you search by hand in review, you get the top 5 YouTube Music songs <b>and</b> the top 5 regular YouTube videos (through yt-dlp), because some songs only exist as videos, and a playlist can hold either.</p>
 
 <h2 id="auth"><span class="names">app/ytmusic/oauth_setup.py · dataapi_token.json · /setup/oauth/start · /poll</span>Logging in, and why it expires weekly</h2>

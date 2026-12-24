@@ -97,6 +97,7 @@ def build_card(s: Session, link: Link) -> dict:
     # Show every matched, still-resolved song (already-in songs are shown WITH their
     # playlists marked so you can confirm-to-clear). In "skip" mode the user doesn't
     # want already-in songs shown at all, so drop those.
+    from app.ytmusic import match
     behavior = get_setting(s, "already_in_behavior", "confirm") or "confirm"
     songs = [ls.song for ls in link.link_songs
              if ls.song.status == "resolved" and ls.song.ytmusic_video_id]
@@ -142,6 +143,7 @@ def build_card(s: Session, link: Link) -> dict:
                 "saved_in": sorted((s.get(Playlist, pid) for pid in saved_ids), key=lambda p: p.name.lower()),
                 "liked": lm_id is not None and lm_id in (already_ids | done_ids),
                 "yt_embed_id": song.ytmusic_video_id,
+                "match": match.info(song),
             }
         )
     sources = sorted({m.source_file.name for m in link.mentions})

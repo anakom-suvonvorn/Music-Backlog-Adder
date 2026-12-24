@@ -50,6 +50,8 @@ def get_session() -> Iterator[Session]:
 
 # New columns added after the first DB was created; applied to existing DBs on
 # startup (SQLite ALTER TABLE ADD COLUMN; ignored if already present).
+NORM_KEY_VERSION = "2"  # 2: letters of every script count (names.clean)
+
 _MIGRATIONS = [
     "ALTER TABLE playlists ADD COLUMN total_tracks INTEGER",
     "ALTER TABLE songs ADD COLUMN role VARCHAR(16) DEFAULT 'detected'",
@@ -67,6 +69,9 @@ _MIGRATIONS = [
     "ALTER TABLE links ADD COLUMN stop_reason VARCHAR(32)",
     "ALTER TABLE links ADD COLUMN retry_at DATETIME",
     "ALTER TABLE links ADD COLUMN fail_tries INTEGER",
+    "ALTER TABLE songs ADD COLUMN match_word VARCHAR(16)",
+    "ALTER TABLE songs ADD COLUMN match_json TEXT",
+    "ALTER TABLE songs ADD COLUMN match_retry_at DATETIME",
 ]
 
 
@@ -91,11 +96,16 @@ def init_db() -> None:
 
 
 def _backfill_norm_keys(s: Session) -> None:
-    """Populate PlaylistTrackCache.norm_key for any rows missing it (one-time)."""
+    """Populate PlaylistTrackCache.norm_key for any rows missing it, and all of them once after the
+    way it's made changed (NORM_KEY_VERSION): old and new keys can't be compared."""
     from app.db.models import PlaylistTrackCache
     from app.ytmusic.client import norm_key_for
-    rows = s.scalars(select(PlaylistTrackCache).where(
-        PlaylistTrackCache.norm_key.is_(None))).all()
+    q = select(PlaylistTrackCache)
+    if get_setting(s, "norm_key_version") == NORM_KEY_VERSION:
+        q = q.where(PlaylistTrackCache.norm_key.is_(None))
+    else:
+        set_setting(s, "norm_key_version", NORM_KEY_VERSION)
+    rows = s.scalars(q).all()
     for r in rows:
         r.norm_key = norm_key_for(r.title, r.artist)
 

@@ -156,6 +156,21 @@ def review_like_status(vids: str):
     return JSONResponse({"ratings": client.get_ratings(ids)})
 
 
+@router.post("/review/swap")
+def review_swap(song_id: int = Form(...), video_id: str = Form(...)):
+    """Take another of the YouTube Music results found for the same song. Only used in the background
+    (ui.js post), so ticks and notes on the page stay."""
+    from fastapi.responses import JSONResponse
+    from app.ytmusic import match
+    with get_session() as s:
+        song = s.get(Song, song_id)
+        if not song or not match.swap(s, song, video_id):
+            return JSONResponse({"error": "This song was changed meanwhile. Reload the page."}, status_code=409)
+        s.flush()
+        in_pl = [p.name for p in client.playlists_containing_song(s, song)]
+        return JSONResponse({"video": song.ytmusic_video_id, "already_in": in_pl})
+
+
 @router.post("/review/manual-replace")
 def review_manual_replace(link_id: int = Form(...), video_id: str = Form(default=""),
                           title: str = Form(...), artist: str = Form(default=""),

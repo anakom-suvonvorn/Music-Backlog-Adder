@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Playlist, PlaylistTrackCache, SuggestionStat
 from app.db.session import get_session, get_setting
+from app.ytmusic import names
 from app.ytmusic.backends.base import Backend, YTMusicNotConfigured
 
 _backend: Backend | None = None
@@ -142,10 +143,6 @@ def backend_status() -> dict:
 
 # --- Search ---------------------------------------------------------------
 
-def search_song(query: str, artist: str | None = None) -> dict | None:
-    return get_backend().search_song(query, artist)
-
-
 def search_top(query: str, artist: str | None = None, n: int = 5) -> list[dict]:
     """Top-N YT Music song matches (for the manual live-search picker). Uses the shared
     unauthenticated search so it works regardless of the active backend/auth."""
@@ -157,30 +154,12 @@ def search_top(query: str, artist: str | None = None, n: int = 5) -> list[dict]:
 
 
 def youtube_search_top(query: str, artist: str | None = None, n: int = 5) -> list[dict]:
-    """Top-N REGULAR YouTube results (via yt-dlp) for songs that have no YouTube Music
-    version. Returns [{videoId,title,artist(channel),source:'youtube'}]. A YT Music
-    playlist can hold regular YouTube videos, so these are addable too."""
+    """Top-N REGULAR YouTube results for the manual picker (songs without a YT Music version)."""
+    from app.ytmusic import ytmusic_search
     try:
-        from yt_dlp import YoutubeDL
+        return ytmusic_search.youtube_top(query, artist, n)
     except Exception:
         return []
-    q = f"{artist} {query}" if artist else query
-    opts = {"quiet": True, "no_warnings": True, "extract_flat": True,
-            "skip_download": True, "noplaylist": True}
-    try:
-        with YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(f"ytsearch{n}:{q}", download=False)
-    except Exception:
-        return []
-    out = []
-    for e in (info.get("entries") or []):
-        vid = e.get("id")
-        if not vid:
-            continue
-        out.append({"videoId": vid, "title": e.get("title"),
-                    "artist": e.get("uploader") or e.get("channel"),
-                    "source": "youtube"})
-    return out
 
 
 # --- Playlists + cache ----------------------------------------------------
@@ -239,19 +218,14 @@ def playlists_containing(s: Session, video_id: str) -> list[Playlist]:
     return [r[0] for r in rows]
 
 
-def _norm(text: str | None) -> str:
-    """Lowercase, drop non-alphanumeric (keep spaces), collapse whitespace."""
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", (text or "").lower())).strip()
-
-
 def norm_key_for(title: str | None, artist: str | None) -> str | None:
     """The dedup key: '<norm title>|<norm primary artist>'. None if title missing."""
-    nt = _norm(title)
+    nt = names.clean(title)
     if not nt:
         return None
     # Use only the first artist (before a comma/&/feat) so "TUYU" matches "TUYU, x".
     first_artist = re.split(r"[,&]| feat| ft", (artist or ""), maxsplit=1)[0]
-    return f"{nt}|{_norm(first_artist)}"
+    return f"{nt}|{names.clean(first_artist)}"
 
 
 def playlists_containing_song(s: Session, song) -> list[Playlist]:

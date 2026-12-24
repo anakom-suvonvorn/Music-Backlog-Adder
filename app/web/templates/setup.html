@@ -180,9 +180,17 @@
     <div class="progress-box" id="matchProgress" aria-live="polite"><span class="muted small">Loading…</span></div>
     <div class="row">
       <form method="post" action="/setup/retry-unmatched#finding"><button id="retryUnmatched">Try the failed ones again</button></form>
-      <form method="post" action="/setup/rematch#finding" data-confirm="Look up every undecided song on YouTube Music again, including ones already found?">
+      <form method="post" action="/setup/rematch#finding" data-confirm="Look up every undecided song on YouTube Music again, including ones already found? Songs whose sound is kept are compared by sound, about 10 to 20 seconds each, so this can take hours.">
         <button class="link text-link">Redo all undecided songs…</button></form>
     </div>
+  </div>
+
+  <div class="panel">
+    <h2>Comparing the sound</h2>
+    {% call row("Compare with the item's own sound", "Downloads the first results (about 2 MB each) and checks whether it's the same recording. Off: only names are compared.") %}{{ toggle("sound_check", settings.sound_check == "true") }}{% endcall %}
+    {% call row("Results to compare, at most", "It stops at the first one where name and sound agree.") %}{{ num("sound_try_songs", settings.sound_try_songs, "1", 1, 5) }}{% endcall %}
+    {% call row("Points for \"same recording\"", "How many sound points must line up. In the tests, wrong songs reached 14 at most and right ones usually hundreds.") %}{{ num("sound_points", settings.sound_points, "1", 15, 500) }}{% endcall %}
+    {% call row("Points after a jump", "For edits that jump inside a song: enough to find the proven song again further on.") %}{{ num("sound_points_jump", settings.sound_points_jump, "1", 5, 500) }}{% endcall %}
   </div>
 
   <div class="panel">

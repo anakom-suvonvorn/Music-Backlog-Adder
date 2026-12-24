@@ -85,9 +85,9 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
 
 ## 6. Data flow: match to YouTube Music (`app/ytmusic/match.py`)
 
-- `match_pending(s, limit)` picks resolved songs with no `ytmusic_video_id`, runs `match_song`, commits per song; unmatched songs are parked as `status='unmatched'`.
-- `match_song(s, song)`:
-  1. If no videoId: **search** (`client.search_song` → unauthenticated `ytmusicapi`, `filter='songs'` → the proper YT Music *song* version). Store videoId/url. LLM-assisted query cleanup only if enabled and plain search fails.
+- `match_pending(s, limit=10)` picks resolved songs with no `ytmusic_video_id` (newest first, not before `match_retry_at`), runs `match_song`, commits per song; not found -> `status='unmatched'`.
+- `match_song(s, song)` -> matched / unmatched / waiting / gone (D56):
+  1. If no videoId: **search** (`ytmusic_search.search_top`, no login, songs first; then without brackets/feat.; then regular YouTube). A search that breaks -> waiting (B43). LLM query cleanup only if enabled and nothing was found. Then `pick()`: results whose name fits go first (`names.fits`), up to 3 are downloaded and compared with the item's kept sound (`soundcheck`). All slow work happens before anything is written; the song's status is read again after it. Stores `match_word` + `match_json` and an `item_steps` row.
   2. **Dedup:** `client.playlists_containing_song(s, song)` → selected playlists that already contain it (by exact videoId always; by normalized `title|artist` key when `dedup_match_mode='videoid_name'`). Create `already_present` `SongPlaylist` rows.
 - `recheck_duplicates(s)` re-flags all matched songs against the current cache (videoId + optional name). Runs after a cache refresh.
 
@@ -161,7 +161,7 @@ Long work runs in a daemon thread and reports progress into a module-level dict;
 
 ## 11. Dedup ("already have") logic
 
-- `playlist_track_cache` mirrors real playlist contents (refreshed from YT). Each row has `norm_key = norm(title)|norm(first-artist)` (indexed).
+- `playlist_track_cache` mirrors real playlist contents (refreshed from YT). Each row has `norm_key = names.clean(title)|names.clean(first artist)` (indexed; every script kept, remade once when `norm_key_version` changes).
 - `client.playlists_containing_song(s, song)`: exact videoId always; norm_key only when `dedup_match_mode='videoid_name'`.
 - **Cross-language caveat:** a track cached under its Japanese title won't name-match an English detection — those dedup by **videoId** (search reliably returns the same videoId).
 - `add_song_to_playlists` writes a cache row on a successful add so a later duplicate is caught without a full re-cache. It also immediately flags the just-added track's still-pending **twins** (other resolved songs, same videoId — plus norm_key in `videoid_name` mode) as `already_present` in the added playlists (`review._flag_added_twins`), so a song saved multiple times in the backlog doesn't linger in review until a manual refresh (B18).
