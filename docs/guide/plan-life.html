@@ -40,10 +40,13 @@
 </figure>
 
 <h2 id="retry">Waiting and retrying by itself</h2>
+<p><b>The reason is always saved</b>, and shown in the Manual bin. Today it never is, so nobody can tell a deleted reel from a lost connection. (What the failures really were: <a href="plan-tests.html#why">test 10</a>.)</p>
 <p>The most important rule: <b>"it broke" is never "there's no song"</b>. Today a failed Shazam call and a failed search both end up as "nothing found".</p>
 <div class="tablewrap"><table><thead><tr><th>What went wrong</th><th>What the app does</th><th>Does it use up a try?</th></tr></thead><tbody>
   <tr><td>No internet</td><td>Everything stops, checks again every 10 minutes</td><td>No</td></tr>
   <tr><td>Shazam goes quiet or refuses</td><td>The same piece again after 1 and 2 minutes, then listening pauses for 10 minutes. Items that don't need Shazam go on</td><td>No</td></tr>
+  <tr><td>YouTube asks "prove you're not a bot"</td><td>YouTube downloads pause for an hour. The title and label steps go on</td><td>No</td></tr>
+  <tr><td>A post without a video</td><td>Not a failure: it goes by its song label</td><td>No</td></tr>
   <tr><td>YouTube Music search is down</td><td>The song is known, only its match waits. Every 10 minutes</td><td>No</td></tr>
   <tr><td>Instagram login expired, or Instagram objects</td><td>All Instagram items stop at once, and a notice asks for new cookies. YouTube and text go on</td><td>No</td></tr>
   <tr><td>This one item won't open</td><td>Again after 1 hour, 6 hours and 1 day. Then: Manual bin, "Couldn't open"</td><td>Yes, 3 tries</td></tr>

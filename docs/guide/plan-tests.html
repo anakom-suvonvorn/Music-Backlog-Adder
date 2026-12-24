@@ -34,7 +34,9 @@
   <tr><td><a href="#names">5 · Comparing names</a></td><td>42 of 54 fit</td><td>Names only sort, they never reject</td><td>Fair</td></tr>
   <tr><td><a href="#sound">6 · Comparing the sound</a></td><td>504 wrong pairs, none above 14 points</td><td>The sound decides, limit 30</td><td>Good</td></tr>
   <tr><td><a href="#shazam">7 · Shazam's own song ID</a></td><td>Never changed a pick on 47 songs</td><td>Left out</td><td>Good</td></tr>
-  <tr><td><a href="#cover">8 · How much the song covers</a></td><td>35 of 37 "multiple" noticed, 2 of 34 false alarms</td><td>Replaces the second Shazam listen</td><td>Fair</td></tr>
+  <tr><td><a href="#cover">8 · How much the song covers</a></td><td>35 of 37 "multiple" noticed, 2 of 34 false alarms</td><td>Replaces the second Shazam listen</td><td>Good, since test 9</td></tr>
+  <tr><td><a href="#marks">9 · Against your own labels</a></td><td>74 of 74 with several songs noticed, 11 of 86 false alarms</td><td>Look for the same song again after a jump; 10 s stays</td><td>Good</td></tr>
+  <tr><td><a href="#why">10 · Why things fail</a></td><td>22 of 25 reels are gone; 11 of 15 posts are fine and have a label</td><td>Always save the reason; posts get solved by their label</td><td>Fair</td></tr>
 </tbody></table></div>
 
 <h2 id="start">Where it started: how today's finder does</h2>
@@ -93,11 +95,37 @@
 </ul>
 <div class="callout warn"><b>Don't compare 35 of 37 with test 1's 55 of 60</b><p>They're different reels. And 94 reels were planned here, but for 19 the song couldn't be downloaded, so 73 were compared (two of them carry both "multiple" and "wrong song", and are counted in both groups). A fair side-by-side is part of build step 6.</p></div>
 
+<h2 id="marks">9 · Against your own labels</h2>
+<p><b>Question:</b> you marked by hand which videos hold one song or several, and where each song starts and ends. Does the sound check see the same thing? 248 labelled videos were tried. For 54 the song couldn't be downloaded, so 194 were compared, and 160 of them lined up.</p>
+<div class="tablewrap"><table><thead><tr><th>10 s or more uncovered</th><th>You said "several"</th><th>You said "one song"</th></tr></thead><tbody>
+  <tr><td>The check as planned before</td><td>74 of 74</td><td>23 of 86</td></tr>
+  <tr><td><b>Also looking for the same song again</b></td><td><b>74 of 74</b></td><td><b>11 of 86</b></td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>It sees your marks.</b> 98% of the seconds it calls "covered" lie inside one song you marked, and it finds about 97% of that song's marked part.</li>
+  <li><b>Listening in the middle of the uncovered part is the right spot:</b> in 65 of 70 videos it lands in another song you marked.</li>
+  <li><b>The false alarms were mostly jumps:</b> edits that skip to another part of the same song. That's why the app now looks for the same song again. The 11 left cost one extra listen, nothing more.</li>
+  <li><b>10 s is the right limit.</b> With 12 s, 3 videos with several songs would be missed.</li>
+</ul>
+<p>Not covered by this: 34 videos didn't line up at all (19 with one song, 15 with several). Those take the other branches.</p>
+
+<h2 id="why">10 · Why things fail</h2>
+<p><b>Question:</b> a rate limit, things that are gone, or the network? The app never saved a reason, so this comes from its log, from the order of the failures, and from asking again.</p>
+<div class="tablewrap"><table><thead><tr><th>What fails</th><th>Why</th><th>How I know</th></tr></thead><tbody>
+  <tr><td><b>Reels that won't open</b> (146)</td><td>Mostly deleted or private</td><td>25 random ones asked again: 22 gone or private, 3 open fine now. Old reels fail more (8%) than new ones (1 to 2%)</td></tr>
+  <tr><td><b>Photo posts</b> (374)</td><td>The app looks for a video, and there is none</td><td>15 random ones asked again: 11 are pictures, and <b>all 11 have a song label</b>. 4 are gone</td></tr>
+  <tr><td><b>Reels with no song</b> (835)</td><td>Shazam doesn't know the music, or missed it once. No rate limit</td><td>A limit would give long rows of failures. The longest row is 6, which chance alone gives too</td></tr>
+  <tr><td><b>Long multi-song runs</b></td><td>Mostly also music Shazam doesn't know</td><td>One night in November looked like a limit: 627 calls, hardly an answer. I sent 60 of those pieces again, slowly: still only 5 answers, no errors</td></tr>
+  <tr><td><b>YouTube</b></td><td>A real limiter: "prove you're not a bot" 31 times</td><td>The log. It hits downloads, not titles</td></tr>
+  <tr><td><b>No internet</b></td><td>Rare, but it breaks several in a row</td><td>One evening, 7 multi-song runs failed every 5 minutes</td></tr>
+</tbody></table></div>
+<p>Shazam does have a limit: about 100 calls in 8 minutes made it go quiet once. The app waits 1 s between calls today. The plan's 6.5 s stays under that: over 1,400 calls in these tests, none failed.</p>
+
 <h2 id="unknown">What these tests can't tell</h2>
 <ul>
   <li><b>Accepted reels are a kind sample.</b> You accepted them because the app was right, so real new items will do a bit worse.</li>
   <li><b>"Wrong song" is barely tested:</b> only 4 of those 27 reels had kept sound.</li>
-  <li><b>Photo posts:</b> 8 worked. The other 360 or so haven't been tried.</li>
+  <li><b>Photo posts:</b> all 8 tried were right, and 11 of 15 random others have a label too. The rest hasn't been tried.</li>
   <li><b>Sped-up songs</b> aren't solved. They end up as "heard twice" or "heard once", never proven.</li>
   <li><b>The AI step</b> hasn't been tested at all.</li>
 </ul>
@@ -110,6 +138,7 @@
   <div class="ev"><div class="when">23 December · your label idea</div><b>Labels moved to the front.</b> And "biggest gap" turned out to be your halving.</div>
   <div class="ev"><div class="when">23 December · your questions</div><b>"What if Shazam is wrong?" and "what about other languages?"</b> The ID check couldn't answer either. Comparing the sound does.</div>
   <div class="ev"><div class="when">24 December · test 8</div><b>The same comparison also finds second songs.</b> One step now does two jobs.</div>
+  <div class="ev"><div class="when">24 December · your notes</div><b>Your labels, the reasons for failing, and real titles.</b> The check looks for the same song after a jump, every failure saves its reason, full videos try their title first, and the % is worked out.</div>
 </div>
 
 <h2 id="dropped">Ideas that were dropped</h2>

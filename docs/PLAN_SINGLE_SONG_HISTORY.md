@@ -169,7 +169,7 @@ Question given to them: section 6, longer version, plans unnamed. Answers land i
 - **Saved audio** (`data/detector/audio`) exists for 64 of the 66 "multiple not just one" reels, 265 of the 373 accepted ones, 4 of the 27 "wrong song" ones. So the confirming listen can be tested WITHOUT Instagram, only Shazam calls. (It does not cover the no-song reels.)
 - **Review backlog:** 1,305 Shazam songs are matched and have no playlist decision yet (627 more were already in a playlist).
 
-**Owner's reminder (2026-12-22):** the live prediction model is NOT the latest; the newer one is stuck behind the broken laptop and nobody knows yet how good it is. So 73% / 70% describes today's model only. Don't settle "is the confirming listen worth it" for good on it: make the confirming listen a setting, log what it finds, and measure again once the new model is in.
+**Owner's reminder (2026-12-22):** the live prediction model is not the final one, and no newer one is finished yet (correction 2026-12-24: all files are on this drive, but training stopped 4 of 6 runs in and needs a graphics card) and nobody knows yet how good it is. So 73% / 70% describes today's model only. Don't settle "is the confirming listen worth it" for good on it: make the confirming listen a setting, log what it finds, and measure again once the new model is in.
 
 **What all five advisors said independently (reviews and verdict still to come):**
 - Choose no full plan until the 50-item test reports. Nobody knows why the 847 failed.

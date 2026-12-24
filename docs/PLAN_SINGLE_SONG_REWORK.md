@@ -28,6 +28,7 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
    - Stops at the first song, or when no gap of 15 s or more is left, or after 10 pieces. 29 s: 3. 60 s: 5. 100 s: 5. 3 min: 9.
 4. **Is it really the song, and the only one?** (changed 2026-12-24) Search YouTube Music, then the sound check (section below), which also shows WHICH PARTS of the video the song covers:
    - lines up, no uncovered stretch of 10 s or more -> **proven**, finished. No second Shazam listen.
+   - **Jumps:** look for the SAME song again at another position in the uncovered seconds (15+ points) before measuring. Owner's labels: single-song false alarms 23 -> 11 of 86, several-song videos still 74 of 74 noticed, extra listen lands in another marked song 65 of 70.
    - lines up, but 10 s or more is uncovered -> listen in the middle of the longest uncovered stretch. Other song -> multi-song pipeline. Same song or nothing -> **proven**, noted "covers part of the video".
    - doesn't line up -> the old confirming listen: farthest unheard spot (start if equal). Same song, right time or not -> **heard twice** (one hit plus an agreeing label counts as twice); nothing -> **heard once**; other song -> same song under another name? else multi-song pipeline.
    - Test (`cover.py`, judged reels, saved audio): accepted 33 of 34 line up and 32 are covered; "multiple" 35 of 37 are either not lined up (12) or have 10+ s uncovered (23). Better than prediction + listen at the start (55 of 60), with ~2 of 34 false alarms, one of which (#912) seems to hold two songs. Small, and accepted reels are a kind sample.
@@ -108,6 +109,12 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 5. Manual bin: "what was tried", and a retry that does something new.
 6. Compare old and new on items already decided; then, on the owner's go, re-run posts and the 847.
 7. Guide page, D#/B# entries.
+
+## Why things fail (measured 2026-12-24; the app stores no reason today, the rework always must)
+- Reels that won't open: 22 of 25 asked again are gone or private, 3 open now. Photo posts: 11 of 15 are pictures, all 11 with a song label; 4 gone.
+- "No song" reels: no streaks beyond chance, so no Shazam limit. The suspicious 2 Nov night (627 calls) replayed slowly: 5 of 60 answered, 0 errors, so mostly unknown music. Its slow answers stay unexplained.
+- YouTube's "prove you're not a bot" (31x) is a real limiter: pause YouTube downloads an hour. Shazam: keep 6.5 s between calls, in the multi-song pipeline too (today 1 s; ~100 calls in 8 min made it go quiet once).
+- Long videos: the detector looks at 10 min, the multi-song pipeline still listens over the full length in fixed steps.
 
 ## Reading titles and captions (from reading 170 titles + 130 captions, then counting all; 2026-12-24)
 - Full videos name their song, Shorts don't (~1 in 9). Captions ~1 in 5, on no-song reels ~1 in 10. 134 reels share a caption with another reel (one text on 28): copied, says nothing.
