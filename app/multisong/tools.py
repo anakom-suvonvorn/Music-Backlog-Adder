@@ -3,7 +3,6 @@ pipeline records into the trace and feeds to the LLM.
 """
 from __future__ import annotations
 
-import http.cookiejar
 import time
 
 import httpx
@@ -64,32 +63,12 @@ def _fetch_comments_old(url: str, max_c: int = 25) -> dict:
         return {"source": "youtube", "comments": [], "error": str(e)[:120]}
 
 
-_IG_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-
-
 def _ig_comments(url: str, max_c: int) -> dict:
+    from app.resolve import ig_fetch
     try:
-        shortcode = url.rstrip("/").split("/")[-1]
-        mid = 0
-        for ch in shortcode:
-            mid = mid * 64 + _IG_ALPHABET.index(ch)
-        jar = http.cookiejar.MozillaCookieJar(str(config.IG_COOKIES_PATH))
-        jar.load(ignore_discard=True, ignore_expires=True)
-        cookies = {c.name: c.value for c in jar}
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                          "(KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36",
-            "X-IG-App-ID": "936619743392459",
-            "X-Requested-With": "XMLHttpRequest",
-            "Referer": url,
-            # Without these Instagram answers with its whole web page (the "Expecting value" in every run
-            # before B40); the same set comment-tree sends. This is the fallback when that tool is missing.
-            "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9", "Origin": "https://www.instagram.com",
-            "X-ASBD-ID": "359341", "X-IG-WWW-Claim": "0",
-            "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin",
-        }
-        if cookies.get("csrftoken"):
-            headers["X-CSRFToken"] = cookies["csrftoken"]
+        # Instagram answers with its whole web page unless it's asked just like its website does (B40).
+        # This is the fallback when comment-tree is missing.
+        mid, headers, cookies = ig_fetch.web_request(url)
         api = f"https://www.instagram.com/api/v1/media/{mid}/comments/?permalink_enabled=false"
         r = httpx.get(api, headers=headers, cookies=cookies, timeout=15, follow_redirects=True)
         data = r.json()

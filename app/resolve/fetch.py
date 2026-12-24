@@ -7,6 +7,9 @@ logic and so fetching can be cached / swapped.
 """
 from __future__ import annotations
 
+import os
+import uuid
+
 import httpx
 
 from app import config
@@ -64,3 +67,38 @@ def ytdlp_info(url: str, *, with_comments: bool = False) -> dict | None:
             return ydl.extract_info(url, download=False)
     except Exception:
         return None
+
+
+class _Quiet:
+    """Failures are returned, not printed."""
+    def debug(self, msg): pass
+    info = warning = error = debug
+
+
+_TRIES = 4
+
+
+def youtube_sound(video_id: str, mp3: bool = False) -> tuple[str | None, str | None]:
+    """The sound of a YouTube (Music) video, smallest version: (path, None) or (None, reasons.* code).
+    The caller deletes or moves it. YouTube refuses about one download in four at random (403) and
+    gives the same one a moment later, so that is tried again with a fresh address (B43)."""
+    from yt_dlp import YoutubeDL
+    base = str(config.CACHE_DIR / f"yt_{uuid.uuid4().hex}")
+    opts = {"quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True, "socket_timeout": 20,
+            "logger": _Quiet(), "format": "wa[ext=m4a]/ba[ext=m4a]/ba", "outtmpl": base + ".%(ext)s",
+            **config.YTDLP_YOUTUBE_OPTS}
+    if mp3:
+        opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3"}]
+    why = reasons.OTHER
+    for _ in range(_TRIES):
+        try:
+            with YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+                path = base + ".mp3" if mp3 else ydl.prepare_filename(info)
+            if os.path.exists(path):
+                return path, None
+        except Exception as e:
+            why = reasons.BUSY if "HTTP Error 403" in str(e) else reasons.of(e)
+            if why != reasons.BUSY:
+                break
+    return None, why

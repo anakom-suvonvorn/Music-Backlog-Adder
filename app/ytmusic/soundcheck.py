@@ -10,20 +10,14 @@ The same numbers show WHICH PARTS of the item the song covers. Edits often jump 
 the uncovered part is looked up in the same song again before it counts as something else."""
 from __future__ import annotations
 
-import os
 import subprocess
-import uuid
 from collections import Counter
 
 import numpy as np
 
-from app import config
-from app.resolve import reasons
-
 RATE, HOP, N = 8000, 256, 1024
 STEP_S = 2            # the item is judged in blocks of 2 s
 MAX_JUMPS = 6
-TRIES = 4             # downloading one song
 SONG_MAX_S = 900      # a longer "song" is a mix or an album; its first 15 minutes are enough
 
 
@@ -101,32 +95,3 @@ def compare(item: dict, song: dict, item_s: float, need: int = 30, need_jump: in
             gap, end = run, i + 1
     return {"points": points, "parts": parts, "covered": round(len(on) / blocks, 2),
             "gap_s": gap * STEP_S, "gap_at": round((end - gap / 2) * STEP_S) if gap else None}
-
-
-class _Quiet:
-    """Failures are returned, not printed."""
-    def debug(self, msg): pass
-    info = warning = error = debug
-
-
-def download_song(video_id: str) -> tuple[str | None, str | None]:
-    """A YouTube Music song's sound, smallest version: (path, None) or (None, reasons.* code).
-    The caller deletes it. YouTube refuses about one download in four at random (403) and gives the
-    same song a moment later, so that is tried again with a fresh address."""
-    from yt_dlp import YoutubeDL
-    base = str(config.CACHE_DIR / f"ytm_{uuid.uuid4().hex}")
-    opts = {"quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True, "socket_timeout": 20, "logger": _Quiet(),
-            "format": "wa[ext=m4a]/ba[ext=m4a]/ba", "outtmpl": base + ".%(ext)s", **config.YTDLP_YOUTUBE_OPTS}
-    why = reasons.OTHER
-    for _ in range(TRIES):
-        try:
-            with YoutubeDL(opts) as ydl:
-                path = ydl.prepare_filename(
-                    ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=True))
-            if os.path.exists(path):
-                return path, None
-        except Exception as e:
-            why = reasons.BUSY if "HTTP Error 403" in str(e) else reasons.of(e)
-            if why != reasons.BUSY:
-                break
-    return None, why

@@ -67,8 +67,10 @@ def _settle(s: Session, link: Link, outcome: ResolveOutcome) -> None:
 
 def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
     kind = link.kind
+    read_label = get_setting(s, "read_labels", "true") == "true"
     if kind in ("yt_video", "yt_shorts"):
-        return youtube.resolve(link.canonical_url, max_tier)
+        return youtube.resolve(link.canonical_url, max_tier,
+                               short_id=link.id if kind == "yt_shorts" and read_label else None)
     if kind == "yt_music":
         # Could be a single track or a whole playlist (dedup_key ytplaylist:*).
         if (link.dedup_key or "").startswith("ytplaylist:"):
@@ -80,7 +82,8 @@ def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
     if kind in ("ig_reel", "ig_post"):
         strat = get_setting(s, "ig_strategy", "fingerprint_caption") or "fingerprint_caption"
         known = json.loads(link.metadata_json) if link.metadata_json else None
-        return instagram.resolve(link.canonical_url, max_tier, strat, link_id=link.id, known=known)
+        return instagram.resolve(link.canonical_url, max_tier, strat, link_id=link.id, known=known,
+                                 read_label=read_label)
     if kind == "text":
         return text.resolve(link.text_key, max_tier)
     return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE, detail=f"no resolver for {kind}")

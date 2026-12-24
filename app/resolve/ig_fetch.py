@@ -8,7 +8,9 @@ metadata and the audio; we Shazam it, then clean up.
 from __future__ import annotations
 
 import asyncio
+import http.cookiejar
 import os
+import re
 import threading
 import time
 import uuid
@@ -37,6 +39,29 @@ def _throttle(last: list[float], min_interval: float, lock: threading.Lock) -> N
 
 def cookies_available() -> bool:
     return config.IG_COOKIES_PATH.exists()
+
+
+BROWSER = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+           "Chrome/149.0.0.0 Safari/537.36")
+_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
+def web_request(url: str) -> tuple[int, dict, dict]:
+    """(media id, headers, cookies) for asking Instagram's internal addresses the way its website
+    does. Raises if the link has no shortcode or there are no cookies."""
+    code = re.search(r"/(?:p|reel|reels|tv)/([\w-]+)", url)[1][:11]  # longer = a private share code behind it
+    media_id = 0
+    for ch in code:
+        media_id = media_id * 64 + _ALPHABET.index(ch)
+    jar = http.cookiejar.MozillaCookieJar(str(config.IG_COOKIES_PATH))
+    jar.load(ignore_discard=True, ignore_expires=True)
+    cookies = {c.name: c.value for c in jar if "instagram" in c.domain}
+    return media_id, {
+        "User-Agent": BROWSER, "X-IG-App-ID": "936619743392459", "X-Requested-With": "XMLHttpRequest",
+        "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9", "Origin": "https://www.instagram.com", "Referer": url,
+        "X-ASBD-ID": "359341", "X-IG-WWW-Claim": "0", "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin", "X-CSRFToken": cookies.get("csrftoken", ""),
+    }, cookies
 
 
 def _ydl_opts(out_base: str | None) -> dict:

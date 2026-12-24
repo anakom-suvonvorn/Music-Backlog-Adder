@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-24 (D56)._
+_Last updated: 2026-12-24 (D57)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -419,3 +419,15 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 - The by-name playlist key keeps every script (`names.clean`); all keys are made again once (`norm_key_version`).
 **Tested on judged songs:** accepted ones, 28 of 32 proven, 4 not lined up, never a worse pick; ones rejected as wrong, 1 of 8 proven, and that was another version than the rejected one. The labelled videos give exactly the tested numbers (55 of 55).
 **Tradeoff:** 10-20 s per song on the weak laptop, about 2 MB per compared result.
+
+## D57. Instagram's and YouTube's own song labels are read (2026-12-24)
+**Context:** 374 photo posts "couldn't open" because yt-dlp has nothing to download from a picture, while Instagram shows their song. Step 3 of `PLAN_SINGLE_SONG_REWORK.md`.
+**Decision:** `resolve/labels.py`.
+- **Photo post:** the label is the answer (method `label`). Only the part of the song the post plays is kept as its sound, so matching (D56) can prove it; Instagram's link to the whole song runs out and is never stored.
+- **Reel:** the label is remembered in `metadata_json.label`. Shazam still goes first; the label is used when Shazam finds nothing, before the caption. Trying the label first and skipping Shazam is step 4.
+- **Short:** the label comes before the title (right 27 of 28 against 8 of 32); then the Short's sound is kept so it can be proven.
+- "Original audio" = no label. "Contains music from: X" = X.
+- **Gentle:** one read per item, `ig_label_gap_s` (8) up to 1.8x at random; an objection stops all label reads for an hour: posts wait, reels go on without. `read_labels` turns it off for reels and Shorts.
+- One place each for asking Instagram like its website (`ig_fetch.web_request`) and for downloading YouTube sound (`fetch.youtube_sound`).
+**Tested:** 20 checks on a database copy; all 214 saved Instagram answers read right; 5 real items: 2 posts, a reel and a Short proven by sound, 1 Short by name only.
+**Not done:** the ~386 old posts; that needs the owner's go and a dry run.

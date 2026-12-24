@@ -149,7 +149,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 | DB | `app/db/models.py` (all tables), `app/db/session.py` (engine, WAL pragmas, migrations, settings helpers) |
 | Ingest | `app/ingest/{runner,base,line,iphone,obsidian}.py` |
 | Normalize | `app/normalize/urls.py` |
-| Resolution | `app/resolve/{runner,base,classify,youtube,spotify,text,instagram,ig_fetch,fetch,variants,redetect,parse}.py` |
+| Resolution | `app/resolve/{runner,base,classify,youtube,spotify,text,instagram,ig_fetch,labels,fetch,variants,redetect,parse}.py` |
 | Review service | `app/review.py` (build_card, add/reject/confirm/manual/verify, bins, tags) |
 | Picker | `app/picker.py` |
 | Suggestions (learning) | `app/suggest.py` |

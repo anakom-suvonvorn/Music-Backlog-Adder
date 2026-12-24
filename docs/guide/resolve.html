@@ -20,7 +20,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>The background worker takes each new (<code>pending</code>) link and sends it to the resolver for its kind. <b>Instagram reels</b> are downloaded and <b>Shazam</b> listens to them. <b>YouTube videos</b> get their title from oEmbed, which is split into artist and song; compilations are split by chapters. <b>Text</b> lines are used directly as a search. Each resolver answers <i>found songs</i>, <i>couldn't tell</i> (manual bin), <i>not music</i>, or <i>network trouble, try later</i>. Found songs are then matched to YouTube Music (<a href="youtube.html">next page</a>).</p>
+  <p>The background worker takes each new (<code>pending</code>) link and sends it to the resolver for its kind. <b>Instagram reels</b> are downloaded and <b>Shazam</b> listens to them. <b>Photo posts</b> have no video, so the app reads the song label Instagram shows (<a href="history.html#D57">D57</a>); reels fall back to that label when Shazam finds nothing, and <b>Shorts</b> use YouTube's label before their title. <b>YouTube videos</b> get their title from oEmbed, which is split into artist and song; compilations are split by chapters. <b>Text</b> lines are used directly as a search. Each resolver answers <i>found songs</i>, <i>couldn't tell</i> (manual bin), <i>not music</i>, or <i>network trouble, try later</i>. Found songs are then matched to YouTube Music (<a href="youtube.html">next page</a>).</p>
 </div>
 
 <h2 id="dispatch"><span class="names">app/resolve/runner.py · _dispatch</span>Which resolver handles what</h2>

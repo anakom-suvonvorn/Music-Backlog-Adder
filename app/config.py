@@ -90,6 +90,8 @@ DEFAULT_SETTINGS = {
     "ytm_auth_mode": "cookie_manual",       # cookie_manual | cookie_auto | oauth | hybrid
     "ig_strategy": "fingerprint_caption",   # fingerprint_caption | max_scrape
     "shazam_gap_s": "4",                    # seconds between two Shazam calls (4 has held up for hours)
+    "read_labels": "true",                  # the song label Instagram and YouTube show on reels and Shorts
+    "ig_label_gap_s": "8",                  # seconds between two label reads on Instagram (up to 1.8x, at random)
     "long_video_min": "30",                 # song-change prediction and sound download: at most this long
     "sound_check": "true",                  # compare the item's sound with the YouTube Music results
     "sound_points": "30",                   # this many points line up = same recording (wrong ones: 14 at most)

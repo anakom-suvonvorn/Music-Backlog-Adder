@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import LinkSong, Playlist, PlaylistTrackCache, Song, SongPlaylist, _now
 from app.db.session import get_setting
-from app.resolve import reasons, record, sound
+from app.resolve import fetch, reasons, record, sound
 from app.ytmusic import client, names, soundcheck, ytmusic_search
 
 RESULTS = 5
@@ -60,7 +60,7 @@ def pick(title: str, artist: str | None, results: list[dict], sound_path: str | 
     for r in order[:opt["try"]] if sound_path else ():
         if (r.get("seconds") or 0) > soundcheck.SONG_MAX_S:
             continue
-        path, why = soundcheck.download_song(r["videoId"])
+        path, why = fetch.youtube_sound(r["videoId"])
         if why:
             r["failed"] = why
             if why in (reasons.NO_INTERNET, reasons.BOT_CHECK):
