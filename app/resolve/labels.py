@@ -5,7 +5,7 @@ names ONE song even when the video has several, and most videos only say "origin
 as no label.
 
 Instagram: the same internal address the website uses, with the owner's cookies. Kept slow on purpose
-(setting `ig_label_gap_s`), and one objection stops all label reads for an hour.
+(setting `ig_label_gap_s`), and one objection stops all label reads for a while (`ig_label_quiet_min`).
 YouTube: the public Shorts page, no login."""
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ import httpx
 from app import config
 from app.resolve import ig_fetch, reasons
 
-QUIET_S = 3600             # Instagram objected: no label reads for this long
 _quiet_until = [0.0]
 _last = [0.0]
 _lock = threading.Lock()
@@ -38,10 +37,14 @@ def ig_quiet_s() -> float:
     return max(0.0, _quiet_until[0] - time.time())
 
 
-def _pace() -> None:
+def _number(key: str, default: float) -> float:
     from app.db.session import get_session, get_setting
     with get_session() as s:
-        gap = max(2.0, float(get_setting(s, "ig_label_gap_s", "8") or 8))
+        return float(get_setting(s, key, str(default)) or default)
+
+
+def _pace() -> None:
+    gap = max(2.0, _number("ig_label_gap_s", 8))
     with _lock:
         wait = _last[0] + gap * random.uniform(1, 1.8) - time.time()  # never at a steady beat
         if wait > 0:
@@ -67,7 +70,7 @@ def instagram(url: str) -> dict:
         code = reasons.of(e)
         return {"reason": reasons.BUSY if code == reasons.OTHER else code, "error": type(e).__name__}
     if r.status_code in (301, 302, 401, 403, 429) or _OBJECTS.search(r.text[:3000]):
-        _quiet_until[0] = time.time() + QUIET_S
+        _quiet_until[0] = time.time() + 60 * _number("ig_label_quiet_min", 60)
         return {"reason": reasons.LOGIN, "error": f"Instagram objected ({r.status_code})"}
     try:
         item = (r.json().get("items") or [None])[0]

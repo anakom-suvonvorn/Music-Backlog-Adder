@@ -92,6 +92,7 @@ DEFAULT_SETTINGS = {
     "shazam_gap_s": "4",                    # seconds between two Shazam calls (4 has held up for hours)
     "read_labels": "true",                  # the song label Instagram and YouTube show on reels and Shorts
     "ig_label_gap_s": "8",                  # seconds between two label reads on Instagram (up to 1.8x, at random)
+    "ig_label_quiet_min": "60",             # Instagram objected: no label reads for this long
     "long_video_min": "30",                 # song-change prediction and sound download: at most this long
     "sound_check": "true",                  # compare the item's sound with the YouTube Music results
     "sound_points": "30",                   # this many points line up = same recording (wrong ones: 14 at most)

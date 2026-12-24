@@ -427,7 +427,7 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 - **Reel:** the label is remembered in `metadata_json.label`. Shazam still goes first; the label is used when Shazam finds nothing, before the caption. Trying the label first and skipping Shazam is step 4.
 - **Short:** the label comes before the title (right 27 of 28 against 8 of 32); then the Short's sound is kept so it can be proven.
 - "Original audio" = no label. "Contains music from: X" = X.
-- **Gentle:** one read per item, `ig_label_gap_s` (8) up to 1.8x at random; an objection stops all label reads for an hour: posts wait, reels go on without. `read_labels` turns it off for reels and Shorts.
+- **Gentle:** one read per item, `ig_label_gap_s` (8) up to 1.8x at random; an objection stops all label reads for `ig_label_quiet_min` (60): posts wait, reels go on without. `read_labels` turns it off for reels and Shorts.
 - One place each for asking Instagram like its website (`ig_fetch.web_request`) and for downloading YouTube sound (`fetch.youtube_sound`).
 **Tested:** 20 checks on a database copy; all 214 saved Instagram answers read right; 5 real items: 2 posts, a reel and a Short proven by sound, 1 Short by name only.
 **Not done:** the ~386 old posts; that needs the owner's go and a dry run.

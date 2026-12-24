@@ -158,7 +158,8 @@
     <p class="muted">Cookies: {% if ig_ready %}found. Re-export <code>instagram_cookies.txt</code> if reels stop opening.
       {% else %}<b class="bad-text">missing</b>. Export your instagram.com cookies to <code>instagram_cookies.txt</code> so reels can be opened.{% endif %}</p>
     {% call row("Read the song label", "The song Instagram and YouTube show under reels and Shorts. Nearly always right. For photo posts it's always read, there's nothing to listen to.") %}{{ toggle("read_labels", settings.read_labels == "true") }}{% endcall %}
-    {% call row("Seconds between two label reads", "On Instagram, up to almost double at random. If Instagram objects, the app stops reading labels for an hour.") %}{{ num("ig_label_gap_s", settings.ig_label_gap_s, "1", 2, 120) }}{% endcall %}
+    {% call row("Seconds between two label reads", "On Instagram, up to almost double at random.") %}{{ num("ig_label_gap_s", settings.ig_label_gap_s, "1", 2, 120) }}{% endcall %}
+    {% call row("If Instagram objects, stop for", "In minutes. No labels are read during that time: photo posts wait, reels go on without.") %}{{ num("ig_label_quiet_min", settings.ig_label_quiet_min, "1", 10, 1440) }}{% endcall %}
     <div class="progress-box" id="igProgress" aria-live="polite"><span class="muted small">Loading…</span></div>
     <div class="set-row"><div class="set-text"><span class="set-name">Try the failed and no-song reels again</span>
       <span class="hint">Never touches reels that already have a song.</span></div>

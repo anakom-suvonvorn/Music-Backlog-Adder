@@ -41,6 +41,7 @@ SPEC: dict[str, tuple] = {
     "shazam_gap_s": ("number", 1.0, 60.0),
     "read_labels": ("choice", BOOL),
     "ig_label_gap_s": ("number", 2.0, 120.0),
+    "ig_label_quiet_min": ("whole", 10, 1440),
     "long_video_min": ("whole", 5, 180),
     "sound_check": ("choice", BOOL),
     "sound_points": ("whole", 15, 500),
