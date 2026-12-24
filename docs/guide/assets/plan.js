@@ -104,7 +104,7 @@
       sound: ["Sound check against that song", [["whole", "Lines up, whole video"], ["part", "Lines up, only part"], ["no", "Doesn't line up"]]],
       gap: ["Listening in the uncovered part", [["none", "Nothing, or the same song"], ["other", "Another song"]]],
       again: ["Listening once more, far away", [["same", "Same song"], ["none", "Nothing"], ["other", "Another song"]]],
-      title: ["The song from the video's title", [["yes", "Lines up"], ["no", "Doesn't line up"]]],
+      title: ["The song named in the title or caption", [["yes", "Lines up"], ["no", "Doesn't line up"], ["none", "No song name in it"]]],
       fits: ["Name on YouTube Music", [["yes", "Fits"], ["no", "Doesn't fit"]]],
     };
     const left = h("div", {}), right = h("div", {}); el.append(h("div", { class: "sim" }, left, right));
@@ -118,6 +118,7 @@
         const yt = v.kind !== "reel"; if (v.kind !== "video") { ask.push("label"); add("Read the song label", v.label === "none" ? "Nothing useful there (\"Original audio\")." : "It names a song. Only remembered for now.", yt ? 1 : 3); }
         add("Download the sound and keep it", "Kept until the item is finished, so nothing is ever downloaded twice.", 8); ask.push("pred"); add("Several-songs prediction", v.pred === "many" ? "It expects more than one song." : "It expects one song.", 1); if (v.pred === "many") return multi("Predicted: several songs.");
         if (v.kind !== "video" && v.label !== "none") { if (v.label === "right") { ask.push("sound"); match("The label's song is compared with the video itself."); if (v.sound === "whole") return done("proven", "Shazam was never needed."); if (v.sound === "part") return covered(); } else match("The label's song doesn't line up, so it isn't trusted alone. On to listening."); }
+        if (v.kind === "video") { ask.push("title"); match("Full videos nearly always name their song, so the title goes before listening."); if (v.title === "yes") return done("proven", "The title was right, the sound proves it, and it fills the whole video. No Shazam needed."); }
         ask.push("hear"); const n = v.hear === "first" ? 1 : v.hear === "later" ? 3 : 5; add(`Listen: ${n} ${n === 1 ? "piece" : "pieces"} of 10 s`, v.hear === "never" ? "Middle, start, end, then the gaps: Shazam knows none of them (a 1-minute video)." : "Stops at the first piece that has a song.", n * 6.5, n);
         if (v.hear !== "never") {
           const known = v.kind !== "video" && v.label === "right";   // the label's song was compared already and didn't line up
@@ -126,15 +127,15 @@
           ask.push("again"); add("Listen once more, far from the first spot", "It may be sped up, a cover or a live version: those never line up, even when they're right.", 6.5, 1);
           if (v.again === "same") return done("twice", "Shazam agrees with itself in two places."); if (v.again === "other") return multi("Two different songs were heard."); if (known) return done("twice", "Heard once, and the label says the same."); return done("once", "One answer and nothing that backs it up.");
         }
-        if (yt) { ask.push("title"); match("Shazam knows nothing here, so the video's title gets a try."); if (v.title === "yes") return done("proven", "The title was right, and the sound proves it."); }
+        if (v.kind !== "video") { ask.push("title"); if (v.title === "none") add("Read the title or caption", "Not written like a song name, so it isn't used as a guess."); else { match("Shazam knows nothing here, but the text is written like a song name, so it gets a try."); if (v.title === "yes") return done("proven", "The text was right, and the sound proves it."); } }
         add("AI evidence step (built later)", "Comments, on-screen text, title and caption, with a source for every claim. Its answer is compared by sound too.", 0);
-        if (v.kind !== "video" && v.label !== "none") return done("label", "Only the label is left to go on."); if (yt) return done("check", "The title is all there is, so it's marked as a guess."); done("manual", "Goes to the Manual bin, with the list of everything that was tried.");
+        if (v.kind !== "video" && v.label !== "none") return done("label", "Only the label is left to go on."); if (v.title === "no") return done("check", "The text is all there is, so it's marked as a guess."); done("manual", "Goes to the Manual bin, with the list of everything that was tried.");
       };
       if (v.kind === "ytm") { add("Use the link's own video", "No search and no guessing: the link already is the song.", 1); done("proven", "Exactly the video you saved."); }
       else if (v.kind === "text" || v.kind === "spotify") { ask.push("fits"); add(v.kind === "text" ? "Your text is the search" : "Read title and artist from Spotify", v.kind === "text" ? "Same as today." : "Today only the title is used.", 1); add("Search YouTube Music, compare the names", "There's no sound to compare, so names are all there is.", 1); done(v.fits === "yes" ? "fits" : "check", v.fits === "yes" ? "Title, artist and version agree." : "The first result, with the others one click away."); }
       else if (v.kind === "post") { ask.push("label"); add("Read Instagram's song label", "Photos have no sound to download. The label is the song the uploader picked.", 3); if (v.label === "none") done("manual", "No music on it, or the post is gone."); else { match("Instagram also gives the song's own file, so even a photo post can be compared."); done("proven", "Review can play the part the post uses."); } }
       else media();
-      left.replaceChildren(...ask.map((k) => { const d = h("div", { class: "q" }, h("span", {}, Q[k][0])); P.pick(d, k === "label" && v.kind === "post" ? Q[k][1].slice(0, 2) : Q[k][1], v[k], (x) => { v[k] = x; if (k === "kind" && x === "post" && v.label === "other") v.label = "right"; run(); }); return d; }));
+      left.replaceChildren(...ask.map((k) => { const d = h("div", { class: "q" }, h("span", {}, Q[k][0])); P.pick(d, (k === "label" && v.kind === "post") || (k === "title" && v.kind === "video") ? Q[k][1].slice(0, 2) : Q[k][1], v[k], (x) => { v[k] = x; if (k === "kind" && x === "video" && v.title === "none") v.title = "no"; if (k === "kind" && x === "post" && v.label === "other") v.label = "right"; run(); }); return d; }));
       right.replaceChildren(h("ol", { class: "path" }, ...p.map(([b, d]) => h("li", {}, h("b", {}, b), d)), h("li", { class: "end" + (end[0] === "manual" || end[0] === "check" ? " stuck" : "") }, h("b", {}, "Result: ", P.chip(end[0])), end[1])),
         h("p", { class: "sum" }, `About ${Math.round(t)} s of work, ${z} Shazam ${z === 1 ? "call" : "calls"}` + (end[0] === "multi" ? ", plus the multi-song run." : ".") + " Times are estimates from the tests."));
     }

@@ -32,7 +32,8 @@
 <div class="tablewrap"><table><thead><tr><th>Clue</th><th>Right how often</th><th>Gives an answer</th><th>Effort</th><th>So it goes</th></tr></thead><tbody>
   <tr><td><b>Song label</b></td><td>43 of 44 on reels, 27 of 28 on Shorts</td><td>44% of accepted reels, 16% of Shorts</td><td>1 to 3 s</td><td>First: nearly free and nearly always right</td></tr>
   <tr><td><b>Shazam</b></td><td>373 accepted, 104 rejected (66 of those because there were several songs)</td><td>About 70% of reels with one piece</td><td>6.5 s per piece</td><td>Second: the main worker</td></tr>
-  <tr><td><b>YouTube title</b></td><td>57 accepted, 38 rejected</td><td>Always</td><td>None</td><td>Late: since it always answers, putting it early would hide everything after it</td></tr>
+  <tr><td><b>Title of a full YouTube video</b></td><td>49 accepted, 13 rejected</td><td>Nearly always</td><td>11 s</td><td>Before listening, because the sound check can prove it</td></tr>
+  <tr><td><b>Title of a Short</b></td><td>8 accepted, 24 rejected</td><td>Always says <i>something</i>, but it's mostly a joke or a sentence</td><td>11 s</td><td>After listening, and only if it's written like a song name</td></tr>
   <tr><td><b>AI with evidence</b></td><td>Unknown</td><td>Unknown</td><td>Highest</td><td>Last, and only later</td></tr>
 </tbody></table></div>
 <p>The sound check made this order safe. Before, a cheap clue could only be trusted or not. Now each one can be <b>proven</b>, so a label or a title can finish an item without any Shazam call.</p>
@@ -48,15 +49,16 @@
 </dl></div>
 
 <div class="step" id="audio"><h3><span class="n">1</span>Get the sound, and keep it <span class="cost">about 8 s</span></h3><dl>
-  <dt>What</dt><dd>Download only the sound, at most the first 10 minutes. It's stored until the item is finished.</dd>
+  <dt>What</dt><dd>Download only the sound, no picture, up to 30 minutes. It's kept (you can change that in Preferences).</dd>
   <dt>Why keep it</dt><dd>Every retry, a later AI step and the model's training can use the same file. Today each of them downloads again, which costs time and risks your Instagram account.</dd>
   <dt>If it fails</dt><dd>Gone or private: "couldn't open". Login expired: all Instagram items wait. No internet: everything waits. See <a href="plan-life.html#retry">waiting and retrying</a>.</dd>
 </dl></div>
 
 <div class="step" id="prediction" style="--part:var(--c-det)"><h3><span class="n">2</span>Several songs? <span class="cost">about 1 s</span></h3><dl>
   <dt>What</dt><dd>Your own model listens for song changes. "Several" sends the item to the multi-song pipeline.</dd>
-  <dt>How good</dt><dd>It caught 46 of 60 "multiple" reels and wrongly flagged 9 of 225 single ones. That's the older model; the newer one is still on the broken PC.</dd>
+  <dt>How good</dt><dd>It caught 46 of 60 "multiple" reels and wrongly flagged 9 of 225 single ones. That's with the model the app uses now. A better one was still being tried out when your laptop died: the files are on this drive, but training needs a graphics card this laptop doesn't have.</dd>
   <dt>What it misses</dt><dd>The sound check catches most of the rest, by seeing which part of the video the song doesn't cover.</dd>
+  <dt>Long videos</dt><dd>It looks at the first 10 minutes. Your longest video so far is 8.4 minutes, so that has never cut anything off. A video over 10 minutes is rarely one song, so it counts as "several" by itself.</dd>
   <dt>If it finds nothing</dt><dd>The item comes back here and goes on with step 3. It's sent over once at most.</dd>
 </dl></div>
 
@@ -74,6 +76,7 @@
 
 <div class="step" id="prove" style="--part:var(--c-yt)"><h3><span class="n">4</span>Is it really that song, and the only one? <span class="cost">about 11 s</span></h3><dl>
   <dt>What</dt><dd>Search it on YouTube Music and <a href="plan-sound.html">compare the sound</a>. The answer has two parts: does it line up, and <b>which part of the video does it cover</b>?</dd>
+  <dt>"Uncovered"</dt><dd>The seconds of the video where that song does <i>not</i> play. Example: a 40 s reel, and the song plays from 0 to 22 s. Then 22 to 40 s, 18 seconds, is uncovered. Something else is there: another song, talking or silence.</dd>
 </dl></div>
 <figure class="diagram"><div class="scroll" id="prove-fig" data-label="What the sound check decides"></div><figcaption>The branches after the sound check. <span class="badge-hand">Hand-drawn from the plan, 2026-12-24</span></figcaption></figure>
 <div class="split">
@@ -88,9 +91,9 @@
 </div></details>
 
 <div class="step" id="nothing"><h3><span class="n">5</span>Shazam heard nothing <span class="cost">about 11 s</span></h3><dl>
-  <dt>Title</dt><dd>YouTube only. The title is cleaned up and searched, both ways round ("A - B" can be artist first or song first). It only counts if the sound lines up: true for 32 of 33 titles you accepted, and 1 of 19 you rejected.</dd>
+  <dt>Text</dt><dd>A Short's title or a reel's caption, but only if it's <a href="#text">written like a song name</a>. It counts only if the sound lines up: true for 32 of 33 titles you accepted, and 1 of 19 you rejected.</dd>
   <dt>Why it matters</dt><dd>On 13 of 50 accepted titles, Shazam heard nothing at all: small and original songs it doesn't know. The title is the only way to those.</dd>
-  <dt>Captions</dt><dd>Reel captions aren't guessed from any more. The "by" and dash rules were wrong nearly as often as right (14 accepted, 11 rejected). The AI step gets the caption instead.</dd>
+  <dt>Captions</dt><dd>The old "by" and dash rules believed the caption, and were wrong nearly as often as right (14 accepted, 11 rejected). Now a caption can only suggest a song. The sound decides, so a wrong guess costs 11 s and nothing else.</dd>
 </dl></div>
 
 <div class="step" id="ai" style="--part:var(--c-multi)"><h3><span class="n">6</span>AI with evidence <span class="cost">built later</span></h3><dl>
@@ -102,9 +105,30 @@
 
 <div class="step" id="last" style="--part:var(--c-bg)"><h3><span class="n">7</span>The last guess <span class="cost">none</span></h3><dl>
   <dt>A label nobody could prove</dt><dd><span data-word="label"></span> goes to Review with a note.</dd>
-  <dt>A YouTube title nobody could prove</dt><dd><span data-word="check"></span> goes to Review with a note and the other results.</dd>
+  <dt>A title written like a song name, but not proven</dt><dd><span data-word="check"></span> goes to Review with a note and the other results.</dd>
   <dt>Neither</dt><dd><span data-word="manual"></span> The Manual bin, with the list of what was tried.</dd>
 </dl></div>
+
+<h2 id="text">What titles and captions really look like</h2>
+<p>You asked me to read the real thing instead of inventing rules and testing them. So I read 170 random YouTube titles and 130 random captions, then counted what I saw over all of them.</p>
+<div class="split">
+  <div class="callout"><b>Full videos and Shorts are two different worlds</b><p>A full video nearly always names its song. A Short's title is nearly always a joke, a sentence or hashtags: about 1 in 9 names a song. Today both are read the same way.</p></div>
+  <div class="callout"><b>Captions</b><p>About 1 in 5 names the song, and about 1 in 10 on reels where nothing was found. 134 reels share a caption with another reel, one text is on 28 of them: copied, and nothing to do with the video.</p></div>
+</div>
+<p>How song names are really written, and what each shape means (names made up):</p>
+<div class="tablewrap"><table><thead><tr><th>Shape</th><th>How to read it</th><th>Today</th></tr></thead><tbody>
+  <tr><td><code>Singer A - Song B</code> or <code>Song B - Singer A</code></td><td>Both happen. The channel's name tells which side is the artist (34 of 62: 27 artist first, 7 song first). If not: try both</td><td>Always artist first, so swapped in those 7</td></tr>
+  <tr><td><code>Song B | Singer A</code></td><td>The song is before the line, extras after it</td><td>Takes the part <i>after</i> the line</td></tr>
+  <tr><td><code>Song B / Singer A</code>, also ／ and //</td><td>The usual Japanese way: song first</td><td>Not split at all</td></tr>
+  <tr><td><code>Singer A「Song B」</code>, also 『 』</td><td>The song is inside the brackets</td><td>Not used</td></tr>
+  <tr><td><code>【Singer A】Song B</code> or <code>Song B【MV】</code></td><td>Either the artist or just a label. Known labels are removed, the rest is an artist</td><td>Left in</td></tr>
+  <tr><td><code>Song B ft. Singer C</code>, <code>feat.</code></td><td>Very often a voice like Miku or Teto. The channel is the artist</td><td>Mostly fine</td></tr>
+  <tr><td>Channel ends in <code>- Topic</code></td><td>The official upload: this video <i>is</i> the song. No search needed</td><td>Searched again</td></tr>
+  <tr><td><code>Song: Song B</code>, <code>Song B by Singer A</code> in a caption</td><td>A song name, if a name stands before "by"</td><td>Any "by" counted</td></tr>
+  <tr><td><code>animation by</code>, <code>produced by</code>, <code>inspired by</code>, <code>support … by</code></td><td>Never a song: these are the most common words before "by"</td><td>Could become a "song"</td></tr>
+  <tr><td>Lines of dashes or dots, only hashtags, or an empty title</td><td>Nothing to read. Hashtags go to the AI step: they often hold the artist and song</td><td>Could become a "song"</td></tr>
+</tbody></table></div>
+<p>At most three readings per item are tried, and each has to line up by sound. That's why the reading can be generous now: before, a wrong reading became a wrong song in Review.</p>
 
 <h2 id="record">What gets written down</h2>
 <p>For every item, after every step, so closing the app halfway loses nothing:</p>

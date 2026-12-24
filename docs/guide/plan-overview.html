@@ -33,7 +33,7 @@
     <li data-hl="listen"><b class="st">3 · Listening</b><p>Shazam hears 10 s pieces, one at a time: middle, start, end, then the gaps. It stops at the first song.</p></li>
     <li data-hl="ytm sound"><b class="st">4 · Matching and proving</b><p>The song is searched on YouTube Music, and its sound is compared with the video. It also shows which part of the video the song covers.</p></li>
     <li data-hl="pred multi sound"><b class="st">Side road: several songs</b><p>Predicted, or heard: the item goes to the multi-song pipeline, once at most.</p></li>
-    <li data-hl="more manual listen"><b class="st">5 · Nothing found</b><p>The title gets a try, later an AI that has to quote its source. After that it's yours: the Manual bin, with a list of what was tried.</p></li>
+    <li data-hl="more manual listen"><b class="st">5 · Nothing found</b><p>A title or caption that is written like a song name gets a try, later an AI that has to quote its source. After that it's yours: the Manual bin, with a list of what was tried.</p></li>
     <li data-hl="review done"><b class="st">6 · You decide</b><p>Review shows the song and how sure the app is, in words. Add it, like it, or confirm you already have it: finished.</p></li>
     <li data-hl="review again listen manual"><b class="st">7 · You reject it</b><p>The reason you tick decides what happens next: keep looking without that song, look for several, or stop. All of it: <a href="plan-life.html#reject">rejecting</a>.</p></li>
   </ol></div>
@@ -46,10 +46,11 @@
 <h2 id="changes">What changes, in one table</h2>
 <div class="tablewrap"><table><thead><tr><th></th><th>Today</th><th>Planned</th></tr></thead><tbody>
   <tr><td><b>Listening</b></td><td>One piece, in the middle</td><td>Up to 10 pieces, stopping at the first song</td></tr>
-  <tr><td><b>YouTube videos</b></td><td>Title only, never listened to</td><td>Same steps as reels; the title is a backup that has to prove itself</td></tr>
+  <tr><td><b>YouTube videos</b></td><td>Title only, never listened to</td><td>Full videos: title first, but it has to prove itself by sound. Shorts: like reels</td></tr>
   <tr><td><b>Photo posts</b></td><td>Nearly all fail</td><td>Instagram's own song label</td></tr>
   <tr><td><b>YouTube Music pick</b></td><td>First result, unchecked</td><td>Checked by name, then by sound</td></tr>
   <tr><td><b>Several songs</b></td><td>Found when you reject it</td><td>Prediction first, then the parts of the video the song doesn't cover</td></tr>
+  <tr><td><b>Why it failed</b></td><td>Never saved: all of the roughly 1,390 stuck items have no reason</td><td>Always saved, and shown</td></tr>
   <tr><td><b>How sure</b></td><td>A fixed % per method (Shazam always 85%)</td><td>Words that say what happened; the % behind them comes from your own decisions</td></tr>
   <tr><td><b>A failed Shazam call</b></td><td>Counts as "no song"</td><td>Tried again later</td></tr>
   <tr><td><b>Try again</b></td><td>Does the same thing again</td><td>Only does what hasn't been tried</td></tr>
@@ -68,28 +69,36 @@
   <tr><td><span data-word="check"></span></td><td>A guess: only a title, or no result with a fitting name</td><td>Note, and the other results</td></tr>
   <tr><td><span data-word="manual"></span></td><td>Everything was tried</td><td>Not in Review: the Manual bin</td></tr>
 </tbody></table></div>
-<div class="callout why"><b>And the %?</b><p>It stays, inside the system, because "Add songs automatically when sure" will need it one day (that setting exists, but nothing uses it yet). The number for each word is simply how often you accepted songs with that word. A word with fewer than 30 decisions has no number, and nothing may be added automatically on it.</p></div>
 
-<h2 id="choices">Choices that are yours</h2>
-<p>The plan works with my picks, but these depend on how <i>you</i> want to work. Nothing is built until you've said yes.</p>
-<div class="choice"><h3>1 · You reject a song as "wrong song". Who starts the next search?</h3>
-  <div class="opt mine"><span>my pick</span><div><b>The app, by itself.</b> You already said the song is wrong, so it keeps looking and brings the item back if it finds another one.</div></div>
-  <div class="opt"><span>or</span><div>Only when you press "Keep looking" on the Rejected page. Less Shazam use, more clicks.</div></div></div>
-<div class="choice"><h3>2 · You reject it as "multiple". Does the multi-song pipeline start by itself?</h3>
-  <div class="opt mine"><span>my pick</span><div><b>Yes,</b> within the daily limit for automatic runs (10 today), since each run can use an AI call.</div></div>
-  <div class="opt"><span>or</span><div>Only with the "Find all songs" button, like today.</div></div></div>
-<div class="choice"><h3>3 · How long to keep the downloaded sound?</h3>
-  <div class="opt mine"><span>my pick</span><div><b>Until the item is finished, plus 30 days.</b> About 1 MB per item, so at most about 4 GB if every open reel had one.</div></div>
-  <div class="opt"><span>or</span><div>Keep everything (good for training the model), or delete right away (every retry downloads again, on your Instagram account).</div></div></div>
-<div class="choice"><h3>4 · The AI evidence step</h3>
-  <div class="opt mine"><span>my pick</span><div><b>Build it after the rest works,</b> with its own switch and a limit of 20 items a day. First see how many items are still unsolved.</div></div>
-  <div class="opt"><span>or</span><div>Build it right away, with Claude or the local model.</div></div></div>
-<div class="choice"><h3>5 · What happens to the old items?</h3>
-  <div class="opt mine"><span>my pick</span><div><b>First the photo posts, then the ones with no song, then a sound check on the undecided ones.</b> Slowly, each group only when you say so. Items you've decided are never touched.</div></div>
-  <div class="opt"><span>or</span><div>Only new items use the new finder.</div></div></div>
-<div class="choice"><h3>6 · Unsure songs in Review</h3>
-  <div class="opt mine"><span>my pick</span><div><b>Mixed in, with their note,</b> plus a filter ("only proven", "only unsure") when choosing what to review.</div></div>
-  <div class="opt"><span>or</span><div>Keep them out of Review until you ask for them.</div></div></div>
+<h2 id="percent">How the % is set</h2>
+<p>Today the % is made up: every Shazam song says 85%, whatever happened. The new one is <b>counted from your own decisions</b>. An item gets a <i>word</i> for what happened, and each word has a %, which is simply: of all the songs with this word that you decided on, how many were right?</p>
+<div class="tablewrap"><table><thead><tr><th>You do this with a song</th><th>Counts for its word as</th></tr></thead><tbody>
+  <tr><td>Add, like, or confirm</td><td><b>Right</b></td></tr>
+  <tr><td>Reject as "wrong song" (any of the three kinds), wrong version, artist, or film/game</td><td><b>Wrong</b></td></tr>
+  <tr><td>Reject as "multiple" only</td><td><b>Right</b>: that song does play, there are just more</td></tr>
+  <tr><td>Reject as "multiple" <i>and</i> "wrong song"</td><td><b>Wrong</b>: several songs, and this isn't one of them</td></tr>
+  <tr><td>"Wrong, but I want it anyway"</td><td><b>Wrong</b>, even though you add it</td></tr>
+  <tr><td>Reject without a reason, tag "error", skip, ignore, do later</td><td>Not counted: it doesn't say whether the song was right</td></tr>
+</tbody></table></div>
+<p>A new word has no decisions yet, so it begins with a starting guess that counts as 10 decisions. Every real decision weighs against it, and after 50 or so the guess hardly matters. Try it:</p>
+<figure class="diagram"><div id="pct"></div><figcaption>"Proven" starts high because in the tests all 91 proven songs were ones that really play in the video. The others are my guesses; your decisions replace them.</figcaption></figure>
+<ul>
+  <li><b>In Review</b> you see the word and the number, like <span data-word="proven"></span> 96%. The song stores only the word, so old songs move along when the number changes.</li>
+  <li><b>When you add a song</b>, the number of that moment is written into its history.</li>
+  <li><b>Songs from before</b> keep "old finder" instead of a number, until they get a sound check.</li>
+  <li><b>"Add automatically when sure"</b> is a switch in Setup that does nothing today. If you ever want it, it would use the <i>careful</i> number: the lowest the real share is likely to be. 5 right out of 5 looks like 100%, but could be luck, so its careful number is only 65%. With 25 out of 25 it's 90%. That way the app can't trust itself after a few lucky hits. It stays off until you turn it on.</li>
+</ul>
+
+<h2 id="choices">What you decided</h2>
+<p>Your answers of 24 December. Four of them become settings on the Preferences page, saved the moment you change them, like all the others.</p>
+<div class="tablewrap"><table><thead><tr><th>Question</th><th>Starts as</th><th>Can be set to</th></tr></thead><tbody>
+  <tr><td><b>1 · After "wrong song"</b></td><td>The app keeps looking by itself</td><td>Only when you press "Keep looking"</td></tr>
+  <tr><td><b>2 · After "multiple"</b></td><td>The multi-song pipeline starts by itself, within the daily limit</td><td>Only with "Find all songs"</td></tr>
+  <tr><td><b>3 · Downloaded sound</b></td><td><b>Keep everything</b> (your pick: 4 GB is nothing, and it's useful for training)</td><td>Delete 30 days after the item is finished</td></tr>
+  <tr><td><b>4 · AI evidence step</b></td><td colspan="2">Built after the rest works, with its own switch and 20 items a day</td></tr>
+  <tr><td><b>5 · Old items</b></td><td colspan="2">Photo posts first, then the ones with no song, then a sound check on the undecided ones. Each group only on your go</td></tr>
+  <tr><td><b>6 · Unsure songs in Review</b></td><td>Mixed in, with their note</td><td>Kept out until you ask for them</td></tr>
+</tbody></table></div>
 
 <h2 id="order">Build order</h2>
 <div class="timeline" style="--part:var(--c-resolve)">
@@ -137,9 +146,17 @@
   ], 770);
   const K = D.kinds, n = (k, st) => Object.entries(K).reduce((a, [x, c]) => a + (x.startsWith(k + "|") && (!st || x.endsWith("|" + st)) ? c : 0), 0);
   const rows = [["Instagram reel", n("ig_reel"), "All steps. This is what the design is built around.", "One Shazam piece, else a caption guess"], ["Photo post", n("ig_post"), "Instagram's song label, then the sound check with Instagram's own file of the song. A post that holds a video goes the reel way.", `${n("ig_post", "failed")} couldn't be opened`],
-    ["YouTube Short", n("yt_shorts"), "All steps, with YouTube's song label.", "Title only"], ["YouTube video", n("yt_video"), "All steps, no label. Only the first 10 minutes are listened to. Compilations still use their chapters.", "Title only"],
+    ["YouTube Short", n("yt_shorts"), "All steps, with YouTube's song label. The title only counts if it's written like a song name.", "Title only"], ["YouTube video", n("yt_video"), "The title first, proven by sound; then the same steps as a reel. An official \"Topic\" upload is used as it is. Compilations still use their chapters.", "Title only"],
     ["Typed text", n("text"), "Same as today, plus the name check on the results.", "Text is the search"], ["Spotify link", n("spotify"), "Title and artist, then the name check.", "Title without the artist"], ["YouTube Music link", n("yt_music"), "That exact video, no search. A playlist link still needs you.", "Reads the title and searches again, which can pick another video"]];
   document.getElementById("kinds-t").append(...rows.map((r) => h("tr", {}, h("td", {}, h("b", {}, r[0])), h("td", { class: "num" }, G.fmt(r[1])), h("td", {}, r[2]), h("td", { class: "small muted" }, r[3]))));
+
+  // the % table: starting guess (weight 10) against real decisions, plus the careful lower end (90% range)
+  const START = { proven: 95, twice: 75, once: 50, fits: 90, label: 80, check: 25 }; let w = "proven", right = 24, wrong = 1;
+  const el = document.getElementById("pct"), c = h("div", { class: "controls" }), say = h("div", { class: "ans" });
+  const careful = (k, n) => { if (!n) return 0; const z = 1.645, p = k / n; return (p + z * z / 2 / n - z * Math.sqrt(p * (1 - p) / n + z * z / 4 / n / n)) / (1 + z * z / n); };
+  const show = () => { const n = right + wrong, pct = (right + START[w] / 10) / (n + 10); say.replaceChildren(h("p", {}, P.chip(w), h("b", {}, ` ${G.pct(pct)}`), ` shown in Review. Starting guess ${START[w]}%, your decisions: ${right} right, ${wrong} wrong.`), h("p", { class: "muted small" }, n ? `Careful number, for adding automatically: ${G.pct(careful(right, n))} (from your ${n} decisions only, without the guess).` : "No decisions yet, so no careful number: nothing may be added automatically.")); };
+  P.pick(el, ["proven", "twice", "once", "fits", "label", "check"].map((k) => [k, P.word(k)[1]]), w, (v) => { w = v; show(); }); el.append(c, say);
+  P.range(c, "Right", 0, 200, 1, right, "", (v) => { right = v; show(); }); P.range(c, "Wrong", 0, 60, 1, wrong, "", (v) => { wrong = v; show(); }); show();
 })();
 </script>
 </body>

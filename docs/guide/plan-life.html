@@ -79,7 +79,8 @@
 
 <h2 id="reject">When you reject a song</h2>
 <p>The song is remembered as wrong <b>for this item</b>: that YouTube Music video, that Shazam ID, and the same title and artist. It's never offered here again, but other items may still have it. What comes next depends on the reason. Pick one:</p>
-<figure class="diagram" style="--part:var(--c-review)"><div id="rej"></div><figcaption>The counts are your real rejections so far. A song can have more than one reason; then the first one in this list decides.</figcaption></figure>
+<figure class="diagram" style="--part:var(--c-review)"><div id="rej"></div><figcaption>The counts are your real rejections so far. You can tick several reasons, and all of them count. See below for what that does.</figcaption></figure>
+<div class="callout"><b>Several reasons at once</b><p>Each one is true by itself. The important pair is <b>"multiple" and "wrong song"</b>: there are several songs, <i>and</i> the one the app found isn't one of them. So the song is blocked, and the item goes to the multi-song pipeline. With only "multiple" the song is right, so it isn't blocked. "Wrong song" and "want it anyway" (your most common pair, 10 times): the song is added for you, and the search for the real one goes on.</p></div>
 <h3 id="keep-looking">What "keep looking" does, exactly</h3>
 <ol>
   <li><b>Look at the record</b> and start with the first thing that hasn't been done.</li>
@@ -121,7 +122,7 @@
   <div class="card" style="--part:var(--c-bg)"><h4>Not music</h4><p>A typed line that was a tip or a note.</p></div>
   <div class="card" style="--part:var(--c-review)"><h4>Rejected, resting</h4><p>You said no and nothing more is searched. Not quite an end: it can be picked up any time.</p></div>
 </div>
-<p>When an item ends, its kept sound is deleted 30 days later. The record stays.</p>
+<p>The sound and the record stay. If you set the sound to be deleted, that happens 30 days after the item ends.</p>
 
 <h2 id="rules">Rules that always hold</h2>
 <ul>
@@ -157,7 +158,7 @@
     ["Wrong song", T["wrong song"], "Keep looking", "The song is blocked for this item and the search goes on where it stopped (<a href='plan-overview.html#choices'>your choice 1</a>)."],
     ["Wrong song, same creator", T["wrong song, same creator"], "Keep looking, near the same artist", "First the same artist's other songs among the YouTube Music results, by sound. Then like \"wrong song\"."],
     ["Wrong song, same name", T["wrong song, same name"], "Keep the name, change the artist", "The other results with the same title are compared by sound. Then like \"wrong song\"."],
-    ["Wrong, but I want it anyway", T["is wrong, but wanna add"], "Add it, and leave the item alone", "It isn't in the video, but you like it: it's added as a song of yours. The app doesn't search further unless you press \"Keep looking\"."],
+    ["Wrong, but I want it anyway", T["is wrong, but wanna add"], "Add it, and leave the item alone", "It isn't in the video, but you like it: it's added as a song of yours. By itself this reason starts no search, unless you press \"Keep looking\"."],
     ["Remix, I want the original", (T["remix not original"] || 0) + (T["instrumental not original"] || 0), "Look for the original", "The name without \"remix\", \"sped up\" and so on is searched and up to three results are offered. No sound check here: you want a different recording than the one in the video."],
     ["Original, I want the remix", T["original not remix"], "Look for the version in the video", "The other results are compared by sound, since the version in the video is the one you want. If none lines up: name plus \"remix\", \"cover\", \"acoustic\" to choose from."],
     ["Only one of the two versions", (T["original not both"] || 0) + (T["remix not both"] || 0), "Nothing more", "This came from the automatic \"original version\" songs, which the plan removes."],

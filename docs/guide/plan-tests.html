@@ -38,7 +38,7 @@
 </tbody></table></div>
 
 <h2 id="start">Where it started: how today's finder does</h2>
-<p>Your decisions on songs, by how the app found them. Songs you haven't decided yet aren't counted.</p>
+<p>Your decisions on songs, by how the app found them. YouTube titles are really two groups: full videos (49 accepted, 13 rejected) and Shorts (8 accepted, 24 rejected). Songs you haven't decided yet aren't counted.</p>
 <div class="bars" id="verdicts"></div>
 <p>And why you rejected songs. The biggest reason isn't a wrong song, but a missing second one:</p>
 <div class="bars" id="tags"></div>
@@ -47,7 +47,7 @@
 <p><b>Question:</b> how many of the reels you rejected as "multiple" could have been noticed beforehand?</p>
 <div class="bars" id="several-b"></div>
 <p>The prediction alone also flagged 9 of 225 reels you had accepted as one song (4%). The extra listen named something different on 23 of 245, partly just other spellings of the same song.</p>
-<div class="callout"><b>How fair is it?</b><p>Many of these reels were used to train the model. So each one was scored by a version that had never seen it. It's still the older model: the newer one is on the broken PC, and this test gets repeated with it.</p></div>
+<div class="callout"><b>How fair is it?</b><p>Many of these reels were used to train the model. So each one was scored by a version that had never seen it. It's the model the app uses now. When a better one is trained (that needs a graphics card, so not on this laptop), this test gets repeated.</p></div>
 
 <h2 id="youtube">2 · Listening to YouTube</h2>
 <p><b>Question:</b> would listening have done better than believing the title? 85 of 95 videos you had already judged could be downloaded.</p>
@@ -91,7 +91,7 @@
   <li><b>The false alarm at 42 s</b> is item #912. It's 103 s long and another song seems to play at its other end, so it may not be false at all.</li>
   <li><b>The two that were missed</b> are #4629 and #4635. There the found song runs through nearly the whole video.</li>
 </ul>
-<div class="callout warn"><b>Don't compare 35 of 37 with test 1's 55 of 60</b><p>They're different reels. And 94 reels were planned here, but for 19 the song couldn't be downloaded, so 75 were compared. A fair side-by-side is part of build step 6.</p></div>
+<div class="callout warn"><b>Don't compare 35 of 37 with test 1's 55 of 60</b><p>They're different reels. And 94 reels were planned here, but for 19 the song couldn't be downloaded, so 73 were compared (two of them carry both "multiple" and "wrong song", and are counted in both groups). A fair side-by-side is part of build step 6.</p></div>
 
 <h2 id="unknown">What these tests can't tell</h2>
 <ul>
@@ -127,7 +127,7 @@
 
 <h2 id="later">Set aside for later</h2>
 <ul>
-  <li><b>Speech and lyrics to text</b> (your idea): good for "this song is called…" and for searching sung lines. These models invent words over music, so it needs its own test on your real PC.</li>
+  <li><b>Speech and lyrics to text</b> (your idea): good for "this song is called…" and for searching sung lines. These models invent words over music, so it needs its own test on a computer with a graphics card.</li>
   <li><b>Judging each song by itself in the multi-song pipeline,</b> not by the share of pieces that got an answer. That share punishes long videos.</li>
   <li><b>Skipping parts without music.</b> Half of the reels have none.</li>
   <li><b>One page that lists every AI call,</b> the multi-song ones too.</li>

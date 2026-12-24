@@ -20,7 +20,7 @@ Listen in more places, only trust what holds up, use text as a backup, and write
 ## Steps for reels, Shorts and videos
 _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact rules for the spots, a % for the system stays._
 0. **Song label** (new, first because it's nearly free): YouTube's pill from the public Shorts page, Instagram's from its internal address. Only remembered here, it doesn't finish a reel or Short by itself: a label names ONE song even if the video has several (#2152). A photo post is finished by it.
-1. **Get the audio** and keep it while the item is unsolved, so a retry never downloads again.
+1. **Get the audio** (sound only, up to 30 min) and keep it, so a retry never downloads again. **A full YouTube video (not a Short) tries its TITLE next, before listening** (2026-12-24: 49 of 62 judged right, Shorts 8 of 32); lines up -> proven. A "- Topic" channel = the video itself is the song, no search. Over 10 min = counts as several songs.
 2. **Several-songs prediction.** Yes -> multi-song pipeline, once per item at most; nothing from it -> continue at 3.
 3. **Search:** 10 s pieces, one at a time.
    - With a label: first the sound check against the label's song (YouTube Music part below); lines up -> **proven**, no listening. Else the middle first. Same song -> **proven**, finished after one listen. Other song -> listen on; it only counts as "several songs" if that other song is heard twice.
@@ -31,13 +31,13 @@ _Changed 2026-12-23 after the owner's comments: labels moved to the front, exact
    - lines up, but 10 s or more is uncovered -> listen in the middle of the longest uncovered stretch. Other song -> multi-song pipeline. Same song or nothing -> **proven**, noted "covers part of the video".
    - doesn't line up -> the old confirming listen: farthest unheard spot (start if equal). Same song, right time or not -> **heard twice** (one hit plus an agreeing label counts as twice); nothing -> **heard once**; other song -> same song under another name? else multi-song pipeline.
    - Test (`cover.py`, judged reels, saved audio): accepted 33 of 34 line up and 32 are covered; "multiple" 35 of 37 are either not lined up (12) or have 10+ s uncovered (23). Better than prediction + listen at the start (55 of 60), with ~2 of 34 false alarms, one of which (#912) seems to hold two songs. Small, and accepted reels are a kind sample.
-5. **Nothing heard:** the title, if its song lines up by sound -> **proven**. Else the label alone, if there is one -> **label only**.
+5. **Nothing heard:** a Short's title or a reel's caption, ONLY if written like a song name (section "Reading titles and captions"), and only if it lines up by sound -> **proven**. Else the label alone, if there is one -> **label only**.
 6. **AI evidence step** (when built): gets everything, the title included.
-7. **Title only, not lined up**, the very last guess: when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
+7. **A song-shaped title, not lined up**, the very last guess (a Short's joke title is never a guess, straight to Manual): when the AI step isn't there, is off, hit its limit or found nothing. Then the Manual bin with what was tried.
 8. **YouTube Music pick:** see "The YouTube Music part, step by step" below.
 **After a rejection:** the next step that hasn't run yet, never offering the rejected song again (built later).
 
-**The % stays, for the system.** `songs.confidence` is meant for "Add songs automatically when sure" (Setup says "Not working yet": nothing reads `auto_add_threshold`). Review shows words; the number behind each word comes from the owner's own decisions per word (proven > heard twice > heard once > title only), refreshed as they decide. Until a word has enough decisions it has no number, and nothing may be added automatically on it.
+**The % (settled 2026-12-24, details and a calculator: `docs/guide/plan-overview.html#percent`).** Song stores the WORD; % = right / decided for that word, plus a starting guess weighing 10 decisions (proven 95, name fits 90, label only 80, heard twice 75, heard once 50, check this 25; only proven is backed by tests: 91 of 91). Right = add/like/confirm, or rejected as "multiple" ONLY. Wrong = any "wrong song" tag (also together with "multiple" or "wanna add"), wrong version, artist, media. Not counted: no tag, error, skip, ignore, do later. Adding automatically (off) would use the careful lower end (90% range: 25/25 -> 90%, 5/5 -> 65%). _Older text:_ **The % stays, for the system.** `songs.confidence` is meant for "Add songs automatically when sure" (Setup says "Not working yet": nothing reads `auto_add_threshold`). Review shows words; the number behind each word comes from the owner's own decisions per word (proven > heard twice > heard once > title only), refreshed as they decide. Until a word has enough decisions it has no number, and nothing may be added automatically on it.
 
 **Right time** = Shazam says where in the song the piece is. Listen 8 s later -> must be 8 s further on, within 0.1-0.3 s. Measured: 176 of 205 same-song pairs are within 0.3 s; #831, which the owner thinks is wrong, was 0.7 s off. Outside it is not proof of a wrong song.
 
@@ -84,8 +84,10 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 - **Rejected:** song blocked for THIS item (video, Shazam number, title + artist). By reason: wrong song -> keep looking; same creator / same name -> first those results; multiple -> multi-song pipeline, song not blocked; wanted remix or original -> search the other version, no sound check when a different recording is wanted; "error" -> everything once more; wanted anyway / artist / media / no reason -> nothing by itself, a "Keep looking" button.
 - **Keep looking** = first thing in the record not done yet; 10 pieces for the item's whole life.
 - **Try again** (Manual) only does what's new or broke; says so if nothing is. Nothing re-runs by itself because of a new version.
-- **Kept sound:** until finished + 30 days (~1 MB each).
-- **Open choices for the owner:** 6, listed on `docs/guide/plan-overview.html#choices` with my picks.
+- **Kept sound:** everything, by default (owner, 2026-12-24); setting: delete 30 days after the item is finished.
+- **Several reject tags at once are all true** (owner): "multiple" + "wrong song" = several songs AND the found one is wrong -> block it, then multi-song pipeline. "Wrong" + "wanna add" (10x) -> add it, keep looking for the real one.
+- **Always store why** something failed; today nothing is stored for any of ~1,390 stuck items. See "Why things fail".
+- **The owner's six choices are in (2026-12-24):** all my picks, except kept sound = keep everything. Four are settings in Preferences: after "wrong song", after "multiple", kept sound, unsure songs in Review.
 
 ## What else this touches (traced 2026-12-23)
 - **The one-pass lock:** a batch is 50 items; with ~4 listens each that's ~20+ min, and `run_exclusive` buttons ("Try again", Dashboard) just do nothing while a pass runs. -> small batches, newest/Quick add first, and buttons that queue.
@@ -107,6 +109,11 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 6. Compare old and new on items already decided; then, on the owner's go, re-run posts and the 847.
 7. Guide page, D#/B# entries.
 
+## Reading titles and captions (from reading 170 titles + 130 captions, then counting all; 2026-12-24)
+- Full videos name their song, Shorts don't (~1 in 9). Captions ~1 in 5, on no-song reels ~1 in 10. 134 reels share a caption with another reel (one text on 28): copied, says nothing.
+- "A - B": both orders; the channel name tells the artist side (27 artist first, 7 song first, 28 unclear -> try both). "Song | extra": song BEFORE the line (today: after). "Song / singer", ／, //: song first. 「」『』: song inside. 【】: artist or a label. "- Topic": official. "X by Y" only with a name before "by"; most common before it: produced, support, inspired, animation. Hashtags: for the AI step.
+- At most 3 readings, each must line up by sound. Measure on judged items at build.
+
 ## Later
 - Evidence step with AI (comments, on-screen text, title; must quote its source), with an on/off and a daily limit.
 - **Speech and lyrics as evidence** (owner's idea, both pipelines): a speech-to-text model (e.g. Whisper) on the audio. Good for "this song is called..." and sung lines to search for. Risk: such models invent words over music. Try on the real PC first.
@@ -114,7 +121,7 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 - Multi-song hold-back: proof per song instead of a share of all pieces.
 - Cutting out no-music parts (half the reels have none).
 - AI activity page also shows the multi-song calls.
-- Redo test 1 with the newer model; maybe switch the confirming listen off.
+- Redo test 1 when a better model is trained (nothing is stuck: all files are on this drive; training stopped 4 of 6 runs in and needs a graphics card this laptop lacks); maybe switch the confirming listen off.
 
 ## Dropped, and why
 Listening to every part / four outcomes (one confirming listen does the job) · a fixed % per method (replaced by one measured from decisions).
