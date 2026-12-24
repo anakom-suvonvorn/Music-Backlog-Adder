@@ -34,6 +34,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 - **`Start Music Backlog Adder.bat`** (double-click) — starts the server **windowless** via `run_server.py` (`.venv\Scripts\pythonw.exe`) if not already up, then opens `http://localhost:8077`. If already running, just opens the browser.
 - **Stop:** Setup page → **🛑 Stop the app** (`POST /setup/stop-server` → `os._exit(0)`). There is no terminal to Ctrl-C.
+- **`Stop Music Backlog Adder.bat`** — for when that page can't be reached: `scripts/stop_app.ps1` ends whatever Python listens on 8077 and this folder's `run_server.py`, even if stuck without its port. Leaves the preview (8079) and other programs alone.
 - **`Open DB Studio.bat`** — launches Drizzle Studio (`npx drizzle-kit studio`, port 4983) and opens `local.drizzle.studio`.
 - Dev/manual: `.venv\Scripts\python.exe -m uvicorn app.main:app --port 8077`, or `python manage.py {init|import|resolve N|stats|ytmusic-test}`.
 - **The server MUST run from `.venv`** (system Python lacks fastapi). No `--reload` in production launch, so restart after `app/` or template changes when testing via uvicorn directly (Jinja templates re-read per request, but Python code does not).
@@ -159,7 +160,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 | Multi-song | `app/multisong/{pipeline,tools,media,llm_combine}.py` |
 | Multi-song detector | `app/multisong/detector/{features,signals,model,caption,gaps,service,screener}.py`, `scripts/gap_train.py`, `data/detector/model/`, `data/detector/caption/`, `data/detector/gap_model/` (gitignored) |
 | Detector training | `scripts/detector_harvest.py`, `scripts/detector_train.py`, `scripts/caption_export.py`, `scripts/caption_train.py`, `requirements-train.txt` (runs in `.venv-train`, never the app's venv) |
-| Launchers | `Start Music Backlog Adder.bat`, `Open DB Studio.bat`, `run_server.py` |
+| Launchers | `Start Music Backlog Adder.bat`, `Stop Music Backlog Adder.bat` (`scripts/stop_app.ps1`), `Open DB Studio.bat`, `run_server.py` |
 | DB browser | `drizzle.config.ts`, `drizzle/` (introspected schema), `package.json` |
 | CLI | `manage.py` |
 | System guide | `docs/guide/` (pages, `assets/`, generated `data/`), `scripts/build_guide_data.py` |

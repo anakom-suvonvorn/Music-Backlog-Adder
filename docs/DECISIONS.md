@@ -430,4 +430,5 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 - **Gentle:** one read per item, `ig_label_gap_s` (8) up to 1.8x at random; an objection stops all label reads for `ig_label_quiet_min` (60): posts wait, reels go on without. `read_labels` turns it off for reels and Shorts.
 - One place each for asking Instagram like its website (`ig_fetch.web_request`) and for downloading YouTube sound (`fetch.youtube_sound`).
 **Tested:** 20 checks on a database copy; all 214 saved Instagram answers read right; 5 real items: 2 posts, a reel and a Short proven by sound, 1 Short by name only.
-**Not done:** the ~386 old posts; that needs the owner's go and a dry run.
+**Old posts:** all 386 read on 2026-12-24: 285 with a song, 85 gone, 16 without.
+**On the item's page (2026-12-24):** the owner can't see labels on the PC, so Review shows the label on the item's side with a player for the part the item plays (`labels.view`, `_ui/song_label.html`). A photo post's kept sound is that part; for reels it's saved apart in `data/label_sound/`, since their kept sound is the reel itself. YouTube doesn't say which part, so a Short shows only the name. ~3,500 older reels and Shorts were never read: a button does it per item (`POST /review/label`) and changes nothing else, instead of 10+ hours of requests for all of them.

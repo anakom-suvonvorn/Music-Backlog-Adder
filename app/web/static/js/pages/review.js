@@ -2,6 +2,7 @@
 // Review page behaviour (review.html, review_empty.html; D45 pool, D16 single/multi split).
 // Everything that keeps you on the item (Rabbit hole, item tags, the note) saves without a reload,
 // so ticks, likes and notes you made on the page stay.
+import "../audio-player.js";
 import "../settings.js";
 import { post } from "../ui.js";
 
@@ -382,6 +383,22 @@ if (D) {
       }
     }).catch(() => {});
   }
+
+  // ---- The song label: looked up when asked (it can take some seconds: Instagram is asked gently) --
+  $(".item-col")?.addEventListener("click", async (ev) => {
+    const b = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (ev.target).closest("#labelLookup"));
+    if (!b) return;
+    const msg = /** @type {HTMLElement} */ ($("#labelMsg"));
+    b.disabled = true;
+    msg.textContent = "Looking it up…";
+    try {
+      const box = /** @type {HTMLElement} */ ($("#songLabel"));
+      box.outerHTML = (await post("/review/label", { link_id: D.link_id })).html;
+    } catch (e) {
+      msg.textContent = /** @type {Error} */ (e).message;
+      b.disabled = false;
+    }
+  });
 
   // ---- A new reject tag without leaving the item --------------------------------------------
   const tagBtn = $("#addTagBtn"), tagIn = /** @type {HTMLInputElement | null} */ ($("#newTagName"));

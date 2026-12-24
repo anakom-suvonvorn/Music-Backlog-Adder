@@ -83,7 +83,7 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
 
 ---
 
-**Song labels (D57, `app/resolve/labels.py`):** `instagram(url)` reads Instagram's internal media info (paced, quiet for an hour after an objection), `youtube_short(id)` the public Shorts page. Photo post: label = answer + `post_clip` kept as its sound. Reel: label remembered, used after Shazam. Short: label before the title, sound kept.
+**Song labels (D57, `app/resolve/labels.py`):** `instagram(url)` reads Instagram's internal media info (paced, quiet for an hour after an objection), `youtube_short(id)` the public Shorts page. Photo post: label = answer + `post_clip` kept as its sound. Reel: label remembered, used after Shazam. Short: label before the title, sound kept. Shown on Review through `labels.view`; `look_up` reads one item's label on request.
 
 ## 6. Data flow: match to YouTube Music (`app/ytmusic/match.py`)
 

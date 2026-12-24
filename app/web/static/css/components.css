@@ -466,6 +466,8 @@ h3.over { font-size: 0.6875rem; letter-spacing: 0.06em; text-transform: uppercas
 .inset .row { gap: 0.5rem; }
 .inset.hint { background: var(--panel); border: 1px solid var(--accent); }
 .inset form { margin: 0; }
+.song-label h3.over { margin: 0 0 0.4rem; }
+.song-label > :last-child { margin-bottom: 0; }
 item-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; position: relative; }
 .tag-list { display: contents; }
 .itag { display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--text); border-radius: 0.375rem;

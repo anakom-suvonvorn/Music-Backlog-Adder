@@ -85,7 +85,8 @@ committed `*.example.*` template: copy it and fill in your own values.
 - **`Start Music Backlog Adder.bat`**: starts the app without a window (if it isn't running yet) and
   opens http://localhost:8077.
 - **Stop:** Setup → App → **Stop the app**. There is no console window to close. After updating the
-  Python code, stop and start it again; page and style changes only need a reload.
+  Python code, use **Restart the app** there; page and style changes only need a reload.
+- **`Stop Music Backlog Adder.bat`**: stops it when the page itself can't be reached (it hangs, or shows "Internal Server Error").
 - **`Open DB Studio.bat`**: Drizzle Studio, a browser view of the database (port 4983).
 - By hand: `.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8077`.
 - **Preview copy** for working on pages: `.\.venv\Scripts\python.exe scripts\run_preview.py` runs on port

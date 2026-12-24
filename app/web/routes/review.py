@@ -25,6 +25,7 @@ from app.db.models import (
 from app.db.session import get_session, init_db, set_setting, get_setting
 from app.ingest.runner import import_all
 from app.picker import pick_next
+from app.resolve import labels, reasons
 from app.resolve.runner import resolve_pending
 from app.ytmusic import client
 from app.db.models import tier_label  # noqa: E402
@@ -69,6 +70,7 @@ def review_page(request: Request, link_id: int | None = None, force: int = 0,
         from app.multisong.detector import service as det_service
         card["detector_hint"] = det_service.hint_for_link(s, link)
         card["item_tags"] = review.tags_for_link(s, link.id)
+        card["label"] = labels.view(link.id, link.kind, card["meta"])
         first = s.execute(item_dates.first_seen_query().where(RawMention.link_id == link.id)).first()
         when = item_dates.parse(first[1]) if first else None
         card["first_sent"] = f"{when.day} {when:%b %Y}" if when else ""
@@ -154,6 +156,20 @@ def review_like_status(vids: str):
     from fastapi.responses import JSONResponse
     ids = [v for v in vids.split(",") if v][:50]
     return JSONResponse({"ratings": client.get_ratings(ids)})
+
+
+@router.post("/review/label")
+def review_label(link_id: int = Form(...)):
+    """"Look up the song label" on one item. Answers with the new block, so nothing ticked is lost (D44)."""
+    from fastapi.responses import JSONResponse
+    got = labels.look_up(link_id)
+    if why := got.get("reason"):
+        wait = f" No labels are read for {round(got['wait_s'] / 60) or 1} more min." if got.get("wait_s") else ""
+        return JSONResponse({"error": f"{reasons.TEXT[why]}.{wait}"}, status_code=502)
+    with get_session() as s:
+        link = s.get(Link, link_id)
+        view = labels.view(link.id, link.kind, json.loads(link.metadata_json or "{}"))
+    return JSONResponse({"html": TEMPLATES.get_template("_ui/song_label.html").render(label=view)})
 
 
 @router.post("/review/swap")

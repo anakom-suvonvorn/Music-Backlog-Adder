@@ -11,8 +11,6 @@ later (LLM parsing of the description/comments).
 from __future__ import annotations
 
 from app.db.models import TIER_PURE
-import re
-
 from app.resolve import labels, parse, sound
 from app.resolve.base import NEEDS_MANUAL, RESOLVED, SongCandidate, ResolveOutcome, lookup_failed
 from app.resolve.fetch import oembed_youtube, youtube_sound, ytdlp_info
@@ -55,18 +53,16 @@ def resolve(canonical_url: str, max_tier: int, short_id: int | None = None) -> R
 def _short_label(url: str, link_id: int, meta: dict, steps: list[dict]) -> SongCandidate | None:
     """The song YouTube shows on a Short: right 27 of 28 times, a Short's title 8 of 32. Its sound is
     kept too, so the match can be proven. Couldn't be read: the title is used, as always."""
-    m = re.search(r"(?:shorts/|v=|youtu\.be/)([\w-]{11})", url)
-    if not m:
-        return None
-    got = labels.youtube_short(m[1])
+    got = labels.youtube_short(url)
     label = got.get("label")
     steps.append({"step": "label", "result": "failed" if got.get("reason") else "song" if label else "none",
                   "reason": got.get("reason"), "error": got.get("error"), **(label or {})})
+    if not got.get("reason"):
+        meta["label"] = label
     if not label:
         return None
-    meta["label"] = label
     if not sound.path_for(link_id).exists():
-        path, why = youtube_sound(m[1], mp3=True)
+        path, why = youtube_sound(labels.short_id(url), mp3=True)
         if path:
             sound.keep(path, link_id)
         steps.append({"step": "sound", "result": "ok" if path else "failed", "reason": why})

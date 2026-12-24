@@ -18,6 +18,7 @@ from app.db.models import ItemStep, Link, LinkSong, Song, SongPlaylist, Training
 from app.db.session import get_setting
 
 DIR = config.DATA_DIR / "detector" / "audio"
+LABEL_DIR = config.DATA_DIR / "label_sound"  # reels: the part of the labelled song they play (labels.py)
 KEEP_DAYS = 30
 
 
@@ -25,10 +26,14 @@ def path_for(link_id: int) -> Path:
     return DIR / f"{link_id}.mp3"
 
 
-def keep(tmp: str, link_id: int) -> str:
+def label_path(link_id: int) -> Path:
+    return LABEL_DIR / f"{link_id}.mp3"
+
+
+def keep(tmp: str, link_id: int, dest: Path | None = None) -> str:
     """Move a fresh download to its place; returns where it is now."""
-    dest = path_for(link_id)
-    DIR.mkdir(parents=True, exist_ok=True)
+    dest = dest or path_for(link_id)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         os.remove(tmp)
     else:
@@ -81,6 +86,7 @@ def prune(s: Session, now: datetime | None = None) -> int:
             record.add(s, link.id, "finished", "ok")
         elif seen.created_at <= now - timedelta(days=KEEP_DAYS):
             path_for(link.id).unlink()
+            label_path(link.id).unlink(missing_ok=True)
             record.add(s, link.id, "sound", "none", why="deleted, finished 30 days ago")
             gone += 1
         s.commit()

@@ -1,0 +1,21 @@
+{# The song label Instagram or YouTube shows for an item, with the part of the song it plays: on Review's
+   item side, and sent on its own after "Look up". `label` is resolve/labels.view(). #}
+{% if label %}
+<div class="inset song-label" id="songLabel" data-link="{{ label.id }}">
+  <h3 class="over">{{ label.site }}'s song label</h3>
+  {% if label.song %}
+  <p><b>{{ label.song.title }}</b>{% if label.song.artist %} <span class="muted">{{ label.song.artist }}</span>{% endif %}</p>
+  {% if label.sound %}<audio-player src="{{ label.sound }}"></audio-player>{% endif %}
+  <p class="muted small">
+    {%- if label.part %}The {{ label.what }} plays {{ label.part }} of the song{{ "" if label.sound else ", but that part isn't saved" }}.
+    {%- else %}YouTube doesn't say which part. Play the Short above and compare.{% endif %}
+    <a href="{{ label.search }}" target="_blank" rel="noopener">Search it on YouTube Music ↗</a></p>
+  {% elif label.read %}
+  <p class="muted small">None: it only says "original audio", or nothing at all.</p>
+  {% endif %}
+  {% if not label.read or (label.song and label.part and not label.sound) %}
+  <div class="row"><button type="button" class="sm" id="labelLookup">{{ "Get that part of the song" if label.song else "Look up the song label" }}</button>
+    <span class="small muted" id="labelMsg" aria-live="polite">{{ "" if label.song else "Asks " ~ label.site ~ " once. Your songs don't change." }}</span></div>
+  {% endif %}
+</div>
+{% endif %}

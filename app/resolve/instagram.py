@@ -83,16 +83,23 @@ class FingerprintCaptionStrategy:
                 return end(WAITING if got.get("wait_s") else FAILED, why, tier_used=TIER_PURE, detail=got["error"],
                            wait_s=got.get("wait_s"))
             if not why:
-                known = {**(known or {}), "label": label and {k: v for k, v in label.items() if k != "link"}}
+                known = {**(known or {}), "label": labels.stored(label)}
                 if got["photo"]:
                     meta = {**got["meta"], "label": known["label"]}
                     if not label:
                         return end(NEEDS_MANUAL, reasons.NO_ANSWER, tier_used=TIER_PURE, metadata=meta)
-                    clip = labels.post_clip(label) if kept and not kept.exists() else None
+                    clip = labels.song_part(label) if kept and not kept.exists() else None
                     if clip:
                         sound.keep(clip, link_id)
                         steps.append({"step": "sound", "result": "ok", "of": "the part the post plays"})
                     return by_label(label, meta)
+                if label:
+                    # There's a video, so its own sound is kept as always; the song's part is for the owner's ears.
+                    if post:
+                        known["label"]["video"] = True
+                    part = labels.song_part(label) if link_id is not None else None
+                    if part:
+                        sound.keep(part, link_id, sound.label_path(link_id))
 
         if kept and kept.exists() and (known or {}).get("source") == "instagram":
             meta, audio, tmp = dict(known), str(kept), None

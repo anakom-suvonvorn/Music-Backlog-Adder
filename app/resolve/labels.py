@@ -17,11 +17,12 @@ import subprocess
 import threading
 import time
 import uuid
+from urllib.parse import quote_plus
 
 import httpx
 
 from app import config
-from app.resolve import ig_fetch, reasons
+from app.resolve import ig_fetch, reasons, sound
 
 _quiet_until = [0.0]
 _last = [0.0]
@@ -100,12 +101,12 @@ def read_ig_item(item: dict) -> dict:
                      "caption": (item.get("caption") or {}).get("text") or "", "source": "instagram"}}
 
 
-def post_clip(label: dict) -> str | None:
-    """The part of the song a photo post plays, as an mp3: that IS the post's sound. The song itself
-    isn't stored."""
+def song_part(label: dict) -> str | None:
+    """The part of the song the item plays, as an mp3. For a photo post that IS its sound. The song
+    itself isn't stored."""
     if not label.get("link"):
         return None
-    out = str(config.CACHE_DIR / f"post_{uuid.uuid4().hex}.mp3")
+    out = str(config.CACHE_DIR / f"part_{uuid.uuid4().hex}.mp3")
     try:
         done = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", str(label["start_s"]), "-i", label["link"],
                                "-t", str(min(label["length_s"], 90)), "-vn", "-b:a", "128k", out], capture_output=True, timeout=60)
@@ -116,6 +117,11 @@ def post_clip(label: dict) -> str | None:
     if os.path.exists(out):
         os.remove(out)
     return None
+
+
+def short_id(url: str) -> str | None:
+    m = re.search(r"(?:shorts/|v=|youtu\.be/)([\w-]{11})", url)
+    return m[1] if m else None
 
 
 def _text(page: str, pattern: str) -> str | None:
@@ -138,8 +144,10 @@ def read_short(pill: str | None, sound: str | None) -> dict | None:
     return {"title": title, "artist": None if own else artist or None}
 
 
-def youtube_short(video_id: str) -> dict:
+def youtube_short(url: str) -> dict:
     """{reason, error} or {label: None | {title, artist}}."""
+    if not (video_id := short_id(url)):
+        return {"reason": reasons.OTHER, "error": "no video id in the link"}
     try:
         r = httpx.get(f"https://www.youtube.com/shorts/{video_id}", cookies={"SOCS": "CAI"}, follow_redirects=True, timeout=25,
                       headers={"User-Agent": ig_fetch.BROWSER, "Accept-Language": "en-US,en;q=0.9"})
@@ -151,3 +159,62 @@ def youtube_short(video_id: str) -> dict:
     return {"label": read_short(
         _text(r.text, r'"tag":"engagement-panel-shorts-audio-pivot"\}+,"accessibilityText":"'),
         _text(r.text, r'"soundAttributionTitle":\{"content":"'))}
+
+
+# --- On the item's page -----------------------------------------------------
+
+_WHAT = {"ig_reel": "reel", "ig_post": "post", "yt_shorts": "Short"}
+
+
+def stored(label: dict | None) -> dict | None:
+    """What is remembered of a label: everything but the link, which runs out."""
+    return label and {k: v for k, v in label.items() if k != "link"}
+
+
+def view(link_id: int, kind: str, meta: dict) -> dict | None:
+    """What the item's page shows (_ui/song_label.html), or None for items that never have a label."""
+    if kind not in _WHAT:
+        return None
+    song, src = meta.get("label"), None
+    if song and sound.label_path(link_id).exists():
+        src = f"/labelfiles/{link_id}.mp3"
+    elif song and kind == "ig_post" and not song.get("video") and sound.path_for(link_id).exists():
+        src = f"/detfiles/{link_id}.mp3"  # a photo post's kept sound is that part of the song
+    part = None
+    if song and "start_s" in song:
+        a, b = int(song["start_s"]), int(song["start_s"] + song["length_s"])
+        part = f"{a // 60}:{a % 60:02d} to {b // 60}:{b % 60:02d}"
+    return {"id": link_id, "site": "YouTube" if kind == "yt_shorts" else "Instagram", "what": _WHAT[kind],
+            "read": "label" in meta, "song": song, "part": part, "sound": src,
+            "search": song and "https://music.youtube.com/search?q="
+                               + quote_plus(f"{song['title']} {song.get('artist') or ''}".strip())}
+
+
+def look_up(link_id: int) -> dict:
+    """The owner asks for one item's label. Only remembers it: the item's songs and state stay as
+    they are. Returns {reason?, wait_s?}."""
+    from app.db.models import Link
+    from app.db.session import get_session
+    from app.resolve import record
+    with get_session() as s:
+        link = s.get(Link, link_id)
+        if link is None or link.kind not in _WHAT:
+            return {"reason": reasons.OTHER}
+        url, kind = link.canonical_url, link.kind
+    if kind != "yt_shorts" and not ig_fetch.cookies_available():
+        return {"reason": reasons.LOGIN}
+    got = youtube_short(url) if kind == "yt_shorts" else instagram(url)  # slow: no database open (B1)
+    label = got.get("label")
+    if label and label.get("link") and (part := song_part(label)):
+        sound.label_path(link_id).unlink(missing_ok=True)
+        sound.keep(part, link_id, sound.label_path(link_id))
+    with get_session() as s:
+        record.add(s, link_id, "label", "failed" if got.get("reason") else "song" if label else "none",
+                   got.get("reason"), error=got.get("error"), title=(label or {}).get("title"),
+                   artist=(label or {}).get("artist"), asked="by hand")
+        if not got.get("reason"):
+            link = s.get(Link, link_id)
+            meta = json.loads(link.metadata_json or "{}") or {}
+            meta = {**(got.get("meta") or {}), **{k: v for k, v in meta.items() if v}, "label": stored(label)}
+            link.metadata_json = json.dumps(meta, ensure_ascii=False)
+    return {k: got[k] for k in ("reason", "wait_s") if got.get(k)}
