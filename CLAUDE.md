@@ -92,7 +92,7 @@ Rule of thumb: if a future you with no memory would need it to avoid re-learning
 - **Verify your changes for real:** run the code (scripts against the venv, `curl`/`Invoke-WebRequest` against the running server), and report actual results. Don't claim success from reading code alone. Use throwaway scripts in the scratchpad or `data/_*.txt` (then delete them).
 - **When mutating the real DB** (migrations, cleanups, repairs): do a **dry run first** (count/sample what would change, no writes), show it, then run for real. Prefer keeping user-decided data (real adds, confirmations, rejections). Clean up test data you create.
 - **Look at page changes in the preview copy** (`.claude/launch.json` "preview": `scripts/run_preview.py`, port 8079, its own DB copy, no worker), never by driving the owner's real app on 8077.
-- **Restart the server after Python changes** when testing (no `--reload` in prod launch). Stop via the Setup button or by killing pythonw; start via the launcher or `Start-Process pythonw run_server.py`.
+- **Restart the server after Python changes** when testing (no `--reload` in prod launch). The owner's app: ask them to press Setup → App → "Restart the app" (never "stop, then start"). By hand: stop via the Setup button or by killing pythonw; start via the launcher or `Start-Process pythonw run_server.py`.
 - Confirm before hard-to-reverse or outward-facing actions.
 
 ## Debugging philosophy
