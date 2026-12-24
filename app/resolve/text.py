@@ -32,4 +32,4 @@ def resolve(text_key: str, max_tier: int) -> ResolveOutcome:
         conf = 0.25
     cand = SongCandidate(title=text, confidence=conf, method="text", evidence=text)
     return ResolveOutcome(status=RESOLVED, tier_used=TIER_PURE, songs=[cand],
-                          metadata={"query": text})
+                          metadata={"query": text}, steps=[{"step": "text", "result": "song", "title": text}])

@@ -16,11 +16,12 @@ import re
 from typing import Protocol
 
 from app.db.models import TIER_LOCAL, TIER_PURE
-from app.resolve import ig_fetch
+from app.resolve import ig_fetch, reasons, sound
 from app.resolve.base import (
     FAILED,
     NEEDS_MANUAL,
     RESOLVED,
+    WAITING,
     ResolveOutcome,
     SongCandidate,
 )
@@ -41,58 +42,85 @@ def parse_caption_song(caption: str) -> str | None:
 
 
 class IgStrategy(Protocol):
-    def resolve(self, canonical_url: str, max_tier: int) -> ResolveOutcome: ...
+    def resolve(self, canonical_url: str, max_tier: int, link_id: int | None = None,
+                known: dict | None = None) -> ResolveOutcome: ...
 
 
 class FingerprintCaptionStrategy:
-    def resolve(self, canonical_url: str, max_tier: int) -> ResolveOutcome:
-        if not ig_fetch.cookies_available():
-            return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE,
-                                  detail="no instagram_cookies.txt")
+    def resolve(self, canonical_url: str, max_tier: int, link_id: int | None = None,
+                known: dict | None = None) -> ResolveOutcome:
+        """`link_id`: where the sound is kept. `known`: what an earlier try already read about the
+        item. With both there, nothing is downloaded again."""
+        steps: list[dict] = []
 
-        info, audio = ig_fetch.download_with_info(canonical_url)
-        if info is None:
-            # deleted/private reel or expired cookies — transient, retry later.
-            ig_fetch.cleanup(audio)
-            return ResolveOutcome(status=FAILED, tier_used=TIER_PURE,
-                                  detail="instagram fetch failed (deleted/private/cookies)")
+        def end(status: str, reason: str | None = None, **kw) -> ResolveOutcome:
+            return ResolveOutcome(status=status, reason=reason, steps=steps, **kw)
 
-        caption = info.get("description") or ""
-        meta = {
-            "title": info.get("title"),
-            "uploader": info.get("uploader"),
-            "caption": caption,
-            "source": "instagram",
-        }
+        # A reel always needs Shazam, so while it's quiet there's no point in opening one.
+        if quiet := ig_fetch.shazam_quiet_s():
+            return end(WAITING, reasons.SHAZAM_QUIET, tier_used=TIER_PURE, wait_s=quiet)
 
-        shazam_res = ig_fetch.shazam(audio) if audio else None
-        ig_fetch.cleanup(audio)
+        kept = sound.path_for(link_id) if link_id is not None else None
+        if kept and kept.exists() and (known or {}).get("source") == "instagram":
+            meta, audio, tmp = dict(known), str(kept), None
+        else:
+            if not ig_fetch.cookies_available():
+                steps.append({"step": "download", "result": "failed", "reason": reasons.LOGIN,
+                              "error": "no instagram_cookies.txt"})
+                return end(NEEDS_MANUAL, reasons.LOGIN, tier_used=TIER_PURE, detail="no instagram_cookies.txt")
+            info, tmp, reason, error = ig_fetch.fetch_reel(canonical_url)
+            steps.append({"step": "download", "result": "failed" if reason else "ok", "reason": reason, "error": error})
+            if info is None:
+                status = WAITING if reason == reasons.NO_INTERNET else FAILED
+                return end(status, reason, tier_used=TIER_PURE, detail=error)
+            meta = {
+                "title": info.get("title"),
+                "uploader": info.get("uploader"),
+                "caption": info.get("description") or "",
+                "source": "instagram",
+            }
+            audio = tmp
+            if tmp and link_id is not None:
+                audio, tmp = sound.keep(tmp, link_id), None
+                steps.append({"step": "sound", "result": "ok"})
+        caption = meta.get("caption") or ""
 
-        if shazam_res and shazam_res.get("title"):
-            cand = SongCandidate(
-                title=shazam_res["title"], artist=shazam_res.get("artist"),
-                confidence=0.85, method="shazam",
-                evidence=(caption[:80] or info.get("uploader")),
-            )
-            return ResolveOutcome(status=RESOLVED, tier_used=TIER_LOCAL, songs=[cand],
-                                  metadata=meta, detail="identified by audio fingerprint")
+        try:
+            heard = ig_fetch.hear(audio) if audio else None
+        finally:
+            ig_fetch.cleanup(tmp)
+        if heard:
+            # The whole file goes in; shazamio takes 10 s from its middle.
+            steps.append({"step": "shazam", "result": heard["status"], "where": "middle",
+                          **{k: v for k, v in heard.items() if k != "status"}})
+            if heard["status"] == "failed":
+                return end(WAITING, heard["reason"], tier_used=TIER_PURE, metadata=meta, detail=heard["error"])
+            if heard["status"] == "song":
+                cand = SongCandidate(
+                    title=heard["title"], artist=heard.get("artist"),
+                    confidence=0.85, method="shazam",
+                    evidence=(caption[:80] or meta.get("uploader")),
+                )
+                return end(RESOLVED, tier_used=TIER_LOCAL, songs=[cand], metadata=meta,
+                           detail="identified by audio fingerprint")
 
         cap_song = parse_caption_song(caption)
+        steps.append({"step": "caption", "result": "song" if cap_song else "none", "title": cap_song})
         if cap_song:
             cand = SongCandidate(title=cap_song, confidence=0.4, method="ig_caption",
                                  evidence=cap_song)
-            return ResolveOutcome(status=RESOLVED, tier_used=TIER_LOCAL, songs=[cand],
-                                  metadata=meta, detail="guessed from caption")
+            return end(RESOLVED, tier_used=TIER_LOCAL, songs=[cand], metadata=meta, detail="guessed from caption")
 
         # Nothing automatic — manual review with the reel + caption.
-        return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_LOCAL, metadata=meta,
-                              detail="no fingerprint/caption match")
+        return end(NEEDS_MANUAL, reasons.NO_ANSWER if audio else reasons.NO_VIDEO, tier_used=TIER_LOCAL,
+                   metadata=meta, detail="no fingerprint/caption match")
 
 
 class ManualStrategy:
     """Fallback when fingerprinting isn't desired/available."""
 
-    def resolve(self, canonical_url: str, max_tier: int) -> ResolveOutcome:
+    def resolve(self, canonical_url: str, max_tier: int, link_id: int | None = None,
+                known: dict | None = None) -> ResolveOutcome:
         return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE,
                               detail="instagram: manual review")
 
@@ -104,5 +132,6 @@ def get_strategy(name: str) -> IgStrategy:
     return FingerprintCaptionStrategy()
 
 
-def resolve(canonical_url: str, max_tier: int, strategy_name: str = "fingerprint_caption") -> ResolveOutcome:
-    return get_strategy(strategy_name).resolve(canonical_url, max_tier)
+def resolve(canonical_url: str, max_tier: int, strategy_name: str = "fingerprint_caption",
+            link_id: int | None = None, known: dict | None = None) -> ResolveOutcome:
+    return get_strategy(strategy_name).resolve(canonical_url, max_tier, link_id, known)

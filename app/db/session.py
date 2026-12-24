@@ -63,6 +63,10 @@ _MIGRATIONS = [
     "CREATE INDEX IF NOT EXISTS ix_ptc_norm_key ON playlist_track_cache (norm_key)",
     # Quick add (D50): one pasted line can count as several sends.
     "ALTER TABLE raw_mentions ADD COLUMN weight INTEGER DEFAULT 1",
+    "ALTER TABLE links ADD COLUMN finder_version INTEGER",
+    "ALTER TABLE links ADD COLUMN stop_reason VARCHAR(32)",
+    "ALTER TABLE links ADD COLUMN retry_at DATETIME",
+    "ALTER TABLE links ADD COLUMN fail_tries INTEGER",
 ]
 
 

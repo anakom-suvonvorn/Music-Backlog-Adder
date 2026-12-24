@@ -36,7 +36,10 @@ SPEC: dict[str, tuple] = {
     "others_threshold": ("number", 0.0, 0.5),
     "others_coverage": ("number", 0.05, 1.0),
     "others_buffer": ("number", 0.0, 1.0),
+    "keep_sound": ("choice", ("all", "30days")),
     # Setup
+    "shazam_gap_s": ("number", 1.0, 60.0),
+    "long_video_min": ("whole", 5, 180),
     "dedup_match_mode": ("choice", ("videoid", "videoid_name")),
     "auto_add_enabled": ("choice", BOOL),
     "auto_add_threshold": ("number", 0.0, 1.0),

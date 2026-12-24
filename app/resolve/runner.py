@@ -8,20 +8,61 @@ only marks `manual_only` once the top tier (TIER_API) itself has failed.
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
     TIER_MAX,
     TIER_PURE,
+    ItemStep,
     Link,
     LinkSong,
     Song,
 )
 from app.db.session import get_setting
-from app.resolve import classify, instagram, spotify, text, youtube
-from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, ResolveOutcome
+from app.resolve import classify, instagram, reasons, record, spotify, text, youtube
+from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, WAITING, ResolveOutcome
+
+# When an item that failed is tried again by itself. After the last one it stays in Manual.
+_RETRY_AFTER = (timedelta(hours=1), timedelta(hours=6), timedelta(days=1))
+_RETRY_GONE = (timedelta(days=1),)            # deleted or private: one more look the next day
+_NO_RETRY = (reasons.NO_VIDEO,)               # trying again can't change it
+_WAIT_S = 600                                 # no internet: look again after this long
+_SHAZAM_WAIT_S = (60, 120, 600)               # Shazam didn't answer: the 1st, 2nd, later times
+_SHAZAM_GIVE_UP = 8                           # this item's unanswered calls before it counts as failed
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _settle(s: Session, link: Link, outcome: ResolveOutcome) -> None:
+    """Write down what was done, why it stopped, and when to try again. "It broke" is never
+    "there's no song": no internet and a quiet Shazam only wait, and use up no try."""
+    for st in outcome.steps:
+        record.add(s, link.id, **st)
+    link.finder_version = record.FINDER_VERSION
+    link.stop_reason = outcome.reason
+    link.retry_at = None
+    if outcome.status == WAITING and outcome.reason == reasons.SHAZAM_QUIET and outcome.wait_s is None:
+        s.flush()
+        n = s.scalar(select(func.count()).select_from(ItemStep).where(
+            ItemStep.link_id == link.id, ItemStep.step == "shazam", ItemStep.result == "failed")) or 0
+        if n >= _SHAZAM_GIVE_UP:
+            outcome.status = FAILED
+        else:
+            outcome.wait_s = _SHAZAM_WAIT_S[min(max(n, 1), len(_SHAZAM_WAIT_S)) - 1]
+    if outcome.status == WAITING:
+        link.retry_at = _now() + timedelta(seconds=outcome.wait_s or _WAIT_S)
+    elif outcome.status == FAILED:
+        link.fail_tries = (link.fail_tries or 0) + 1
+        waits = () if outcome.reason in _NO_RETRY else _RETRY_GONE if outcome.reason == reasons.GONE else _RETRY_AFTER
+        if link.fail_tries <= len(waits):
+            link.retry_at = _now() + waits[link.fail_tries - 1]
+    else:
+        link.fail_tries = None
 
 
 def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
@@ -38,7 +79,8 @@ def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
         return spotify.resolve(link.canonical_url, max_tier)
     if kind in ("ig_reel", "ig_post"):
         strat = get_setting(s, "ig_strategy", "fingerprint_caption") or "fingerprint_caption"
-        return instagram.resolve(link.canonical_url, max_tier, strat)
+        known = json.loads(link.metadata_json) if link.metadata_json else None
+        return instagram.resolve(link.canonical_url, max_tier, strat, link_id=link.id, known=known)
     if kind == "text":
         return text.resolve(link.text_key, max_tier)
     return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE, detail=f"no resolver for {kind}")
@@ -66,6 +108,11 @@ def resolve_link(s: Session, link: Link) -> str:
     link.max_effort_tried = max(link.max_effort_tried, outcome.tier_used)
     if outcome.metadata:
         link.metadata_json = json.dumps(outcome.metadata, ensure_ascii=False)
+    _settle(s, link, outcome)
+
+    if outcome.status == WAITING:
+        link.fetch_status = "pending"
+        return "waiting"
 
     if outcome.status == RESOLVED and outcome.songs:
         link.fetch_status = "fetched"
@@ -91,7 +138,7 @@ def resolve_link(s: Session, link: Link) -> str:
         return "not_music"
 
     if outcome.status == FAILED:
-        link.fetch_status = "failed"  # transient; retried later at same tier
+        link.fetch_status = "failed"  # shown in Manual, and tried again at `retry_at`
         return "failed"
 
     # Multi-song video (compilation/mix/recommendations/etc.) with no chapters
@@ -103,6 +150,7 @@ def resolve_link(s: Session, link: Link) -> str:
         res = llm_resolve(s, "multi_song",
                           {"title": meta.get("title", ""), "description": meta.get("description", "")},
                           difficulty=0.7)
+        record.add(s, link.id, "ai", "song" if (res or {}).get("songs") else "none")
         created = 0
         for sd in (res or {}).get("songs", []):
             title = (sd.get("title") or "").strip()
@@ -118,6 +166,7 @@ def resolve_link(s: Session, link: Link) -> str:
         if created:
             link.fetch_status = "fetched"
             link.max_effort_tried = max(link.max_effort_tried, TIER_API)
+            link.stop_reason = None
             return "fetched"
 
     # NEEDS_MANUAL: retryable unless the top tier itself was attempted.
@@ -128,10 +177,13 @@ def resolve_link(s: Session, link: Link) -> str:
 
 
 def resolve_pending(s: Session, limit: int = 200, *, include_retryable: bool = False) -> dict[str, int]:
-    """Resolve up to `limit` links. By default only fresh (pending) links;
+    """Resolve up to `limit` links. By default fresh (pending) links and failed ones whose time to be
+    tried again has come (items from before 2026-12-24 have no such time, so they stay put);
     set include_retryable to also re-attempt non-exhausted needs_manual links
     (the 'run bin at higher effort' action)."""
-    q = select(Link).where(Link.fetch_status == "pending")
+    due = Link.retry_at <= _now()
+    q = select(Link).where(or_((Link.fetch_status == "pending") & or_(Link.retry_at.is_(None), due),
+                               (Link.fetch_status == "failed") & due))
     if include_retryable:
         q = select(Link).where(
             Link.fetch_status.in_(["pending", "needs_manual", "failed"]),

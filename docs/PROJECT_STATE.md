@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-21 (item numbers + #search; Quick add D50, Review odds multiply D51)._
+_Last updated: 2026-12-24 (finder record + kept sound D55; earlier: item numbers + #search; Quick add D50, Review odds multiply D51)._
 
 ---
 
@@ -190,6 +190,7 @@ Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `s
 - **`detector_scores`** — the detector's latest opinion per link; `p_multi`, `is_multi`, `cuts_json`, `model_version`, `auto_at` (when it auto-ran).
 - **`audio_facts`** — per video with a spectrogram: `duration_s`, `nomusic_share` (gap model or silence at 0.5). Written by `score_link`, the labelling page and `scripts/backfill_audio_facts.py`; read by the labelling filters (D37).
 - **`training_labels`** — labels from `/train`; `task` keeps the table open to other models. Unique (task, link_id). For `multisong`, `data_json` = `{cuts, sections: [{start, end, song}], duration}`; `cuts` is derived from `sections` when they exist (D29); `checked: true` = labelled again without marks on purpose (D37).
+- **`item_steps`** — what the finder did for an item, step by step, with reasons (D55). `links` also has `finder_version`, `stop_reason`, `retry_at`, `fail_tries`.
 - **`settings`** — key→value app config (see `DEFAULT_SETTINGS`).
 
 See ARCHITECTURE.md §"Database relationships" for the full ER picture and lifecycle.

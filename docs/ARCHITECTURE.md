@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-21 (Review odds multiply D51, Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
+_Last updated: 2026-12-24 (finder record, waiting and retries D55; earlier: Review odds multiply D51, Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
 
 ---
 
@@ -76,6 +76,8 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
   4. `RESOLVED` + songs → `fetch_status='fetched'`, create `Song`(status='resolved') + `LinkSong` per candidate.
   5. `is_multi_song` metadata (compilation, no chapters) → optional LLM multi-song extraction.
   6. Else `needs_manual` (retryable at higher effort) or, once top tier tried, `resolution_exhausted=True`.
+
+**Record, waiting, retries (D55):** `runner._settle` writes `outcome.steps` to `item_steps`, stores the reason and sets `retry_at`. WAITING stays `pending` until then; FAILED shows in Manual and is picked up again by `resolve_pending` when due. A kept sound plus known metadata means no second download.
 
 **Effort tiers** (`app/db/models.py`): `TIER_PURE=0` (oEmbed/title/chapters/search), `TIER_LOCAL=1` (local LLM + Shazam), `TIER_API=2` (API LLM + web search).
 

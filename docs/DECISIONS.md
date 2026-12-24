@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-21 (D53)._
+_Last updated: 2026-12-24 (D55)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -394,3 +394,14 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Context:** A clone had no models (they live in git-ignored `data/detector/`), so newcomers got the slow full sweep until they labelled ~500 videos and trained on an NVIDIA GPU, which most can't or won't. Using a model only needs the CPU.
 **Decision:** `models/` in git holds the live versions' weights and thresholds only: `detector/{detector.onnx, meta.json}` (20261204-0456), `gap_model.json`, `caption_lr.json`, plus `MODELS.md`. Each loader uses your own model in `data/detector/…` when it exists, else the shipped one (`model._files`/`source`, `gaps._model_file`, `caption._weights`/`source`); retraining writes to `data/` as before, so yours wins and the shipped copy is never overwritten. Train shows "the one that came with the app". `scripts/ship_models.py` (dry run by default) copies a newer model into `models/`, refusing any JSON key not on its allow-list so per-video results (metrics, out-of-fold scores, embedding caches) can't leak. The caption encoder + tokenizer (public `intfloat/multilingual-e5-small` int8 ONNX, MIT, 135 MB) is a GitHub release asset, tag `models-v1` (`config.MODELS_RELEASE_URL`), fetched by Setup → Multi-song finder → Download or `scripts/get_models.py` into a `.part` file, checked against `config.CAPTION_ENCODER_FILES` SHA-256 and only then renamed (`app/models_download.py`). Owner's release steps: `docs/HOW_TO_RELEASE_MODELS.md`. `.gitattributes` marks `*.onnx` binary.
 **Checked:** owner's install still reports "own" for all three; on an empty data folder all three report shipped and a detector prediction runs; a local-server download installs both files, a wrong fingerprint installs nothing; before the release existed Setup showed "isn't there yet (HTTP 404)"; after the owner published `models-v1`, an empty install's Download fetched both files from GitHub, fingerprints matched, and the caption model ran.
+
+## D55. The finder writes down every step, and "it broke" is never "no song" (2026-12-24)
+**Context:** ~1,390 stuck items had no stored reason, a Shazam call that never answered was stored as "no song" (B42), and every retry downloaded the reel again. Step 1 of `PLAN_SINGLE_SONG_REWORK.md`; which songs get found hasn't changed yet.
+**Decision:**
+- Table `item_steps` (`resolve/record.py`): append-only, one row per thing done (download, sound, shazam, caption, title...), with result, reason and details. `links.finder_version` (2 = since this; empty = before), `stop_reason`, `retry_at`, `fail_tries`.
+- One short reason code for every failure (`resolve/reasons.py`).
+- **Waiting** (no internet, Shazam silent): stays `pending` with a `retry_at`, uses up no try. **Failed** (this item): shown in Manual like before AND tried again after 1 h, 6 h, 1 day; gone/private once more next day; a post without a video never. Items from before have no `retry_at`, so nothing old is retried without the owner's go.
+- Sound is kept in `data/detector/audio/<id>.mp3`, the folder training already used. Setting `keep_sound`: all (default) or 30 days after the item is finished; never deletes sound of a labelled video, or sound the finder didn't save.
+- Shazam pace is the setting `shazam_gap_s` (4, was a fixed 1). Slow answers double the wait (up to 8x); 3 missing in a row pause it for 10 min. A multi-song run waits twice, then stops with a message instead of storing an empty result; unanswered pieces don't count in the auto guard.
+- `long_video_min` (30) is the one limit for downloading sound and predicting song changes (was 30 and 10 min).
+**Why 4 s:** the normal finder's real pace was 3-4 s for hours, and the 284-video harvest ran at 4 s.

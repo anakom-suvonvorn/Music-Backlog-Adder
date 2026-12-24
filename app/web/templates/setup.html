@@ -215,6 +215,8 @@
   </div>
   <div class="panel">
     <h2>Listening (Shazam)</h2>
+    {% call row("Seconds between two Shazam calls", "For everything that listens. 4 has held up for hours; asked faster for long, Shazam stops answering. If it answers slowly, the app waits longer by itself.") %}{{ num("shazam_gap_s", settings.shazam_gap_s, "0.5", 1) }}{% endcall %}
+    {% call row("Longest video, in minutes", "Up to this length the sound is downloaded and the model looks for song changes. In a longer one, the rest is listened to every 15 seconds.") %}{{ num("long_video_min", settings.long_video_min, "1", 5) }}{% endcall %}
     {% call row("How to listen", "Smart falls back to everything if it finds nothing.") %}
       {{ seg("ms_shazam_mode", [("smart", "Smart (around likely changes)"), ("exhaustive", "Everything")], settings.ms_shazam_mode) }}
     {% endcall %}

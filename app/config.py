@@ -89,6 +89,9 @@ DEFAULT_SOURCES: list[dict] = []
 DEFAULT_SETTINGS = {
     "ytm_auth_mode": "cookie_manual",       # cookie_manual | cookie_auto | oauth | hybrid
     "ig_strategy": "fingerprint_caption",   # fingerprint_caption | max_scrape
+    "shazam_gap_s": "4",                    # seconds between two Shazam calls (4 has held up for hours)
+    "long_video_min": "30",                 # song-change prediction and sound download: at most this long
+    "keep_sound": "all",                    # all | 30days (after the item is finished)
     "auto_add_enabled": "false",
     "auto_add_threshold": "0.9",            # min confidence to auto-add
     "already_in_behavior": "confirm",       # confirm | skip (songs already in a playlist)

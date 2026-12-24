@@ -22,7 +22,6 @@ AUDIO_DIR = BASE / "audio"
 FEATURE_DIR = BASE / "features"
 MANIFEST = BASE / "manifest.jsonl"
 VIDEO_KINDS = ("ig_reel", "ig_post", "yt_video", "yt_shorts", "yt_music")
-MAX_VIDEO_S = 1800
 TASK = "multisong"
 SKIP_TASK = "multisong_skip"   # "skip for now" on the labelling page: not a label, just a wait
 
@@ -48,10 +47,18 @@ def ensure_description(link: Link) -> None:
     link.metadata_json = json.dumps(meta, ensure_ascii=False)
 
 
-def fetch_audio(kind: str, url: str, tag: str) -> tuple[str | None, dict]:
+def _long_video_s() -> int:
+    from app.db.session import get_session
+    from app.resolve import sound
+    with get_session() as s:
+        return sound.long_video_s(s)
+
+
+def fetch_audio(kind: str, url: str, tag: str, max_s: float | None = None) -> tuple[str | None, dict]:
     """Download a video's audio as mp3 into the cache: (path, info). Instagram goes through
     the app's throttled, cookied helper. Long YouTube videos are skipped by duration first."""
     from app.resolve import ig_fetch
+    max_s = max_s or _long_video_s()
     if kind.startswith("ig_"):
         info, path = ig_fetch.download_with_info(url)
         return path, info or {}
@@ -64,7 +71,7 @@ def fetch_audio(kind: str, url: str, tag: str) -> tuple[str | None, dict]:
     try:
         with YoutubeDL({**opts, "skip_download": True, "postprocessors": []}) as ydl:
             info = ydl.extract_info(url, download=False)
-        if (info.get("duration") or 0) > MAX_VIDEO_S:
+        if (info.get("duration") or 0) > max_s:
             return None, {"skip": "too long", "duration": info.get("duration")}
         with YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -87,7 +94,7 @@ def load_or_build_mel(link: Link, keep_audio: bool = False) -> np.ndarray | None
         if not tmp:
             return None
     try:
-        mel = features.from_file(str(audio if audio.exists() else tmp))
+        mel = features.from_file(str(audio if audio.exists() else tmp), _long_video_s())
     finally:
         if tmp and not keep_audio and os.path.exists(tmp):
             os.remove(tmp)
@@ -109,7 +116,11 @@ def score_link(s: Session, link: Link) -> DetectorScore:
     mel = None
     try:
         ensure_description(link)
-        mel = load_or_build_mel(link)
+        had = (AUDIO_DIR / f"{link.id}.mp3").exists()
+        mel = load_or_build_mel(link, keep_audio=True)
+        if not had and (AUDIO_DIR / f"{link.id}.mp3").exists():
+            from app.resolve import record
+            record.add(s, link.id, "sound", "ok")
     except Exception as e:
         _log().warning("detector: audio failed for link %s: %s", link.id, str(e)[:160])
     if mel is None:

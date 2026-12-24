@@ -12,15 +12,14 @@ from __future__ import annotations
 
 from app.db.models import TIER_PURE
 from app.resolve import parse
-from app.resolve.base import NEEDS_MANUAL, RESOLVED, SongCandidate, ResolveOutcome
+from app.resolve.base import NEEDS_MANUAL, RESOLVED, SongCandidate, ResolveOutcome, lookup_failed
 from app.resolve.fetch import oembed_youtube, ytdlp_info
 
 
 def resolve(canonical_url: str, max_tier: int) -> ResolveOutcome:
-    info = oembed_youtube(canonical_url)
+    info, reason = oembed_youtube(canonical_url)
     if info is None:
-        # oEmbed can fail for private/deleted videos; let runner mark failed.
-        return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE, detail="oembed failed")
+        return lookup_failed(reason, TIER_PURE)
 
     title = info.get("title", "")
     channel = info.get("author_name")
@@ -30,17 +29,20 @@ def resolve(canonical_url: str, max_tier: int) -> ResolveOutcome:
         songs = _split_compilation(canonical_url, meta)
         if songs:
             return ResolveOutcome(status=RESOLVED, tier_used=TIER_PURE, songs=songs, metadata=meta,
-                                  detail="multi-song video split by chapters")
+                                  detail="multi-song video split by chapters",
+                                  steps=[{"step": "chapters", "result": "song", "count": len(songs)}])
         # No chapters to split — flag for LLM multi-song extraction (runner escalates).
         meta["is_multi_song"] = True
         return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE, metadata=meta,
-                              detail="multi-song video, no chapters")
+                              detail="multi-song video, no chapters",
+                              steps=[{"step": "chapters", "result": "none"}])
 
     artist, song, conf = parse.parse_artist_title(title, channel)
     if not song:
         return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE, metadata=meta)
     cand = SongCandidate(title=song, artist=artist, confidence=conf, method="oembed", evidence=title)
-    return ResolveOutcome(status=RESOLVED, tier_used=TIER_PURE, songs=[cand], metadata=meta)
+    return ResolveOutcome(status=RESOLVED, tier_used=TIER_PURE, songs=[cand], metadata=meta,
+                          steps=[{"step": "title", "result": "song", "title": song, "artist": artist}])
 
 
 def _split_compilation(url: str, meta: dict) -> list[SongCandidate]:

@@ -230,12 +230,13 @@ def _smart_shazam(s: Session, m: dict, run_dir: str, set_prog) -> tuple[list, li
     there's no usable model, in which case the caller runs the full sweep. With the setting
     `ms_clip_in_part` the clip stays inside its part (a short part is sent whole, signals.part_clip)."""
     from app.multisong.detector import features as det_features, gaps as det_gaps, model as det_model, signals as det_signals
+    from app.resolve import sound
     audio, duration = m.get("audio"), m.get("duration")
     if not audio or not duration or not det_model.available():
         return None
     in_part = (get_setting(s, "ms_clip_in_part", "false") or "false") == "true"
     try:
-        mel = det_features.from_file(audio)
+        mel = det_features.from_file(audio, sound.long_video_s(s))
         pred = det_model.predict_mel(mel)
     except Exception as e:
         _log().warning("smart shazam: detector failed, using full sweep: %s", str(e)[:160])
@@ -308,6 +309,7 @@ def _held_back(s: Session, sh: list[dict]) -> tuple[str | None, dict]:
         floor = float(get_setting(s, "ms_auto_min_hit_rate", "0.1") or 0.1)
     except ValueError:
         floor = 0.1
+    sh = [r for r in sh if not r.get("failed")]  # Shazam never answered those: they say nothing
     hits = sum(1 for r in sh if (r.get("result") or {}).get("title"))
     songs = len(tools.distinct_shazam_songs(sh))
     info = {"windows": len(sh), "recognised": hits, "songs_heard": songs, "floor": floor}
@@ -411,9 +413,9 @@ def _run_core(s: Session, run_id: int, link_id: int, keep_live: bool = False, au
             all_windows, progress_cb=lambda d, tot: set_prog("shazam", d, tot, f"Shazam {d}/{tot} windows"))
     evidence["shazam"] = tools.distinct_shazam_songs(sh)
     step("shazam", input={"pairs": shazam_pairs, "windows": len(all_windows), **shazam_info},
-         output={"distinct_songs": evidence["shazam"]},
+         output={"distinct_songs": evidence["shazam"], "not_answered": sum(1 for w in sh if w.get("failed"))},
          artifacts={"windows": [{"start": w["start"], "end": w["end"], "win_s": w.get("win_s"),
-                                 "stride_s": w.get("stride_s"), "result": w["result"],
+                                 "stride_s": w.get("stride_s"), "result": w["result"], "failed": w.get("failed"),
                                  "clip": _rel(w["path"])} for w in sh]},
          duration_ms=int((time.time() - t0) * 1000))
 

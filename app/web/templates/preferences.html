@@ -87,6 +87,13 @@
   </section>
 
   <section class="panel">
+    <h3>Kept sound</h3>
+    {% call row("Sound of finished items", "The app keeps each item's sound (about 1 MB), so trying again never downloads it twice. Sound of videos you labelled always stays.") %}
+      {{ seg("keep_sound", [("all", "Keep everything"), ("30days", "Delete after 30 days")], v.keep_sound) }}
+    {% endcall %}
+  </section>
+
+  <section class="panel">
     <h3>Labelling</h3>
     {% call row("\"Skip for now\" brings a video back after", "more labelled videos") %}
       {{ num("label_skip_after", v.label_skip_after, "1", 0) }}

@@ -4,6 +4,7 @@ pipeline records into the trace and feeds to the LLM.
 from __future__ import annotations
 
 import http.cookiejar
+import time
 
 import httpx
 
@@ -154,13 +155,26 @@ def distinct_ocr_texts(ocr_results: list[dict]) -> list[str]:
 # --- Windowed Shazam ------------------------------------------------------
 
 def shazam_windows(windows: list[dict], progress_cb=None) -> list[dict]:
-    """Shazam each audio window. Returns [{start, end, path, result}]."""
-    from app.resolve import ig_fetch
+    """Shazam each audio window. Returns [{start, end, path, result}], plus `failed` (why) where
+    Shazam never answered: that piece is unknown, not song-less. If Shazam goes quiet, this waits
+    twice, then stops the run: going on would store a whole video as "nothing there" (item #4829)."""
+    from app.resolve import ig_fetch, reasons
     total = len(windows)
     out = []
     for i, w in enumerate(windows):
-        res = ig_fetch.shazam(w["path"])
-        out.append({"start": w["start"], "end": w["end"], "path": w["path"], "result": res})
+        res = ig_fetch.hear(w["path"])
+        for _ in range(2):
+            if res["status"] != "failed":
+                break
+            time.sleep(min(ig_fetch.shazam_quiet_s(), 600) or 5)
+            res = ig_fetch.hear(w["path"])
+        if res["status"] == "failed" and (ig_fetch.shazam_quiet_s() or res["reason"] == "no_internet"):
+            raise RuntimeError(reasons.TEXT[res["reason"]] + ". Try this run again later.")
+        row = {"start": w["start"], "end": w["end"], "path": w["path"],
+               "result": {"title": res["title"], "artist": res["artist"]} if res["status"] == "song" else None}
+        if res["status"] == "failed":
+            row["failed"] = res["reason"]
+        out.append(row)
         if progress_cb:
             progress_cb(i + 1, total)
     return out

@@ -60,7 +60,7 @@ def preferences_page(request: Request):
     from app.web.nav import CUSTOM_KEYS
     keys = ["already_in_behavior", "pick_model", "pick_send_power", "pick_age_by", "picker_stepdown", "pick_dup_bonus", "pick_already_in_factor",
             "skip_delay_mode", "skip_delay_value", "label_skip_after", "others_mode",
-            "others_threshold", "others_coverage", "others_buffer"]
+            "others_threshold", "others_coverage", "others_buffer", "keep_sound"]
     with get_session() as s:
         vals = {k: get_setting(s, k, _config_static.DEFAULT_SETTINGS.get(k, "")) for k in keys}
     return TEMPLATES.TemplateResponse(request, "preferences.html", {"v": vals, "colour_keys": CUSTOM_KEYS})
@@ -248,7 +248,7 @@ def reprocess_instagram():
             .where(Link.kind.in_(["ig_reel", "ig_post"]),
                    Link.fetch_status.in_(["needs_manual", "failed"]),
                    Link.resolution_exhausted.is_(False))
-            .values(fetch_status="pending", max_effort_tried=-1)
+            .values(fetch_status="pending", max_effort_tried=-1, retry_at=None, fail_tries=None)
         )
     return RedirectResponse(f"/setup?msg={quote('Instagram reels queued for processing.')}", status_code=303)
 

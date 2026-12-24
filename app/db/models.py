@@ -114,8 +114,30 @@ class Link(Base):
     user_note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
+    # The song finder's own state (2026-12-24). None everywhere = handled by the finder before that.
+    finder_version: Mapped[int | None] = mapped_column(Integer)
+    stop_reason: Mapped[str | None] = mapped_column(String(32))  # resolve/reasons.py code
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime)  # tried again by itself from then on
+    fail_tries: Mapped[int | None] = mapped_column(Integer)  # failures that were the item's own
+
     mentions: Mapped[list[RawMention]] = relationship(back_populates="link")
     link_songs: Mapped[list["LinkSong"]] = relationship(back_populates="link")
+
+
+class ItemStep(Base):
+    """One thing the finder did for an item, and how it went. Only ever added to, never changed:
+    it's what "what was tried" and carrying on after a rejection are built from."""
+
+    __tablename__ = "item_steps"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    link_id: Mapped[int] = mapped_column(ForeignKey("links.id"), index=True)
+    finder_version: Mapped[int] = mapped_column(Integer)
+    step: Mapped[str] = mapped_column(String(24))    # download|sound|shazam|caption|title|chapters|text|ai|...
+    result: Mapped[str] = mapped_column(String(16))  # ok|song|none|failed
+    reason: Mapped[str | None] = mapped_column(String(32))
+    data_json: Mapped[str | None] = mapped_column(Text)  # where, the answer, how long it took...
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
 class Song(Base):

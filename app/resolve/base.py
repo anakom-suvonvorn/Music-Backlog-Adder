@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 RESOLVED = "resolved"
 NEEDS_MANUAL = "needs_manual"   # below-top tier failed; still retryable at higher effort
 NOT_MUSIC = "not_music"
-FAILED = "failed"               # transient (network) — retry same tier later
+FAILED = "failed"               # this item broke — tried again by itself, a few times
+WAITING = "waiting"             # nothing wrong with the item (no internet, Shazam quiet): stays pending
 
 
 @dataclass
@@ -35,3 +36,16 @@ class ResolveOutcome:
     songs: list[SongCandidate] = field(default_factory=list)
     metadata: dict = field(default_factory=dict)  # cached onto the link (title, channel, chapters…)
     detail: str | None = None
+    reason: str | None = None  # reasons.* code: why it stopped without a song
+    wait_s: float | None = None  # WAITING: try again after this long
+    # What was done, in order: {step, result, reason?, ...}. The runner writes it to `item_steps`.
+    steps: list[dict] = field(default_factory=list)
+
+
+def lookup_failed(reason: str | None, tier: int) -> ResolveOutcome:
+    """A page lookup (YouTube, Spotify) that gave nothing: no internet waits, a busy site is tried
+    again by itself, and anything else goes to Manual."""
+    from app.resolve import reasons
+    status = {reasons.NO_INTERNET: WAITING, reasons.BUSY: FAILED}.get(reason, NEEDS_MANUAL)
+    return ResolveOutcome(status=status, tier_used=tier, reason=reason, detail="oembed failed",
+                          steps=[{"step": "title", "result": "failed", "reason": reason}])

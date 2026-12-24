@@ -51,10 +51,22 @@ def run_one_pass(batch: int = 50) -> dict:
         _pass_lock.release()
 
 
+def _prune_sound() -> None:
+    from app.resolve import sound
+    with get_session() as s:
+        n = sound.prune(s)
+    if n:
+        _log().info("kept sound: deleted %d file(s) of items finished 30 days ago", n)
+
+
 def _loop(interval: float, batch: int) -> None:
     _status["running"] = True
+    pruned = 0.0
     while not _stop.is_set():
         try:
+            if time.time() - pruned > 86400:  # once a day is plenty
+                pruned = time.time()
+                _prune_sound()
             res = run_one_pass(batch)
             # If nothing was resolved this pass, idle longer.
             did_work = sum(res["resolve"].values()) if res.get("resolve") else 0

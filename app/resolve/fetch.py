@@ -10,38 +10,33 @@ from __future__ import annotations
 import httpx
 
 from app import config
+from app.resolve import reasons
 
 _HTTP_TIMEOUT = 15.0
 
 
-def oembed_youtube(url: str) -> dict | None:
+def oembed(endpoint: str, params: dict) -> tuple[dict | None, str | None]:
+    """(answer, None) or (None, why not: a reasons.* code)."""
     try:
-        r = httpx.get(
-            "https://www.youtube.com/oembed",
-            params={"url": url, "format": "json"},
-            timeout=_HTTP_TIMEOUT,
-            follow_redirects=True,
-        )
+        r = httpx.get(endpoint, params=params, timeout=_HTTP_TIMEOUT, follow_redirects=True)
         if r.status_code == 200:
-            return r.json()
-    except Exception:
-        pass
-    return None
+            return r.json(), None
+        return None, reasons.from_http(r.status_code)
+    except httpx.ConnectError as e:
+        code = reasons.of(e)
+        return None, reasons.BUSY if code == reasons.OTHER else code
+    except httpx.TimeoutException:
+        return None, reasons.BUSY
+    except Exception as e:
+        return None, reasons.of(e)
 
 
-def oembed_spotify(url: str) -> dict | None:
-    try:
-        r = httpx.get(
-            "https://open.spotify.com/oembed",
-            params={"url": url},
-            timeout=_HTTP_TIMEOUT,
-            follow_redirects=True,
-        )
-        if r.status_code == 200:
-            return r.json()
-    except Exception:
-        pass
-    return None
+def oembed_youtube(url: str) -> tuple[dict | None, str | None]:
+    return oembed("https://www.youtube.com/oembed", {"url": url, "format": "json"})
+
+
+def oembed_spotify(url: str) -> tuple[dict | None, str | None]:
+    return oembed("https://open.spotify.com/oembed", {"url": url})
 
 
 def ytdlp_info(url: str, *, with_comments: bool = False) -> dict | None:

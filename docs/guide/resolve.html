@@ -80,11 +80,13 @@
 <p>Most of your backlog is reels (<span id="reel-share"></span>), and a reel's caption rarely names the song. So the app listens:</p>
 <ol>
   <li><b>Download</b> with <span class="t" data-t="ytdlp">yt-dlp</span> using <code>instagram_cookies.txt</code> (Instagram won't show reels to logged-out visitors). One download gives the audio as mp3, the caption and the uploader. At most one Instagram request every 2.5 s, so your account doesn't get flagged.</li>
-  <li><b>Shazam</b> the mp3 (at most one call a second, 45 s limit). A hit becomes the song with confidence 0.85.</li>
+  <li><b>Keep the sound</b>, so another try never downloads it again.</li>
+  <li><b>Shazam</b> the mp3 (one call every 4 seconds, a setting; 45 s limit). A hit becomes the song with confidence 0.85. No answer at all isn't "no song": the item waits and is tried again.</li>
   <li><b>Caption guess</b> if Shazam doesn't know it: a short line shaped like "Song - Artist" that isn't hashtags. Confidence 0.4.</li>
   <li>Otherwise <b>needs_manual</b>: review can show you the reel and caption.</li>
 </ol>
 <p>A download failure (deleted reel, private account, expired cookies) is <code>failed</code>, not manual, because it may work later.</p>
+<div class="callout"><b>Why it stopped is always saved (D55)</b><p>Every step an item goes through is written down, with a reason if it failed. No internet or a silent Shazam only waits. An item that won't open is tried again after 1 hour, 6 hours and a day; a deleted one once more the next day. Items from before 24 December are left alone.</p></div>
 <div class="callout story"><b>The silent hang (B20)</b><p>Shazam limits how often one IP address can ask, roughly 100 times in 8 minutes. Past that it stops answering, and the library quietly retries forever. In the resolver, a call that never returns would also hold the pass lock forever, and nothing would resolve again. The fix: every Shazam call has its own deadline. The lesson the project took: <i>every outside call needs a timeout</i>.</p></div>
 
 <h2 id="youtube"><span class="names">app/resolve/youtube.py · parse.py · fetch.py</span>YouTube videos: reading the title</h2>

@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-21 (B41)._
+_Last updated: 2026-12-24 (B42)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -292,3 +292,11 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Fix:** D53: any sender, chosen by setting or worked out from the file; imports name the sender read and warn when a file has messages but none from that name (`runner.line_note`).
 **Verification:** owner's PC file identical before/after (8,951 mentions); phone group export 78 of 84 (6 media placeholders skipped), phone 1-to-1 chat 18 (the header's "with" person ruled out); on an empty install a wrong name gives the warning and another person's name reads their 20 messages.
 **Lesson:** an import that can silently read nothing needs to say how much it saw.
+
+## B42. A Shazam call that never answered was stored as "no song"
+**Symptoms:** #4829's multi-song run on 2 Nov took 41 s per piece and "found" 3 of 63. Failed items had no reason anywhere.
+**Root cause:** `ig_fetch.shazam` returned None both for "doesn't know it" and for every error, including its own 45 s timeout; resolvers' `detail` text was never saved.
+**Investigation:** seconds per piece over 183 runs: median 1.4, this one 41.5, right at the timeout. Three other runs of that night, replayed slowly, really were unknown music (5 of 60 answered).
+**Fix:** D55: `ig_fetch.hear` answers song / none / failed; failed ones wait and are tried again.
+**Verification:** 36 checks on a database copy with faked answers, plus one real reel (same song as accepted) and one real photo post.
+**Lesson:** a function that turns errors into "nothing found" makes an outage look like data.

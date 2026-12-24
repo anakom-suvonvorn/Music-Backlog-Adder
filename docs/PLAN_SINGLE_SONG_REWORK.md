@@ -102,7 +102,7 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 - **resolve_link never touches an item that has songs** (invariant 2): retry and after-a-rejection need their own explicit path.
 
 ## Build order
-1. Record + version + failed state + keeping the audio.
+1. **BUILT 2026-12-24 (D55):** record + version + failed state + keeping the audio + settings (`shazam_gap_s`, `long_video_min`, `keep_sound`).
 2. Posts from Instagram's label.
 3. Steps 1-4 for reels and YouTube.
 4. Steps 5-7: text clues, YouTube Music check, YouTube Music links, words instead of %. Remove the remix part, the caption "by"/dash rule, the "tiers".
