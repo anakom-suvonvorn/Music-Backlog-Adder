@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-24 (B43)._
+_Last updated: 2026-12-24 (B44)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -308,3 +308,12 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Also found while testing:** YouTube refuses about one song download in four at random (HTTP 403) and gives the same song a moment later. `download_song` tries 4 times with a fresh address; before that, 4 of 45 songs were left uncompared.
 **Verification:** 29 checks on a database copy (search broken, no internet, decided meanwhile, swap, settings), real searches and downloads for 40 judged songs.
 **Lesson:** when testing a helper that hides errors, look for its siblings.
+
+## B44. The whole app vanished while opening Review ("localhost refused to connect")
+**Symptoms:** the page loaded, then the app was gone. Nothing in `app.log` or `server.log`; the Windows Application log had pythonw.exe, `libcrypto-3.dll`, 0xc0000005.
+**Root cause (very likely):** `DataApiBackend` kept ONE Google API service, and with it one httplib2 connection, for all threads. httplib2 isn't thread-safe: two threads reading the same encrypted connection corrupt its memory and Windows kills the process. Review asks for "liked" in the background right after loading, so two calls can meet there.
+**Investigation:** the crash itself left no Python stack. Reproduced outside the app: 4 threads on one connection to a local HTTPS server died in 4 of 7 runs, two checked for their code: 0xc0000005 and 0xc0000374, both in `ssl.py` `read`. One connection per thread: 0 of 3.
+**Fix:** `_http()` gives each thread its own connection; a transient error drops only that one.
+**Verification:** the app's own `_do` with 4 threads: 3 runs, ~15,000 calls each, no errors; the real login from two threads at once.
+**Not this bug:** the 11-23 Dec crashes with 0xc0000006 = Windows couldn't read the app's files, which fits the USB drive (D:) dropping out.
+**Lesson:** an app that disappears without a log line: look in the Windows Application log first.

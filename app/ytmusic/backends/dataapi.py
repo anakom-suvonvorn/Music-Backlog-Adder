@@ -10,6 +10,8 @@ So search is the quota hog; adds are ~200/day. Fine for gradual sorting.
 """
 from __future__ import annotations
 
+import threading
+
 from app import config
 from app.ytmusic.backends.base import YTMusicNotConfigured
 
@@ -45,6 +47,8 @@ class DataApiBackend:
 
     def __init__(self):
         self._yt = None
+        self._creds = None
+        self._mine = threading.local()  # .http: each thread's own connection, see _http
 
     # --- lifecycle --------------------------------------------------------
     def _service(self):
@@ -60,9 +64,18 @@ class DataApiBackend:
         from googleapiclient.discovery import build
 
         info = json.loads(config.DATAAPI_TOKEN_PATH.read_text(encoding="utf-8"))
-        creds = Credentials.from_authorized_user_info(info, info.get("scopes"))
-        self._yt = build("youtube", "v3", credentials=creds, cache_discovery=False)
+        self._creds = Credentials.from_authorized_user_info(info, info.get("scopes"))
+        self._yt = build("youtube", "v3", credentials=self._creds, cache_discovery=False)
         return self._yt
+
+    def _http(self):
+        """This thread's own connection. Google's library (httplib2) can't be used by two threads at
+        once: that crashed the whole app, without a trace in its log (B44)."""
+        if getattr(self._mine, "http", None) is None:
+            from google_auth_httplib2 import AuthorizedHttp
+            from googleapiclient.http import build_http
+            self._mine.http = AuthorizedHttp(self._creds, http=build_http())
+        return self._mine.http
 
     def is_ready(self) -> bool:
         return config.DATAAPI_TOKEN_PATH.exists()
@@ -74,10 +87,10 @@ class DataApiBackend:
         for attempt in (0, 1):
             yt = self._service()
             try:
-                return build_request(yt).execute()
+                return build_request(yt).execute(http=self._http())
             except Exception as e:
                 if attempt == 0 and is_transient_net_error(e):
-                    self._yt = None  # drop the dead connection; _service() rebuilds it
+                    self._mine.http = None  # drop the dead connection; _http() opens a new one
                     continue
                 raise
 
