@@ -37,7 +37,7 @@ function show() {
         if (row.parentElement?.closest("[data-block]")) continue;  // its block is shown or not as one
         const fits = whole || words.every((w) => `${name} ${textOf(row)}`.includes(w));
         row.classList.toggle("not-found", !fits);
-        if (fits && finding && row.matches(".set-row")) found++;
+        if (fits && finding && !row.hidden && row.matches(".set-row")) found++;
         here = here || fits;
       }
       if (finding && whole && !group.querySelector(".set-row")) found++;

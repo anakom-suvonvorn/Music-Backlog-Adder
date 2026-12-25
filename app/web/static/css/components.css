@@ -382,7 +382,7 @@ dl.facts dd.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-ori
 .pass input { width: 4.5rem; }
 .passes-row { align-items: flex-start; }
 .set-ctl .num-in { width: 6rem; flex: none; }
-.set-ctl .text-in { width: 10rem; flex: none; }
+.set-ctl .text-in { width: 13rem; flex: none; }
 #addPass { align-self: flex-start; }
 .pass input[type=number] { width: 4.5rem; flex: none; }
 
