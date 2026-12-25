@@ -62,7 +62,7 @@ Rule of thumb: if a future you with no memory would need it to avoid re-learning
 ## Hard invariants — do NOT break these (they were bought with real bugs)
 
 1. **A side-effect is only "done" once the external system confirms it.** `add_song_to_playlists` records an add ONLY when the live YouTube add succeeds. (B11/D10)
-2. **Resolution is serialized and idempotent.** Only one resolution pass at a time (`workers._pass_lock` / `run_exclusive`); never create songs for a link that already has some (`resolve_link` guard). (B10/D9)
+2. **Resolution is serialized and idempotent.** Only one resolution pass at a time (`workers._pass_lock` / `run_exclusive`); never create songs for a link that already has some (`resolve_link` guard); the only way past it is `links.look_again` (looking again after a rejection, D61). (B10/D9)
 3. **`connection_health()` is the source of truth for "is YT Music working"** — NOT `is_configured()`/`is_ready()` (they only check a file exists). Transient network errors self-heal and must NOT be treated as auth expiry. (B12/B13/D11)
 4. **The session is `autoflush=False`.** Flush before any query whose correctness needs pending rows; compute "already in playlist" via query, not stale ORM relationships. (B14)
 5. **Commit per item** in any loop doing slow IO (IG/Shazam/network) — never hold the SQLite write lock across a batch. (B1)
