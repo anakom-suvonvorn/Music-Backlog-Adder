@@ -1,0 +1,32 @@
+# Plan: filters, "several songs" switches, one Settings page
+_Last updated: 2026-12-25. PROPOSED to the owner, nothing approved or built yet. Their words: `data/notes/2026-12-25_settings_filters_notes.txt` (local)._
+
+## Facts (checked 2026-12-25)
+- **No GPU is used anywhere in the app** (onnxruntime on the CPU); only training needs one. The background check and automatic runs were switched off 2026-12-10 at the owner's ask, because of the weak borrowed laptop.
+- **Prediction** ("several songs?"): 1-5 s per item, only marks. Since step 4 every new item gets it directly, whatever the two switches say (`predict_several`).
+- **"Check new videos in the background"** now only matters for older items (139 undecided ones without a score) and for scoring again after a new model.
+- **"Run the finder by itself"** is the full run. 175 automatic runs on the old laptop: median 6 min, about 5 of it reading on-screen text. A 59 s reel on this laptop: 2 min, 74 s of it text. 39 of the 175 runs ended with 0-1 songs. 81 flagged items wait for a run; the limit is 10 a day.
+- **Match words exist on 288 songs only** (270 proven, 6 name fits, 12 check); the other 4,447 were matched before the sound check.
+
+## A. Filters: one list, used by Explore and by Review's chooser
+Today: Explore has state, kind, status, found by, source, times, dates, search, order (one choice each). Review has bins, kind, source, tags, times, dates, order (several ticks); it only carries Explore's other filters along, hidden.
+- Define every filter once (key, label, choices, condition, where it applies); both pages draw it. Several ticks everywhere, with counts.
+- New: **match** (proven / name fits / check this / picked by you / not checked yet), **heard** (proven, twice, once), **several songs** (predicted, also heard, finder ran), **why it stopped** (gone, no answer...), **has a song label**.
+- Review leaves out only what can't be waiting for review (decided items).
+
+## B. Several songs: keep the order, clearer switches
+- Prediction stays last. In front it would save about one Shazam call, and an item would be left empty when the prediction is wrong or the day's limit is reached. No front/back setting, no "no model" switch.
+- Three switches: "Notice several songs" (new items), "Find all of them by itself" (+ how many a day), "Also check older items".
+- Recommend all on, on this laptop too.
+
+## C. One Settings page (Setup + Preferences together)
+- Name: Settings. `/setup` and `/preferences` forward. Update the guide, notes and the restart text.
+- Sections: Connections, Your files, Finding the song, Several songs, YouTube Music match, Playlists, Review, Look, App. Settings used by both finders (Shazam gap, longest video, kept sound) go in "Finding the song" under "Shared", and Several songs links there.
+- Each section: the everyday options first, the fine-tuning numbers folded under it.
+- Search at the top filters while typing, over names, descriptions and extra words; the found rows keep their section heading and can be changed right there.
+- Each setting is described once in `settings_spec.py` (section, name, description, extra words, everyday/fine-tuning): page, search and guide come from it, so a new one can't be added without a place.
+- "Your files" loses its box: rows with dividing lines like everywhere else.
+- Survey both pages (every button, state and variant) before building.
+
+## Order
+A, then B with C, then step 5 of `PLAN_SINGLE_SONG_REWORK.md`.
