@@ -25,7 +25,7 @@ from app.db.models import (
 from app.db.session import get_session, init_db, set_setting, get_setting
 from app.ingest.runner import import_all
 from app.picker import pick_next
-from app.resolve.runner import resolve_pending
+from app.resolve import again, record
 from app.ytmusic import client
 from app.db.models import tier_label  # noqa: E402
 from app.web.nav import kind_label, ui_frame  # noqa: E402
@@ -41,45 +41,59 @@ router = APIRouter()
 # --- Manual bin -----------------------------------------------------------
 
 @router.get("/manual", response_class=HTMLResponse)
-def manual_bin(request: Request, tab: str = "retryable", page: int = 1, msg: str | None = None):
+def manual_bin(request: Request, tab: str = "", page: int = 1, msg: str | None = None):
+    """Three lists, by the help an item needs: something new to try (one button), nothing found (search
+    by hand), couldn't open (look at it yourself, or ignore it)."""
+    lists = {"new": again.has_new(), "nothing": again.nothing_new() & (Link.fetch_status == "needs_manual"),
+             "failed": again.nothing_new() & (Link.fetch_status == "failed")}
     with get_session() as s:
-        retry_q = select(Link).where(Link.fetch_status == "needs_manual",
-                                     Link.resolution_exhausted.is_(False))
-        exh_q = select(Link).where(Link.resolution_exhausted.is_(True))
-        # Links the app couldn't open at all. Review's "Manual bin" includes them, so they get a tab
-        # here too; otherwise "Review these N" counted items this page never showed.
-        failed_q = select(Link).where(Link.fetch_status == "failed", Link.resolution_exhausted.is_(False))
-        retry_total = s.scalar(select(func.count()).select_from(retry_q.subquery()))
-        exh_total = s.scalar(select(func.count()).select_from(exh_q.subquery()))
-        failed_total = s.scalar(select(func.count()).select_from(failed_q.subquery()))
-
-        active_q, total = {"exhausted": (exh_q, exh_total), "failed": (failed_q, failed_total)}.get(tab, (retry_q, retry_total))
-        pg = paging.paginate(total, page)
-        items = s.scalars(
-            active_q.order_by(Link.times_mentioned.desc(), Link.id)
-            .offset(pg.offset).limit(pg.per_page)
-        ).all()
+        totals = {k: s.scalar(select(func.count()).select_from(Link).where(c)) or 0 for k, c in lists.items()}
+        if tab not in lists:
+            tab = next((k for k, n in totals.items() if n), "nothing")
+        pg = paging.paginate(totals[tab], page)
+        items = s.scalars(select(Link).where(lists[tab]).order_by(Link.times_mentioned.desc(), Link.id)
+                          .offset(pg.offset).limit(pg.per_page)).all()
         from app.web.items import item_views
         return TEMPLATES.TemplateResponse(
             request, "manual.html",
-            {"review_n": review_pool.count(s, review_pool.parse("bin=" + ("manual"))), "items": items, "views": item_views(s, list(items)), "pg": pg, "tab": tab, "msg": msg,
-             "retry_total": retry_total, "exh_total": exh_total, "failed_total": failed_total},
-        )
+            {"review_n": review_pool.count(s, review_pool.parse("bin=manual")), "items": items, "totals": totals, "pg": pg,
+             "views": item_views(s, list(items)), "tried": record.views(s, list(items)), "tab": tab, "msg": msg,
+             "batch": int(get_setting(s, "retry_batch", "25") or 25)})
 
 
 @router.post("/manual/retry")
 def manual_retry():
+    """The next few with something new to try, most-sent first. Not all at once: a reel takes about a
+    minute and is a request to Instagram."""
+    from app.web.nav import forget_counts
     with get_session() as s:
-        links = s.scalars(select(Link).where(Link.fetch_status == "needs_manual", Link.resolution_exhausted.is_(False))).all()
+        n = int(get_setting(s, "retry_batch", "25") or 25)
+        links = s.scalars(select(Link).where(again.has_new()).order_by(Link.times_mentioned.desc(), Link.id).limit(n)).all()
         for link in links:
-            link.fetch_status, link.retry_at = "pending", None
+            again.queue(s, link)
         n = len(links)
     workers.kick()
-    from app.web.nav import forget_counts
     forget_counts()
     msg = (f"Trying {n} again in the background, about a minute each. Found ones show up in Review, the others come back here."
-           if n else "Nothing to try again.")
+           if n else "Nothing here has something new to try.")
     return RedirectResponse(f"/manual?msg={quote(msg)}", status_code=303)
+
+
+@router.post("/manual/again")
+def manual_again(request: Request, link_id: int = Form(...), everything: int = Form(default=0), tab: str = Form(default="")):
+    """One item. `everything`: also what was already tried (the owner asked for it)."""
+    from fastapi.responses import JSONResponse
+    from app.web.nav import forget_counts
+    with get_session() as s:
+        link = s.get(Link, link_id)
+        ok = link is not None and link.fetch_status in again.MANUAL
+        if ok:
+            again.queue(s, link, everything=bool(everything))
+    workers.kick()
+    forget_counts()
+    if _inline(request):
+        return JSONResponse({"ok": ok, **({} if ok else {"error": "This item isn't in the Manual bin any more."})})
+    return RedirectResponse(f"/manual?tab={tab}", status_code=303)
 
 
 # --- Rejected songs -------------------------------------------------------
@@ -105,7 +119,8 @@ def rejected_page(request: Request, page: int = 1, msg: str | None = None,
         ).all()
         from app.web.items import item_views
         views = item_views(s, [lk for _, lk in rows])
-        items = [{"song": sg, "link": lk, "v": views[lk.id], "tags": review.tags_for_song(s, sg.id)}
+        items = [{"song": sg, "link": lk, "v": views[lk.id], "tags": review.tags_for_song(s, sg.id),
+                  "looking": lk.look_again, "can_look": lk.fetch_status != "ignored" and not again.live(s, lk.id)}
                  for sg, lk in rows]
         all_rejected = s.scalar(select(func.count()).select_from(Song).where(Song.status == "rejected")) or 0
         tag_counts = dict(s.execute(
@@ -140,16 +155,19 @@ def rejected_undo_restore(request: Request, song_id: int = Form(...)):
     return JSONResponse(res) if _inline(request) else RedirectResponse("/rejected", status_code=303)
 
 
-@router.post("/rejected/redetect")
-def rejected_redetect(song_id: int = Form(...)):
-    from app.resolve import redetect
+@router.post("/rejected/look")
+def rejected_look(request: Request, link_id: int = Form(...)):
+    """"Keep looking": go on where the finder stopped, without the rejected song."""
+    from fastapi.responses import JSONResponse
     with get_session() as s:
-        res = redetect.redetect(s, song_id)
-    if res.get("ok"):
-        msg = f"Re-detected via {res['method']}: {res['created']} new candidate(s) — they'll appear in Review after matching."
-    else:
-        msg = f"Re-detect: {res.get('error', 'failed')}."
-    return RedirectResponse(f"/rejected?msg={quote(msg)}", status_code=303)
+        link = s.get(Link, link_id)
+        ok = link is not None and link.fetch_status != "ignored" and not again.live(s, link_id)
+        if ok:
+            again.queue(s, link)
+    workers.kick()
+    if _inline(request):
+        return JSONResponse({"ok": ok, **({} if ok else {"error": "This item already has another song in Review."})})
+    return RedirectResponse("/rejected", status_code=303)
 
 
 @router.post("/bins/restore-review")

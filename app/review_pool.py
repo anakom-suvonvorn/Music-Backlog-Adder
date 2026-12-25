@@ -17,11 +17,11 @@ import random
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import filters, item_dates
-from app.db.models import Bin, Link
+from app.db.models import Bin, Link, LinkSong, Song
 from app.db.session import get_setting, set_setting
 
 ORDERS = {"random": "random", "oldest": "oldest first", "newest": "newest first"}
@@ -69,6 +69,10 @@ def servable(s: Session, pool: dict):
     picker's own pool; with bins it's what's in them."""
     bins = pool.get("bin") or []
     if not bins:
+        asked = pool.get("match") or pool.get("heard") or pool.get("q")
+        if not asked and get_setting(s, "unsure_songs", "mixed") == "hidden":
+            return _reviewable(s) & exists().where(LinkSong.link_id == Link.id, Song.id == LinkSong.song_id, Song.status == "resolved",
+                                                   func.coalesce(Song.match_word, "") != "check")
         return _reviewable(s)
     parts = []
     if shelf := [b for b in bins if b != "manual"]:

@@ -69,7 +69,7 @@ def _counts() -> dict:
                         .where(state_condition("reviewable"))),
             "manual": n(select(func.count()).select_from(Link).where(
                 # everything the Manual bin page lists (all three tabs), like its header
-                (Link.fetch_status.in_(("needs_manual", "failed"))) | Link.resolution_exhausted.is_(True))),
+                Link.fetch_status.in_(("needs_manual", "failed")))),
             "do_later": n(select(func.count()).select_from(Bin).where(
                 Bin.kind == "do_later", Bin.status == "open")),
             "rabbit_hole": n(select(func.count()).select_from(Bin).where(

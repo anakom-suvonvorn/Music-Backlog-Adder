@@ -1,40 +1,47 @@
-{#- Manual bin (Figma section 8): items no song was found for yet. -#}
+{#- Manual bin (Figma section 8): items no song was found for, by the help they need. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% from "_ui/item.html" import kind_pill, item_main, when %}
-{% set TRIED = {-1: "Nothing yet", 0: "Basic checks", 1: "Shazam + local AI", 2: "Everything"} %}
+{% from "_ui/tried.html" import tried as tried_list %}
+{% set totals = totals or {} %}
+{% set LEAD = {"new": "The finder learned something since these were last looked at (it listens in more places now), or something broke that time. Trying again can help.",
+               "nothing": "Everything was tried and no step gave a song. Listen, then search and add it yourself.",
+               "failed": "Deleted, private, or it didn't open several times. If you remember the song, search and add it yourself."} %}
 {% block title %}Manual bin{% endblock %}
 {% block body %}
 <div class="page-head">
-  <h1>Manual bin</h1><span class="count">{{ "{:,}".format(retry_total + exh_total + failed_total) }} items</span>
+  <h1>Manual bin</h1><span class="count">{{ "{:,}".format(totals.values()|sum) }} items</span>
   <span class="grow"></span>
   {% if review_n %}<a class="btn" href="/review?bin=manual&order=oldest" title="Opens each one in Review to search for its song and add it yourself">Review these {{ review_n }}</a>{% endif %}
-  <form method="post" action="/manual/retry" data-busy="Trying again…">
-    <button type="submit" title="Tries every item on the first tab again, one level harder when an AI mode is on (Settings)">Try again, harder</button>
-  </form>
+  {% if totals.new and batch %}<form method="post" action="/manual/retry" data-busy="Trying again…">
+    <button type="submit" title="Most-sent first, in the background. How many: Settings, Review">Try the next {{ [batch, totals.new]|min }} (about {{ [batch, totals.new]|min }} min)</button>
+  </form>{% endif %}
 </div>
-<p class="lead">Items where no song was found yet. Search and add them yourself, or try again with a stronger method.
-  Basic checks = the link's info, title, chapters and a search; then Shazam + a local AI; then an online AI + web search.</p>
+<p class="lead">Items without a song yet.</p>
 {{ m.notice(msg) }}
 
 <nav class="tabs">
-  <a href="/manual?tab=retryable" class="{{ 'on' if tab not in ('exhausted', 'failed') }}">Can try again · {{ retry_total }}</a>
-  <a href="/manual?tab=exhausted" class="{{ 'on' if tab == 'exhausted' }}">Tried everything · {{ exh_total }}</a>
-  <a href="/manual?tab=failed" class="{{ 'on' if tab == 'failed' }}">Couldn't open · {{ failed_total }}</a>
+  {% for key, name in (("new", "Something new to try"), ("nothing", "Nothing found"), ("failed", "Couldn't open")) %}
+  <a href="/manual?tab={{ key }}" class="{{ 'on' if tab == key }}">{{ name }} · {{ totals[key] }}</a>{% endfor %}
 </nav>
-{% if tab == "failed" %}<p class="muted small">The app couldn't open these links at all: the post or video was deleted or made private,
-  or the download failed. If you remember the song, search and add it yourself.</p>{% endif %}
+<p class="muted small">{{ LEAD[tab] }}</p>
 
 <div class="list">
   {% for l in items %}
   <div class="item">
     {{ kind_pill(l.kind) }}
-    {{ item_main(views[l.id]) }}
-    <div class="when" title="{{ tier_label(l.max_effort_tried) }}"><span class="label">Tried so far</span>{{ TRIED.get(l.max_effort_tried, "Level " ~ l.max_effort_tried) }}</div>
-    <a class="btn" href="/review?link_id={{ l.id }}&force=1" title="Open it in Review to search for the song and add it yourself">Search and add myself</a>
+    <div class="grow">{{ item_main(views[l.id]) }}
+      {% if tried and tried[l.id] %}{% if tried[l.id].stopped %}<div class="sub">{{ tried[l.id].stopped }}</div>{% endif %}{{ tried_list(tried[l.id]) }}{% endif %}</div>
+    <div class="acts">
+      <form method="post" action="/manual/again" data-inline="Trying {title} again. It shows up in Review, or comes back here." data-title="{{ views[l.id].title }}">
+        <input type="hidden" name="link_id" value="{{ l.id }}"><input type="hidden" name="tab" value="{{ tab }}">
+        {% if tab != "new" %}<input type="hidden" name="everything" value="1">{% endif %}
+        <button type="submit" class="link" title="{{ "Only what wasn't tried yet, or broke" if tab == "new" else "There's nothing new to try: this does the same steps once more" }}">{{ "Try again" if tab == "new" else "Do it all again anyway" }}</button></form>
+      <a class="btn" href="/review?link_id={{ l.id }}&force=1" title="Open it in Review to search for the song and add it yourself">Search and add myself</a>
+    </div>
   </div>
   {% else %}
-  <div class="empty"><b>No items need you.</b><br>Every item has a song. Items land here when the finder can't find one.</div>
+  <div class="empty"><b>Nothing here.</b></div>
   {% endfor %}
 </div>
 {{ m.pager(pg, "/manual?tab=" ~ tab ~ "&") }}

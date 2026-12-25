@@ -233,22 +233,6 @@ def setup_retry_unmatched():
     return RedirectResponse(f"/settings?msg={quote(f'{n} failed songs queued to retry matching.')}", status_code=303)
 
 
-@router.post("/settings/reprocess-instagram")
-def reprocess_instagram():
-    """Reset Instagram reels/posts that couldn't be auto-resolved back to pending so
-    the worker re-runs them with the fingerprint+caption strategy."""
-    with get_session() as s:
-        from sqlalchemy import update
-        s.execute(
-            update(Link)
-            .where(Link.kind.in_(["ig_reel", "ig_post"]),
-                   Link.fetch_status.in_(["needs_manual", "failed"]),
-                   Link.resolution_exhausted.is_(False))
-            .values(fetch_status="pending", max_effort_tried=-1, retry_at=None, fail_tries=None)
-        )
-    return RedirectResponse(f"/settings?msg={quote('Instagram reels queued for processing.')}", status_code=303)
-
-
 @router.get("/settings/cache-progress")
 def setup_cache_progress():
     from fastapi.responses import JSONResponse

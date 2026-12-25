@@ -1,6 +1,5 @@
-{#- Rejected (Figma section 8): songs whose detection you said was wrong. Re-detect / Find all
-    songs and "Restore & review" go through the server as before; plain Restore works without a
-    reload and can be undone. -#}
+{#- Rejected (Figma section 8): songs whose detection you said was wrong. Keep looking and plain Restore
+    work without a reload. -#}
 {% extends "base.html" %}
 {% import "_macros.html" as m %}
 {% from "_ui/item.html" import kind_pill, item_no %}
@@ -38,16 +37,17 @@
       {% if song.user_note %}<div class="sub note">Note: {{ song.user_note }}</div>{% endif %}
     </div>
     <div class="acts">
-      {% if it.tags | selectattr("name", "equalto", "multiple not just one") | list %}
+      {% if it.tags | selectattr("means", "equalto", "several") | list %}
       <form method="post" action="/multisong/run" data-busy="Finding songs…">
         <input type="hidden" name="link_id" value="{{ link.id }}">
         <button type="submit" class="link" title="Runs the multi-song finder and shows every step">Find all songs</button>
       </form>
       {% else %}
-      <form method="post" action="/rejected/redetect" data-busy="Re-detecting…">
-        <input type="hidden" name="song_id" value="{{ song.id }}">
-        <button type="submit" class="link" title="Tries again with a stronger method, picked from the tags">Re-detect</button>
-      </form>
+      {% if it.looking %}<span class="chip">Looking…</span>{% elif it.can_look %}
+      <form method="post" action="/rejected/look" data-inline="Still looking for the song in {title}. It comes back as a second guess, or goes to the Manual bin." data-title="{{ it.v.title }}">
+        <input type="hidden" name="link_id" value="{{ link.id }}">
+        <button type="submit" class="link" title="Goes on with what hasn't been tried yet. This song is never offered for the item again">Keep looking</button>
+      </form>{% endif %}
       {% endif %}
       <form method="post" action="/rejected/restore">
         <input type="hidden" name="song_id" value="{{ song.id }}">
