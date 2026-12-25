@@ -22,7 +22,7 @@ MENU = [
     ("Tools", [("Quick add", "/quick-add", None), ("Multi-song", "/multisong", None), ("Train", "/train", None), ("Tags", "/tags", None),
                ("AI activity", "/llm", None)]),
     ("System", [("History", "/history", None), ("Logs", "/logs", None), ("Guide", "/guide/", None),
-                ("Preferences", "/preferences", None), ("Setup", "/setup", None)]),
+                ("Settings", "/settings", None)]),
 ]
 
 # Item kinds (Link.kind) in words, for pills. kind_label() falls back to the code with spaces.
@@ -49,7 +49,7 @@ def kind_label(kind: str | None) -> str:
 
 THEMES = ("tomato", "lime")
 MODES = ("light", "dark", "system")   # system = follow the computer (static/js/mode.js)
-# The colour names Preferences > Custom colours can override (themes.css documents each).
+# The colour names Settings > Look can override (themes.css documents each).
 CUSTOM_KEYS = ("bg", "panel", "raised", "line", "text", "muted", "accent", "button", "button-text",
                "soft", "good", "warn", "bad")
 

@@ -8,7 +8,7 @@
 {% block title %}AI activity{% endblock %}
 {% block body %}
 <div class="page-head"><h1>AI activity</h1><span class="count">{{ pg.total }} call{{ "" if pg.total == 1 else "s" }}</span>
-  <span class="grow"></span><a href="/setup">Change in Setup →</a></div>
+  <span class="grow"></span><a href="/settings">Change in Settings →</a></div>
 <p class="lead">The AI is only asked when the plain code steps can't find the song. Every answer is kept, so the same
   question is never asked twice. Multi-song runs show their AI steps in the run's own details.</p>
 
@@ -32,7 +32,7 @@
     </div>
   </div>
   {% else %}
-  <div class="empty"><b>No AI calls yet.</b><br>They only happen when the AI mode in Setup is on and the plain code steps can't find a song.</div>
+  <div class="empty"><b>No AI calls yet.</b><br>They only happen when the AI mode in Settings is on and the plain code steps can't find a song.</div>
   {% endfor %}
 </div>
 {{ m.pager(pg, "/llm?") }}

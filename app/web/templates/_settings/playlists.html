@@ -1,0 +1,13 @@
+{% if playlists %}
+<p class="muted"><span id="tickedCount">{{ selected_count }}</span> of {{ playlists|length }} ticked. Saving also refreshes their copies and
+  learns which kind of songs go where.</p>
+<form method="post" action="/settings/select-playlists#playlists" data-busy="Saving…">
+  <input type="search" class="pl-search" id="plSearch" placeholder="Search your playlists…" aria-label="Search your playlists">
+  <div class="pl-list">
+    {% for pl in playlists|sort(attribute="name") %}
+    <label class="chk"><input type="checkbox" name="selected" value="{{ pl.id }}" {{ "checked" if pl.is_selected }}> {{ pl.name }}</label>
+    {% endfor %}
+  </div>
+  <button class="primary" type="submit">Save selection</button>
+</form>
+{% else %}<div class="empty">No playlists yet. Sync your playlists under <a href="#connections">Connections</a> first.</div>{% endif %}

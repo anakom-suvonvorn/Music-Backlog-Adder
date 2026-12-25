@@ -54,7 +54,7 @@ class _Msg:
 
 @dataclass
 class ReadInfo:
-    """What a read found, for Setup and the import message: who was read and who else was there."""
+    """What a read found, for Settings and the import message: who was read and who else was there."""
     sender: str = ""
     detected: bool = False                         # the sender was worked out, not set
     senders: Counter = field(default_factory=Counter)   # every sender's message count
@@ -135,7 +135,7 @@ def _messages(path: str, known: str | None) -> Iterator[_Msg]:
 
 
 def senders(path: str) -> Counter:
-    """How many messages each sender has in the file (Setup shows this)."""
+    """How many messages each sender has in the file (Settings shows this)."""
     return Counter(m.sender for m in _messages(path, None) if m.sender)
 
 

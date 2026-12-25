@@ -1,5 +1,5 @@
 """Download the caption model's text encoder (135 MB) from the project's GitHub release (D54).
-Same as Setup -> Multi-song finder -> Download. Files already there are skipped.
+Same as Settings -> Several songs -> Download. Files already there are skipped.
 
     .venv/Scripts/python.exe scripts/get_models.py
 """

@@ -1,5 +1,5 @@
 /* Colour themes (D42). The ONLY place colours are written down: every other CSS file and
-   template reads these variables. A preset fills them in; Preferences > Custom colours
+   template reads these variables. A preset fills them in; Settings > Look
    overrides the same names one by one (rendered by base.html as an inline :root block).
    <html data-theme="tomato|lime" data-mode="light|dark"> picks the preset.
 

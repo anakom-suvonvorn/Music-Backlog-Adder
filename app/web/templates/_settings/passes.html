@@ -1,0 +1,15 @@
+{% from "_ui/icons.html" import icon %}
+<div class="set-row passes-row">
+  <div class="set-text"><span class="set-name">Listening passes</span>
+    <span class="hint">Clip length and step, in seconds; a smaller step than length = overlap. Used when listening to everything.</span>
+    <div class="passes" id="passes">
+      {% for w, st in ms_windows %}
+      <div class="pass"><span class="muted">Clip</span><input type="number" min="1" max="120" value="{{ w }}" aria-label="Clip length">
+        <span class="muted">every</span><input type="number" min="1" max="120" value="{{ st }}" aria-label="Step">
+        <button type="button" class="link muted-link rm">Remove</button></div>
+      {% endfor %}
+    </div>
+    <button type="button" class="link" id="addPass">{{ icon("plus") }} Add a pass</button>
+  </div>
+  <div class="set-ctl"><span class="saved" id="passesSaved" aria-live="polite"></span></div>
+</div>

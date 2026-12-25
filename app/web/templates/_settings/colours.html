@@ -1,0 +1,14 @@
+{% set NAMES = {"bg": "Background", "panel": "Panel", "raised": "Raised", "line": "Lines", "text": "Text", "muted": "Muted text",
+  "accent": "Accent", "button": "Button", "button-text": "Button text", "soft": "Soft accent", "good": "Good", "warn": "Warning", "bad": "Bad"} %}
+<p class="muted">The exact colours in use for <span id="colourMode"></span>. Change any one; the whole site and the logo follow.
+  "Reset" puts one back to the theme's colour.</p>
+<div class="colour-grid">
+  {% for k in colour_keys %}
+  <div class="colour" data-key="{{ k }}">
+    <input type="color" data-nosave aria-label="{{ NAMES[k] }}">
+    <span class="grow">{{ NAMES[k] }}</span>
+    <code class="hex"></code>
+    <button type="button" class="link muted-link reset" hidden>Reset</button>
+  </div>
+  {% endfor %}
+</div>

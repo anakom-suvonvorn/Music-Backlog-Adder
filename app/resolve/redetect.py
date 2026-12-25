@@ -108,6 +108,6 @@ def redetect(s: Session, song_id: int) -> dict:
 
     if not created:
         return {"ok": False, "method": method,
-                "error": "nothing produced (try enabling LLM mode in Setup, or resolve manually)"}
+                "error": "nothing produced (try enabling AI mode in Settings, or resolve manually)"}
     # The re-detected songs need a fresh YT Music match; the worker handles it.
     return {"ok": True, "method": method, "created": len(created)}

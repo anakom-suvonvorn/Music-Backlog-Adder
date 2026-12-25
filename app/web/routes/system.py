@@ -140,7 +140,7 @@ def llm_page(request: Request, page: int = 1):
 @router.get("/ui/theme.js")
 def ui_theme_js():
     """The app's colours for pages outside the app's frame: the guide (/guide/) loads this in its
-    <head> after themes.css, so it follows Preferences (theme, light/dark/system, your own
+    <head> after themes.css, so it follows Settings (theme, light/dark/system, your own
     colours) like every app page does, without a flash of the wrong colours."""
     from fastapi.responses import Response
     from app.web.nav import theme

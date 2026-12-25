@@ -81,7 +81,7 @@ if PREVIEW:  # no logins in preview mode: point every secret at the (empty) prev
     IG_COOKIES_PATH = PREVIEW_DIR / "instagram_cookies.txt"
     ANTHROPIC_KEY_PATH = PREVIEW_DIR / "anthropic_key.txt"
 
-# Sources made on first start. None (D53): each person adds their own files in Setup -> Sources
+# Sources made on first start. None (D53): each person adds their own files in Settings -> Your files
 # (a fresh install used to get three sources named after the owner's files, which it didn't have).
 DEFAULT_SOURCES: list[dict] = []
 

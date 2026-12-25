@@ -1,0 +1,56 @@
+{#- Settings (D60): one page for everything you can change, drawn from app/settings_page.py. Hand-made
+    parts are the blocks in _settings/. Every setting saves as it changes (settings.js); the sections,
+    search, live progress and colours are in pages/settings.js. An action form posts to "<route>#<section>",
+    so you land back on the same section with its message. -#}
+{% extends "base.html" %}
+{% from "_ui/settings.html" import setting %}
+{% from "_ui/icons.html" import icon %}
+{% from "_ui/logo.html" import logo %}
+{% set th = ui_frame(request).theme %}
+{% set h = ytm_health %}
+{% set KINDS = {"line": "LINE chat export", "iphone": "iPhone notes / plain text", "obsidian": "Obsidian / markdown", "quick": "Typed in the app"} %}
+{% set AUTH = [
+  ("hybrid", "Free search + Google adds (recommended)", "Searches for free, adds through Google's official way. Lasts, uses little of the daily limit."),
+  ("oauth", "Google only", "Everything through Google's official way. Lasts, but searching uses the daily limit (about 100 a day)."),
+  ("cookie_manual", "Pasted browser cookies", "No limits, but runs out quickly and has to be pasted again."),
+  ("cookie_auto", "Automatic browser cookies", "Best effort; needs one browser login first."),
+] %}
+{% set mode_name = (AUTH | selectattr(0, "equalto", auth.active) | map(attribute=1) | first) or auth.active %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Settings</h1><span class="count">Saved as you change them</span></div>
+<div class="find-box"><input type="search" id="findSetting" placeholder="Find a setting, e.g. shazam, colours, restart… (press /)" aria-label="Find a setting" autocomplete="off">
+  <span class="muted" id="findCount" aria-live="polite"></span></div>
+{% if msg %}<div class="notice" role="status">{{ msg }}</div>{% endif %}
+
+<div class="settings" id="settings">
+  <nav class="sec-nav" aria-label="Sections">
+    {% for sec in SECTIONS %}<a href="#{{ sec.id }}">{{ sec.name }}
+      {%- if sec.id == "connections" and (not h.ok or not ig_ready) %}<i class="dot {{ 'warn' if h.ok or h.transient else 'bad' }}" title="Something here needs you"></i>{% endif %}</a>{% endfor %}
+  </nav>
+  <div class="secs">
+  {% for sec in SECTIONS %}
+  <section class="tab-panel" id="{{ sec.id }}">
+    <h2 class="sec-name">{{ sec.name }}</h2>
+    <p class="muted sec-intro">{{ sec.intro }}</p>
+    {% for g in sec.groups %}
+    <div class="panel" data-group data-words="{{ g.title }} {{ g.words }}">
+      <h3>{{ g.title }}</h3>
+      {% if g.note %}<p class="muted">{{ g.note }}</p>{% endif %}
+      {% if g.before %}<div data-block>{% include "_settings/" ~ g.before ~ ".html" %}</div>{% endif %}
+      {% for r in g.main %}{{ setting(r, settings[r.key]) }}{% endfor %}
+      {% if g.after %}<div data-block>{% include "_settings/" ~ g.after ~ ".html" %}</div>{% endif %}
+      {% if g.fine or g.fine_block %}
+      <details class="fine"><summary>Fine-tuning ({{ g.fine|length + (1 if g.fine_block else 0) }})</summary>
+        {% for r in g.fine %}{{ setting(r, settings[r.key]) }}{% endfor %}
+        {% if g.fine_block %}{% include "_settings/" ~ g.fine_block ~ ".html" %}{% endif %}
+      </details>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <p class="empty" id="findNone" hidden>No setting like that. Try another word, or fewer.</p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="/static/js/pages/settings.js"></script>{% endblock %}

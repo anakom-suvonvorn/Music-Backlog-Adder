@@ -1,22 +1,71 @@
 // @ts-check
-// Setup: tabs (the #hash picks one, so a form's redirect lands back on its tab), the YouTube
-// reconnect steps, the live progress bars (playlist copies, Instagram, matching), the playlist
-// search, and the listening passes editor. Settings themselves save through settings.js.
+// Settings: the sections (the #hash picks one, so a form's redirect lands back on it), the search over
+// all of them, the YouTube reconnect steps, the live progress bars, the playlist search, the listening
+// passes editor and the look (theme and your own colours change at once). Settings themselves save
+// through settings.js.
 import "../settings.js";
 import { post } from "../ui.js";
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
-// ---- tabs ------------------------------------------------------------------------------
-const panels = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(".tab-panel")]);
-function showTab() {
-  const want = location.hash.slice(1);
-  const id = panels.some((p) => p.id === want) ? want : "ytm";
-  panels.forEach((p) => { p.hidden = p.id !== id; });
-  document.querySelectorAll(".setup-tabs a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#${id}`));
+// ---- sections and search ---------------------------------------------------------------
+const page = $("settings");
+const sections = /** @type {HTMLElement[]} */ ([...page.querySelectorAll(".tab-panel")]);
+const finder = /** @type {HTMLInputElement} */ ($("findSetting"));
+/** Section names from before the page was regrouped (old links and bookmarks). @type {Record<string, string>} */
+const OLD = { ytm: "connections", sources: "files", multisong: "several" };
+
+/** What a row, block or group can be found by. @param {HTMLElement} el */
+const textOf = (el) => `${el.dataset.words || ""} ${el.textContent || ""}`.toLowerCase();
+
+function show() {
+  const words = finder.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const finding = words.length > 0;
+  page.classList.toggle("finding", finding);
+  const hash = location.hash.slice(1), want = OLD[hash] || hash;
+  const open = sections.some((s) => s.id === want) ? want : sections[0].id;
+  document.querySelectorAll(".sec-nav a").forEach((a) => a.classList.toggle("on", !finding && a.getAttribute("href") === `#${open}`));
+  let found = 0;
+  for (const sec of sections) {
+    let any = false;
+    for (const group of /** @type {NodeListOf<HTMLElement>} */ (sec.querySelectorAll("[data-group]"))) {
+      // A group whose own name or words fit is shown whole; otherwise only the rows that fit.
+      const name = `${sec.querySelector(".sec-name")?.textContent} ${group.dataset.words}`.toLowerCase();
+      const whole = !finding || words.every((w) => name.includes(w));
+      let here = whole;
+      for (const row of /** @type {NodeListOf<HTMLElement>} */ (group.querySelectorAll(".set-row, [data-block]"))) {
+        if (row.parentElement?.closest("[data-block]")) continue;  // its block is shown or not as one
+        const fits = whole || words.every((w) => `${name} ${textOf(row)}`.includes(w));
+        row.classList.toggle("not-found", !fits);
+        if (fits && finding && row.matches(".set-row")) found++;
+        here = here || fits;
+      }
+      if (finding && whole && !group.querySelector(".set-row")) found++;
+      group.hidden = !here;
+      any = any || here;
+      const fold = group.querySelector("details.fine");
+      if (fold instanceof HTMLDetailsElement) {
+        const hit = [...fold.querySelectorAll(".set-row")].some((r) => !r.classList.contains("not-found"));
+        fold.classList.toggle("not-found", !hit);
+        if (finding) { if (hit && !fold.open) { fold.open = true; fold.dataset.opened = "1"; } }
+        else if (fold.dataset.opened) { fold.open = false; delete fold.dataset.opened; }
+      }
+    }
+    sec.hidden = finding ? !any : sec.id !== open;
+  }
+  $("findNone").hidden = !finding || found > 0;
+  $("findCount").textContent = finding && found ? `${found} found` : "";
 }
-window.addEventListener("hashchange", showTab);
-showTab();
+finder.addEventListener("input", show);
+finder.addEventListener("keydown", (e) => { if (e.key === "Escape") { finder.value = ""; show(); } });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || /** @type {HTMLElement} */ (e.target).matches("input, textarea, select")) return;
+  e.preventDefault(); finder.focus();
+});
+// Picking a section ends the search, also when it's the one that was open.
+document.querySelector(".sec-nav")?.addEventListener("click", () => { finder.value = ""; setTimeout(show, 0); });
+window.addEventListener("hashchange", () => { finder.value = ""; show(); });
+show();
 
 // ---- reconnect YouTube (device code) ------------------------------------------------------
 const start = /** @type {HTMLButtonElement | null} */ (document.getElementById("oauthStart"));
@@ -25,7 +74,7 @@ const flow = $("oauthFlow");
 const say = (html) => { flow.hidden = false; flow.innerHTML = html; };
 async function pollOauth() {
   try {
-    const d = await (await fetch("/setup/oauth/poll")).json();
+    const d = await (await fetch("/settings/oauth/poll")).json();
     if (d.status === "connected") { say('<p class="good-text">Connected. Reloading…</p>'); setTimeout(() => location.reload(), 1200); return; }
     if (d.status === "expired") { say('<p class="bad-text">The code expired. Press Reconnect again.</p>'); if (start) start.disabled = false; return; }
     if (d.status === "error") { say(`<p class="bad-text">That didn't work: ${d.detail || "unknown error"}</p>`); if (start) start.disabled = false; return; }
@@ -36,7 +85,7 @@ start?.addEventListener("click", async () => {
   start.disabled = true;
   say('<p class="muted">Starting…</p>');
   try {
-    const d = await (await fetch("/setup/oauth/start", { method: "POST" })).json();
+    const d = await (await fetch("/settings/oauth/start", { method: "POST" })).json();
     if (d.error) { say(`<p class="bad-text">${d.error}</p>`); start.disabled = false; return; }
     say(`<ol class="code-steps">
       <li>Open <a href="${d.verification_url}" target="_blank" rel="noopener">${d.verification_url.replace(/^https?:\/\//, "")}</a></li>
@@ -55,7 +104,7 @@ const pct = (/** @type {number} */ a, /** @type {number} */ b) => (b ? Math.min(
 async function pollCache() {
   const box = $("cacheProgress");
   try {
-    const d = await (await fetch("/setup/cache-progress")).json();
+    const d = await (await fetch("/settings/cache-progress")).json();
     const items = d.items || [];
     if (items.length) {
       box.hidden = false;
@@ -76,7 +125,7 @@ pollCache();
 
 async function pollIg() {
   try {
-    const d = await (await fetch("/setup/ig-progress")).json();
+    const d = await (await fetch("/settings/ig-progress")).json();
     const box = $("igProgress");
     if (!d.total) box.innerHTML = '<p class="muted">No Instagram reels yet.</p>';
     else {
@@ -92,7 +141,7 @@ pollIg();
 
 async function pollMatch() {
   try {
-    const d = await (await fetch("/setup/match-progress")).json();
+    const d = await (await fetch("/settings/match-progress")).json();
     const box = $("matchProgress");
     if (!d.total) box.innerHTML = '<p class="muted">No songs to find yet.</p>';
     else {
@@ -164,7 +213,7 @@ restartBtn?.addEventListener("click", async () => {
   note.textContent = "Restarting…";
   restartBtn.disabled = true;
   try {
-    await post("/setup/restart-server", {});
+    await post("/settings/restart-server", {});
   } catch (e) {
     note.textContent = String(/** @type {Error} */ (e).message || e);
     restartBtn.disabled = false;
@@ -173,7 +222,7 @@ restartBtn?.addEventListener("click", async () => {
   await new Promise((r) => setTimeout(r, 1500)); // the old app is still closing
   for (let i = 0; i < 60; i++) {
     try {
-      const r = await fetch("/setup", { method: "HEAD", cache: "no-store" });
+      const r = await fetch("/settings", { method: "HEAD", cache: "no-store" });
       if (r.ok || r.status === 405) { location.reload(); return; }
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 1000));
@@ -185,7 +234,7 @@ restartBtn?.addEventListener("click", async () => {
 const dl = /** @type {HTMLButtonElement | null} */ (document.getElementById("modelsDownload"));
 async function pollModels() {
   const box = $("modelsProgress");
-  const d = await (await fetch("/setup/models/progress")).json();
+  const d = await (await fetch("/settings/models/progress")).json();
   box.hidden = false;
   if (d.error) { box.innerHTML = `<p class="bad-text">${d.error}</p>`; if (dl) dl.disabled = false; return; }
   if (!d.missing.length) { box.innerHTML = '<p class="good-text">Downloaded. Reloading…</p>'; setTimeout(() => location.reload(), 1000); return; }
@@ -195,6 +244,76 @@ async function pollModels() {
 }
 if (dl) dl.addEventListener("click", async () => {
   dl.disabled = true;
-  await post("/setup/models/download", {});
+  await post("/settings/models/download", {});
   pollModels();
 });
+
+// ---- the look: theme and your own colours, saved per mode ---------------------------------
+const root = document.documentElement;
+const dark = window.matchMedia("(prefers-color-scheme: dark)");
+const styleTag = /** @type {HTMLStyleElement} */ (document.getElementById("custom-colours"));
+/** The colours saved as your own: {light: {name: "#hex"}, dark: {...}}. @type {any} */
+let custom = { light: {}, dark: {} };
+
+const mode = () => root.dataset.mode === "dark" ? "dark" : "light";
+
+/** Rewrite the <style> block that holds your own colours. */
+function writeCustom() {
+  styleTag.textContent = ["light", "dark"].map((m) => {
+    const cols = Object.entries(custom[m] || {});
+    return cols.length ? `:root[data-mode="${m}"] { ${cols.map(([k, v]) => `--${k}:${v};`).join(" ")} }` : "";
+  }).join(" ");
+}
+
+/** Fill each colour box with the colour in use now. */
+function fillColours() {
+  const cs = getComputedStyle(root), m = mode();
+  document.getElementById("colourMode").textContent = m === "dark" ? "dark mode" : "light mode";
+  for (const row of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".colour"))) {
+    const key = row.dataset.key || "";
+    const now = cs.getPropertyValue(`--${key}`).trim().toUpperCase();
+    /** @type {HTMLInputElement} */ (row.querySelector("input")).value = /^#[0-9A-F]{6}$/.test(now) ? now : "#000000";
+    /** @type {HTMLElement} */ (row.querySelector(".hex")).textContent = now;
+    /** @type {HTMLElement} */ (row.querySelector(".reset")).hidden = !(custom[m] && custom[m][key]);
+  }
+}
+
+// Read what the server rendered into the <style> block, so Reset knows what is yours.
+for (const m of /** @type {const} */ (["light", "dark"])) {
+  const rule = new RegExp(`:root\\[data-mode="${m}"\\] \\{([^}]*)\\}`).exec(styleTag.textContent || "");
+  if (rule) for (const [, k, v] of rule[1].matchAll(/--([\w-]+):(#[0-9A-Fa-f]{6})/g)) custom[m][k] = v;
+}
+
+document.addEventListener("setting-saved", (/** @type {any} */ e) => {
+  const { key, value } = e.detail;
+  if (key === "ui_mode") {
+    root.dataset.modePref = value;
+    root.dataset.mode = value === "system" ? (dark.matches ? "dark" : "light") : value;
+  }
+  if (key === "ui_theme") {
+    root.dataset.theme = value;
+    custom = { light: {}, dark: {} };   // the server dropped them too
+    writeCustom();
+    document.querySelectorAll(".theme-card").forEach((c) => c.classList.toggle("on", /** @type {HTMLElement} */ (c).dataset.theme === value));
+  }
+  if (key === "ui_mode" || key === "ui_theme") fillColours();
+});
+dark.addEventListener("change", () => setTimeout(fillColours, 0));
+
+/** @param {string} key @param {string} value  "" = back to the theme's colour */
+async function saveColour(key, value) {
+  const res = await post("/settings/colour", { key, mode: mode(), value });
+  custom = res.custom;
+  writeCustom();
+  fillColours();
+}
+
+document.querySelectorAll(".colour").forEach((row) => {
+  const key = /** @type {HTMLElement} */ (row).dataset.key || "";
+  const input = /** @type {HTMLInputElement} */ (row.querySelector("input"));
+  // Live while dragging the picker; saved when it's let go.
+  input.addEventListener("input", () => root.style.setProperty(`--${key}`, input.value));
+  input.addEventListener("change", async () => { root.style.removeProperty(`--${key}`); await saveColour(key, input.value.toUpperCase()); });
+  row.querySelector(".reset")?.addEventListener("click", () => saveColour(key, ""));
+});
+fillColours();

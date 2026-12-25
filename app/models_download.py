@@ -59,7 +59,7 @@ def _run() -> None:
     try:
         download_all(report)
         PROGRESS["finished"] = True
-    except Exception as e:  # noqa: BLE001 - shown on Setup as is
+    except Exception as e:  # noqa: BLE001 - shown in Settings as is
         PROGRESS["error"] = (f"The download isn't there yet (HTTP {e.code}): the release may not be published."
                              if isinstance(e, urllib.error.HTTPError) else str(e))
     finally:

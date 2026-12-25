@@ -115,7 +115,7 @@ def status() -> dict:
     return dict(_status)
 
 
-# Live progress of the playlist-cache refresh, surfaced on the Setup page.
+# Live progress of the playlist-cache refresh, surfaced on the Settings page.
 _cache_progress: dict = {"active": False, "items": [], "error": None}
 
 
@@ -124,7 +124,7 @@ def cache_progress() -> dict:
 
 
 def _friendly_cache_error(e: Exception) -> str:
-    """Turn a refresh exception into an actionable message for the Setup page."""
+    """Turn a refresh exception into an actionable message for the Settings page."""
     msg = str(e)
     if "invalid_grant" in msg or "expired or revoked" in msg or "RefreshError" in type(e).__name__:
         return ("YouTube Data API login expired (token revoked/expired). Re-authenticate: "

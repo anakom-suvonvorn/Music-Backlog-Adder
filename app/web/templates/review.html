@@ -76,10 +76,10 @@
 
 {% if msg %}<p class="notice">{{ msg }}</p>{% endif %}
 {% if fail %}<p class="notice err">Didn't go through: {{ fail }} <span class="more">Nothing was recorded for those; the item is still here to try again.</span></p>{% endif %}
-{% if err == 'likefail' %}<p class="notice err">Couldn't like the song: YouTube Music isn't connected, or it refused. <span class="more">Nothing changed. Reconnect in <a href="/setup#ytm">Setup</a> and try again.</span></p>{% endif %}
-{% if err == 'addfail' %}<p class="notice err">Couldn't add to the playlist: YouTube Music isn't connected. <span class="more">Nothing was added. Reconnect in <a href="/setup#ytm">Setup</a>, then add it again.</span></p>{% endif %}
+{% if err == 'likefail' %}<p class="notice err">Couldn't like the song: YouTube Music isn't connected, or it refused. <span class="more">Nothing changed. Reconnect in <a href="/settings#connections">Settings</a> and try again.</span></p>{% endif %}
+{% if err == 'addfail' %}<p class="notice err">Couldn't add to the playlist: YouTube Music isn't connected. <span class="more">Nothing was added. Reconnect in <a href="/settings#connections">Settings</a>, then add it again.</span></p>{% endif %}
 {% if err == 'nopick' %}<p class="notice warn">Pick at least one playlist first. <span class="more">Nothing was added and the item is still here.</span></p>{% endif %}
-{% if not ytm_ok %}<p class="notice warn">YouTube Music isn't connected, so adding and liking are off. <span class="more">Reject, skip, notes and bins still work. <a href="/setup#ytm">Reconnect in Setup</a></span></p>{% endif %}
+{% if not ytm_ok %}<p class="notice warn">YouTube Music isn't connected, so adding and liking are off. <span class="more">Reject, skip, notes and bins still work. <a href="/settings#connections">Reconnect in Settings</a></span></p>{% endif %}
 
 <div class="review-grid">
   {# ================================ the item ================================ #}
@@ -174,8 +174,8 @@
 
       {% if not have_playlists %}
         <div class="inset"><p><b>No playlists chosen yet</b></p>
-          <p class="muted small">Choose which playlists you use in Setup, then they show up here.</p>
-          <a class="btn" href="/setup#playlists">Open Setup</a></div>
+          <p class="muted small">Choose which playlists you use in Settings, then they show up here.</p>
+          <a class="btn" href="/settings#playlists">Open Settings</a></div>
       {% elif ytm_ok or item.saved_in %}
       <form method="post" action="/review/add" class="add-form" id="addForm"{% if not item.saved_in %} data-require-pick{% endif %}>
         <input type="hidden" name="op_id" value=""><input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
@@ -270,7 +270,7 @@
           {{ match_note(item) }}
           {{ saved_line(item) }}
           {% if have_playlists and ytm_ok %}{{ pl_chips("add_" ~ song.id, item.ranked_playlists, "Add to more:" if item.saved_in else "Add to:") }}
-          {% elif not have_playlists %}<p class="muted small">Choose your playlists in <a href="/setup#playlists">Setup</a> to add songs.</p>{% endif %}
+          {% elif not have_playlists %}<p class="muted small">Choose your playlists in <a href="/settings#playlists">Settings</a> to add songs.</p>{% endif %}
           <div class="row nowrap song-acts">
             {% if item.liked %}<span class="liked-badge sm">Liked</span>
             {% elif ytm_ok %}<label class="pchip like-chip" data-like-song="{{ song.id }}"><input type="checkbox" name="like_{{ song.id }}" value="1">Like</label>{% endif %}
@@ -298,7 +298,7 @@
       <section class="panel missing">
         <div class="row"><b>A song is missing?</b>
           {% if ytm_ok %}<button type="button" class="sm" id="addManualSlot">+ Search and add a song</button>
-          {% else %}<span class="muted small">Reconnect YouTube Music in <a href="/setup#ytm">Setup</a> to search and add.</span>{% endif %}</div>
+          {% else %}<span class="muted small">Reconnect YouTube Music in <a href="/settings#connections">Settings</a> to search and add.</span>{% endif %}</div>
         <p class="muted small">Search, then pick a result: it joins the list above as its own song, with playlists, Like and a note. Add as many as you like.</p>
         <div id="manualSongs"></div>
       </section>

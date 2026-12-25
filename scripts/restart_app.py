@@ -1,4 +1,4 @@
-"""Restart helper for Setup's "Restart the app" button. Not run by hand.
+"""Restart helper for Settings' "Restart the app" button. Not run by hand.
 
 The app starts this hidden (pythonw, its own process) and then exits. This waits until the app's
 port is free again, then starts the app with the same command it was started with, so the real

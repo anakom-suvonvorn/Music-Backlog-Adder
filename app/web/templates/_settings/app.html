@@ -1,0 +1,8 @@
+<p class="muted">It runs in the background with no terminal window. Open it with the "Start Music Backlog Adder" shortcut.
+  Restart it to load changes to the app (anything running, like a matching pass, stops).</p>
+<div class="row">
+  <button type="button" id="restartApp">Restart the app</button>
+  <form method="post" action="/settings/stop-server" data-confirm="Stop Music Backlog Adder? The page closes until you start it again.">
+    <button type="submit" class="danger">Stop the app…</button></form>
+</div>
+<p class="muted small" id="restartNote" hidden></p>

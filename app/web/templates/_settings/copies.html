@@ -1,0 +1,7 @@
+<div class="set-row"><div class="set-text"><span class="set-name">Refresh playlist copies</span>
+  <span class="hint">Use if a song you already added isn't being spotted as already in.</span></div>
+  <form method="post" action="/settings/refresh-caches#playlists"><button>Refresh now</button></form></div>
+<div class="set-row"><div class="set-text"><span class="set-name">Re-check my added songs</span>
+  <span class="hint">Finds songs marked "added" that aren't really in the playlist (e.g. added while disconnected) and sends them back to Review.</span></div>
+  <form method="post" action="/settings/verify-added#playlists"><button>Re-check</button></form></div>
+<div class="cache-progress" id="cacheProgress" hidden aria-live="polite"></div>

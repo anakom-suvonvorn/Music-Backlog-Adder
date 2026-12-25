@@ -46,7 +46,7 @@ def available() -> tuple[bool, str]:
 
 
 # --- Non-blocking status for page renders --------------------------------
-# The Setup and LLM pages show Ollama reachability. Probing it inline made both
+# The Settings and AI activity pages show Ollama reachability. Probing it inline made both
 # pages take ~4.5s to load whenever Ollama was off (the common case, since
 # llm_mode defaults to pure_only and Ollama isn't started). So cache the result
 # and serve it stale-while-revalidate: always return instantly, refresh in the

@@ -1,14 +1,6 @@
 {#- One setting per row, saved the moment it changes (static/js/settings.js posts it to
-    /settings/set and shows "Saved" or the reason it couldn't be saved). Used by Preferences
-    and Setup. Wrap rows in <form data-settings>. -#}
-
-{# A row: the name and a short hint on the left, the control on the right (caller). #}
-{% macro row(label, hint=None, key=None, show_when=None) %}
-<div class="set-row"{% if key %} data-row="{{ key }}"{% endif %}{% if show_when %} data-show-when="{{ show_when }}"{% endif %}>
-  <div class="set-text"><span class="set-name">{{ label }}</span>{% if hint %}<span class="hint">{{ hint }}</span>{% endif %}</div>
-  <div class="set-ctl">{{ caller() }}<span class="saved" aria-live="polite"></span></div>
-</div>
-{% endmacro %}
+    /settings/set and shows "Saved" or the reason it couldn't be saved). The rows of the Settings page
+    come from app/settings_page.py through `setting`. -#}
 
 {# Pick one of a few: options = [(value, label), ...]. #}
 {% macro seg(key, options, current) %}
@@ -27,4 +19,16 @@
 {# On / off. #}
 {% macro toggle(key, on) %}
 <label class="switch"><input type="checkbox" name="{{ key }}" data-setting value="true" data-off="false" {{ "checked" if on }}></label>
+{% endmacro %}
+
+{# One Row of settings_page.py: name and hint on the left, its control on the right. #}
+{% macro setting(r, value) %}
+<div class="set-row" data-words="{{ r.words }}"{% if r.when %} data-show-when="{{ r.when }}"{% endif %}>
+  <div class="set-text"><span class="set-name">{{ r.name }}</span>{% if r.hint %}<span class="hint">{{ r.hint }}</span>{% endif %}</div>
+  <div class="set-ctl">
+    {%- if r.control == "toggle" %}{{ toggle(r.key, value == "true") }}
+    {%- elif r.control == "seg" %}{{ seg(r.key, r.options, value) }}
+    {%- elif r.control == "num" %}{{ num(r.key, value, r.step, r.limits[0], r.limits[1]) }}
+    {%- else %}<input type="text" name="{{ r.key }}" value="{{ value }}" data-setting class="text-in" placeholder="{{ r.placeholder }}" spellcheck="false">{% endif %}<span class="saved" aria-live="polite"></span></div>
+</div>
 {% endmacro %}

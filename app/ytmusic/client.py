@@ -68,7 +68,7 @@ def is_configured() -> bool:
 
 
 # Real connection health (validates the token/cookies with a tiny live call), cached
-# briefly so the Setup page doesn't make an API call on every load.
+# briefly so the Settings page doesn't make an API call on every load.
 import time as _time
 
 _health: dict = {"ts": 0.0, "ok": None, "detail": ""}
@@ -128,7 +128,7 @@ def connection_health(force: bool = False, ttl: float = 60.0) -> dict:
 
 
 def backend_status() -> dict:
-    """Readiness of each auth mode (for the Setup page)."""
+    """Readiness of each auth mode (for the Settings page)."""
     from app import config
     return {
         "active": _read_mode(),
@@ -303,7 +303,7 @@ def describe_add_error(e: Exception) -> str:
         return "YouTube's daily API quota is used up (resets at midnight Pacific)"
     kind = _classify_error(e)
     if kind == "auth":
-        return "YouTube Music login expired, reconnect in Setup"
+        return "YouTube Music login expired, reconnect in Settings"
     if kind == "unconfigured":
         return "YouTube Music isn't connected"
     if kind == "network":

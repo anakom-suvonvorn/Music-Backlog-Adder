@@ -1,5 +1,5 @@
 // Light or dark before the page draws (loaded as a plain, blocking script in <head>, so there is
-// no flash of the wrong colours). Only does anything for Preferences > "Same as my computer":
+// no flash of the wrong colours). Only does anything for Settings > "Same as my computer":
 // then it follows the computer's setting, also when that changes while the page is open.
 (function () {
   var root = document.documentElement;

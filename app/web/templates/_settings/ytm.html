@@ -1,0 +1,36 @@
+{# YouTube Music: is it connected, and how. #}
+<div class="ytm-status">
+  <div class="row">
+    <i class="dot big {{ 'good' if h.ok else 'warn' if h.transient else 'bad' }}"></i>
+    <div class="grow">
+      {% if h.ok %}<h4>YouTube Music is connected</h4>
+        <p class="muted">Checked live just now · connected the "{{ mode_name }}" way</p>
+      {% elif h.transient %}<h4>Connection hiccup</h4>
+        <p class="muted">Often after the laptop sleeps. No need to reconnect: the app retries by itself. ({{ h.detail }})</p>
+      {% else %}<h4>YouTube Music isn't connected</h4>
+        <p class="muted">Your Google login expired or is missing. Reconnect right here, no terminal needed. ({{ h.detail }})</p>{% endif %}
+    </div>
+    {% if h.transient %}<a class="btn" href="/settings#connections">Check again</a>
+    {% else %}<button type="button" class="{{ '' if h.ok else 'primary' }}" id="oauthStart">{{ "Reconnect or switch account" if h.ok else "Reconnect YouTube" }}</button>{% endif %}
+    {% if h.ok %}<form method="post" action="/settings/sync-playlists#connections" data-busy="Syncing…"><button class="primary">Sync my playlists</button></form>{% endif %}
+  </div>
+  <div class="oauth-flow" id="oauthFlow" hidden aria-live="polite"></div>
+</div>
+  <h4>How the app connects</h4>
+  <p class="muted">Pick one; it switches straight away.</p>
+  <form method="post" action="/settings/auth-mode#connections" class="auth-modes">
+    {% for m, name, desc in AUTH %}
+    <label class="auth-mode{{ ' on' if auth.active == m }}">
+      <input type="radio" name="ytm_auth_mode" value="{{ m }}" data-autosubmit {{ "checked" if auth.active == m }}>
+      <span class="grow"><b>{{ name }}</b> <code>{{ m }}</code><br><span class="hint">{{ desc }}</span></span>
+      <span class="pill {{ 'good' if auth.modes[m] }}">{{ "ready" if auth.modes[m] else "not set up" }}</span>
+    </label>
+    {% endfor %}
+  </form>
+  <details class="sub-fold"><summary>How to set each one up (the scripts to run)</summary>
+    <ul class="small">
+      <li><b>Free search + Google adds / Google only:</b> <code>python scripts\setup_dataapi.py</code> (one device login; lasts).</li>
+      <li><b>Pasted browser cookies:</b> paste the request headers into <code>data\_headers_raw.txt</code>, then <code>python scripts\setup_ytmusic.py</code>.</li>
+      <li><b>Automatic browser cookies:</b> <code>pip install playwright</code> and <code>playwright install chromium</code>, then <code>python scripts\setup_auto_cookie.py</code> and log in once.</li>
+    </ul>
+  </details>

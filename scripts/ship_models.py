@@ -68,7 +68,7 @@ adapts them to yours. Only weights and thresholds are here, no per-video data.
 | `caption_lr.json` | Caption model, trained part: "does this caption list several songs?" | {cap.get("version")}, {c.get("labelled")} labelled + {c.get("weak")} weakly labelled captions, cross-checked AP {cap.get("oof_ap")} |
 
 The caption model also needs a text encoder: `intfloat/multilingual-e5-small` (MIT licence), exported to int8
-ONNX (135 MB). It's too big for git, so Setup -> Multi-song finder downloads it from this project's GitHub release
+ONNX (135 MB). It's too big for git, so Settings -> Several songs downloads it from this project's GitHub release
 `models-v1` (or run `.venv/Scripts/python.exe scripts/get_models.py`). Without it only the caption part is skipped.
 
 Updated with `scripts/ship_models.py`.

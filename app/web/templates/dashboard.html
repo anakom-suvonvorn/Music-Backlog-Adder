@@ -21,7 +21,7 @@
 <p class="notice warn">Can't reach YouTube Music right now (a network hiccup, not your login). <span class="more">The app keeps trying; reload in a moment.</span></p>
 {% elif not ytm.ok %}
 <p class="notice warn">YouTube Music isn't connected, so searching, spotting songs you already have and adding are off.
-  <a href="/setup#ytm">Reconnect in Setup</a></p>
+  <a href="/settings#connections">Reconnect in Settings</a></p>
 {% endif %}
 
 <div class="dash-stats">
@@ -137,7 +137,7 @@
       <h2>What Review picks next</h2>
       <p class="muted">One bar per item waiting in review. Taller = more likely to be shown next. Grouped by times sent
         (most on the left); colour = kind. Hover for details, click to open it in Review. How the odds are made:
-        Preferences → How Review picks the next item.</p>
+        Settings → Review.</p>
       <div class="row">
         <span class="muted">Bar height:</span>
         <div class="seg" id="scaleSeg">
@@ -165,7 +165,7 @@
 <h2 class="steps-head">Numbers in detail</h2>
 <div class="dash-cards">
   <section class="panel"><h3>Odds of being shown next</h3>
-    <p class="muted">Each slice is one item; small ones fold into "Others" (threshold or coverage, set in Preferences).
+    <p class="muted">Each slice is one item; small ones fold into "Others" (threshold or coverage, set in Settings).
       Shaped by times sent and by songs that appear in several items. Click to review.</p>
     <div class="donut-wrap" id="probDonut"></div></section>
   <section class="panel"><h3>Items at each times-sent count</h3>

@@ -52,7 +52,7 @@ def cmd_ytmusic_test() -> None:
     from app.ytmusic import client
 
     if not client.is_configured():
-        print("Not configured for the current ytm_auth_mode (see README / Setup).")
+        print("Not configured for the current ytm_auth_mode (see README / Settings).")
         return
     backend = client.get_backend()
     print("active backend:", backend.name)

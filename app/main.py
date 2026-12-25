@@ -110,7 +110,7 @@ def _startup() -> None:
     with get_session() as s:
         if (get_setting(s, "llm_mode", "pure_only") or "pure_only") in ("local", "auto"):
             threading.Thread(target=local_ollama.ensure_running, daemon=True).start()
-    # Warm the slow status caches in the background so the first /llm and /setup
+    # Warm the slow status caches in the background so the first /llm and /settings
     # loads are instant instead of blocking on a live probe (Ollama liveness ~4.5s
     # when off; YT Music health ~1.3s). Both are stale-served afterwards.
     local_ollama.warm_status()

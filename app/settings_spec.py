@@ -1,8 +1,8 @@
 """What each runtime setting may hold, and saving one setting at a time (D44 UI rebuild).
 
-Preferences and Setup save every setting the moment it changes (POST /settings/set), so each value
+Settings saves every setting the moment it changes (POST /settings/set), so each value
 is checked here first: a choice must be one of its options, a number must parse and sit inside its
-range. Before this, Setup saved its one big form without checking anything.
+range. Where each one is on the page, and its name: settings_page.py.
 """
 from __future__ import annotations
 
@@ -14,17 +14,17 @@ from app.db.session import set_setting
 
 BOOL = ("true", "false")
 
-# key: ("choice", options) | ("number", lo, hi) | ("whole", lo, hi) | ("text", max_len) | ("levels", depth, max)
+# key: ("choice", options) | ("number", lo, hi) | ("whole", lo, hi) | ("text", max_len[, "may be empty"]) | ("levels", depth, max)
 SPEC: dict[str, tuple] = {
-    # Preferences: the look
+    # The look
     "ui_theme": ("choice", ("tomato", "lime")),
     "ui_mode": ("choice", ("light", "dark", "system")),
-    # Preferences: how the app behaves
+    # Review, labelling, the Dashboard
     "already_in_behavior": ("choice", ("confirm", "skip")),
     "picker_stepdown": ("number", 0.0, 0.99),
     "pick_age_bias": ("number", -1.0, 1.0),        # Review's "Random leans to" (also on the Dashboard)
     "pick_model": ("choice", ("multiply", "tiers")),
-    "line_sender_name": ("text", 100),
+    "line_sender_name": ("text", 100, "may be empty"),
     "pick_send_power": ("number", 0.0, 3.0),
     "pick_age_by": ("choice", ("time", "order")),
     "pick_dup_bonus": ("number", 0.0, 10.0),
@@ -37,7 +37,7 @@ SPEC: dict[str, tuple] = {
     "others_coverage": ("number", 0.05, 1.0),
     "others_buffer": ("number", 0.0, 1.0),
     "keep_sound": ("choice", ("all", "30days")),
-    # Setup
+    # Finding songs
     "shazam_gap_s": ("number", 1.0, 60.0),
     "read_labels": ("choice", BOOL),
     "ig_label_gap_s": ("number", 2.0, 120.0),
@@ -91,7 +91,7 @@ def check(key: str, value: str) -> tuple[str | None, str | None]:
         return ((",".join(parts), None) if ok else
                 (None, f"Write up to {spec[1]} numbers with commas, like 50,10,3 (each 1 to {spec[2]}, or all)."))
     if kind == "text":
-        return (value, None) if 0 < len(value) <= spec[1] else (None, "Fill this in (it can't be empty).")
+        return (value, None) if (value or len(spec) > 2) and len(value) <= spec[1] else (None, "Fill this in (it can't be empty).")
     try:
         n = float(value)
     except ValueError:

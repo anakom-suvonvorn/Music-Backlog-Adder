@@ -42,7 +42,7 @@ TEMPLATES.env.filters["method"] = method_label  # {{ song.resolution_method|meth
 
 def _local(dt, fmt: str = "%d %b %Y, %H:%M") -> str:
     """{{ when|local }}: a stored time (UTC; SQLite gives it back without a zone) in this computer's
-    time zone. Without this the Setup sources showed 08:05 for an import at 15:05."""
+    time zone. Without this the source list showed 08:05 for an import at 15:05."""
     from datetime import datetime as _dt, timezone as _tz
     if dt is None:
         return ""

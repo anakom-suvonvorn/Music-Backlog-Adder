@@ -127,7 +127,7 @@ def line_note(res: dict) -> str:
         return ""
     if li["messages"] and not li["kept"]:
         return (f" Found {li['messages']:,} messages but none from “{li['sender']}”: set your name in LINE "
-                "above (Setup → Sources) and update the file again.")
+                "above (Settings → Your files) and update the file again.")
     how = "worked out from the file" if li["detected"] else "your setting"
     return f" Read messages from “{li['sender']}” ({how})."
 

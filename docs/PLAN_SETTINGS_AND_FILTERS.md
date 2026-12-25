@@ -37,3 +37,4 @@ A, then B with C, then step 5 of `PLAN_SINGLE_SONG_REWORK.md`.
 - `/settings` is the page; every `/setup/...` and `/preferences/...` address becomes `/settings/...`; GET `/setup` and `/preferences` forward. Old #tabs keep working (ytm -> connections, sources -> files, multisong -> several).
 - `pages/settings.js` = old setup.js + preferences.js + search (filters rows over all sections; "/" focuses, Esc clears).
 - After building: replace "Setup"/"Preferences" in texts, guide, README, CLAUDE.md, memory `feedback-restart-button`; delete setup.html, preferences.html, their js; `scripts/build_guide_data.py:220` reads setup.html.
+- C code written 2026-12-25 (settings_page.py, settings.html, _settings/, pages/settings.js); next: test in the preview, then guide/README/CLAUDE texts.

@@ -1,6 +1,6 @@
 """In-app Google Data API re-authentication (device flow).
 
-Same flow as scripts/setup_dataapi.py, but driven from the Setup page: start() gets
+Same flow as scripts/setup_dataapi.py, but driven from the Settings page: start() gets
 a device code (URL + user code to show), poll() checks whether the user approved and,
 once they have, writes dataapi_token.json and resets the client. Single in-flight flow
 held in module state (this is a local single-user app)."""

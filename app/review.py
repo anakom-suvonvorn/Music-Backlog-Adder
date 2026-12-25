@@ -307,7 +307,7 @@ _LIKED_MUSIC_PID = "LM"  # YT Music's auto "Liked Music" playlist id
 def _liked_music_playlist(s: Session) -> Playlist:
     """Get-or-create a local stand-in row for YT Music's auto 'Liked Music' playlist,
     so a 'like' can be recorded like a normal add (which marks the song decided). Kept
-    is_selected=False — we never cache/dedup its contents, so it stays out of the Setup
+    is_selected=False — we never cache/dedup its contents, so it stays out of the Settings
     selection list, the dashboard 'selected playlists', and phantom-repair."""
     lm = s.scalar(select(Playlist).where(Playlist.ytmusic_playlist_id == _LIKED_MUSIC_PID))
     if lm is None:

@@ -1,0 +1,6 @@
+{% if caption_missing %}
+<div class="set-row"><div class="set-text"><span class="set-name">Download the caption model (135 MB, once)</span>
+  <span class="hint">Reads a video's caption to tell whether it lists several songs. Until it's here that part is skipped; everything else works.</span></div>
+  <button type="button" id="modelsDownload">Download</button></div>
+<div class="progress-box" id="modelsProgress" aria-live="polite" hidden></div>
+{% else %}<p class="muted small">Downloaded and in use.</p>{% endif %}
