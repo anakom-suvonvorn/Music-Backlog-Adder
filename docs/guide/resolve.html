@@ -45,7 +45,7 @@
     <path class="wire" d="M390 100H458"/><path class="wire dash" d="M390 120Q425 146 458 146"/>
     <g class="p-yt"><rect class="pbox" x="700" y="40" width="190" height="96" rx="9"/><text x="795" y="63" text-anchor="middle" font-weight="700" class="ptext">then: match</text><text x="795" y="83" text-anchor="middle" font-size="12">search YouTube Music</text><text x="795" y="100" text-anchor="middle" font-size="12">for each new song,</text><text x="795" y="117" text-anchor="middle" font-size="12">check your playlists</text></g>
     <path class="wire" d="M650 68H698"/>
-    <text x="700" y="180" font-size="12" class="muted">Also in each pass: remix originals</text><text x="700" y="197" font-size="12" class="muted">(variants.expand_originals)</text>
+    
   </svg>
   </div>
   <figcaption>Every resolver returns the same shape (<code>ResolveOutcome</code>), so the runner treats them alike. <span class="badge-hand">Hand-drawn, checked against the code 2026-11-21</span></figcaption>
@@ -105,19 +105,12 @@
 <p>Each link records the highest tier any resolver used on it (<code>max_effort_tried</code>). A link that gave up below the top tier stays retryable: the <b>Manual bin</b> page's <b>Retry</b> button re-runs every non-exhausted <code>needs_manual</code> and <code>failed</code> link (sharing the worker's lock, so it can't overlap a pass). A link is marked <code>resolution_exhausted</code> only once the top tier itself has been tried.</p>
 <div class="callout"><b>An honest note.</b> The ladder is mostly a record today. Each resolver already does everything it can in one go, and tier 2 (paid AI plus web search) is largely unbuilt, because the multi-song pipeline turned out to be the useful "try harder" tool (<a href="history.html#D5">D5</a>, <a href="history.html#D6">D6</a>). In practice, Retry mostly helps <code>failed</code> links whose network trouble has passed.</div>
 
-<h2 id="remix"><span class="names">app/resolve/variants.py · expand_originals · role · variant_of</span>Remixes: offering the original too</h2>
-<p>If a detected title looks like a remix, cover, nightcore, sped-up or instrumental version, each worker pass adds a sibling song on the same item: the title with those tags stripped, marked <code>role = original</code>. Review then shows both, "🎬 Version from the video" and "⭐ Original version", and you add either, both or neither.</p>
-
-<h2 id="redetect"><span class="names">app/resolve/redetect.py · rejection tags</span>Smarter retries from your rejection tags</h2>
-<p>When you reject a detection and tag why, the tag says how to try again:</p>
-<div class="tablewrap"><table><thead><tr><th>Tag</th><th>What the retry does</th></tr></thead><tbody>
-  <tr><td>remix not original · instrumental not original</td><td>Search for the original (tags stripped)</td></tr>
-  <tr><td>original not remix</td><td>Offer three versions to choose from: the title + "remix", + "cover", + "acoustic"</td></tr>
-  <tr><td>multiple not just one</td><td>The Rejected page offers <b>🎬 Find all songs</b>, which runs the <a href="multisong.html">multi-song pipeline</a>. (Re-detect itself would ask an LLM to list songs from the title, which does nothing while LLM mode is off.)</td></tr>
-  <tr><td>wrong song · same name · same creator · others</td><td>Re-resolve from the item's context, avoiding the wrong hit (needs an LLM, so limited while LLM mode is off)</td></tr>
-</tbody></table></div>
-<p>The rejected song stays rejected as history; the retry adds fresh songs to review.</p>
-
+<h2 id="remix"><span class="names">app/resolve/again.py · other_version</span>Remix found, original wanted (or the other way round)</h2>
+<p>Reject the song with a tag that means "I wanted the original" or "I wanted the remix or cover". The app then looks up that version: the original by name, the remix by comparing its sound with the item. With "I wanted … too" you get both. The app no longer adds an "original" next to every remix by itself.</p>
+<h2 id="redetect"><span class="names">app/resolve/again.py · why.py · links.look_again</span>Looking again after you reject, or from the Manual bin</h2>
+<p>The app wrote down every step, so it goes on where it stopped: the other YouTube Music results, a song label, then the places Shazam hasn't heard yet (10 in the item's whole life). A song you rejected counts as "nothing" when it's heard again. Something found comes back as a second guess; nothing found goes to the Manual bin.</p>
+<p>What a tag leads to is chosen on the Tags page: keep looking, find all songs, the other version, do it all again, or nothing. Both automatic parts can be switched off in Settings.</p>
+<p class="muted small">Checked against the code 2026-12-25.</p>
 <h2 id="llm"><span class="names">app/llm/ · llm_mode = pure_only</span>Why the language model is switched off here</h2>
 <p>The app has full plumbing to ask an <span class="t" data-t="llm">LLM</span> to resolve hard items: local through Ollama, or Claude, with caching. It's switched off (<code>llm_mode = pure_only</code>) because it made things up. Asked "what song is this reel?" with only <code>title = "Video by someuser"</code> and an empty caption, a small model invented an answer: the song is in the <i>audio</i>, which the model never heard (<a href="history.html#B6">B6</a>). The lesson became the multi-song pipeline's design: give the model real evidence (Shazam hits, on-screen text) and ask only once it has it.</p>
 
@@ -125,7 +118,7 @@
   <li><code>app/resolve/runner.py</code>: <code>resolve_pending</code> (the batch loop), <code>resolve_link</code>, <code>_dispatch</code>.</li>
   <li><code>app/resolve/base.py</code>: <code>ResolveOutcome</code>, <code>SongCandidate</code> and the four statuses.</li>
   <li>One file per kind: <code>instagram.py</code> (+ <code>ig_fetch.py</code>), <code>youtube.py</code> (+ <code>parse.py</code>, <code>fetch.py</code>), <code>spotify.py</code>, <code>text.py</code>, <code>classify.py</code>.</li>
-  <li><code>variants.py</code> (remix originals), <code>redetect.py</code> (tag-driven retries).</li>
+  <li><code>again.py</code> (looking again), <code>why.py</code> (what a reject tag leads to), <code>variants.py</code> (a remix's original name).</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
   <li><b>Manual bin</b>: everything that couldn't be worked out, most-sent first, with Retry.</li>
