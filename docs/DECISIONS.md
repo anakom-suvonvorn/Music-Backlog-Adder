@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-25 (D60)._
+_Last updated: 2026-12-25 (D61)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -457,3 +457,10 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Context:** Setup and Preferences were split by history, and single-song options sat in the multi-song part.
 **Decision:** `/settings`, nine sections by what a setting changes. `app/settings_page.py` holds every setting's place, name, hint and search words; `settings_spec.SPEC` what it may hold. A setting without exactly one place stops the app at start. Rarely changed numbers are under "Fine-tuning". The search filters rows over all sections and the found ones can be changed there. `/setup` and `/preferences` forward, old #tabs still work.
 **Several songs:** the prediction stays after the song is found (D58), with three switches: `predict_several` (new items), `ms_auto_run` (the full run by itself), `ms_screen_enabled` (older items). No front/back and no "no model" setting: in front it saves about one Shazam call and can leave an item without a song.
+
+## D61. Looking again never repeats itself, and rejecting leads somewhere (2026-12-25)
+**Context:** "Try again, harder" did the same steps once more by effort level, Re-detect asked an AI that was off, a rejected song could come back, and "85% sure" was made up.
+**Decision:** `resolve/again.py`. The record (`item_steps`) says what was tried; `links.look_again` marks an item for the worker and is the one way past the "never resolve an item that has songs" guard. Rejected songs are ruled out for that item only, read from the rejected songs themselves, so Restore undoes it. What a rejection leads to comes from the tag's fixed meaning (`rejection_tags.means`, `resolve/why.py`, chosen on Tags), not from its name.
+**How sure:** `app/sure.py`: one word per song, % = (right + start x 10) / (decided + 10) from the owner's decisions. Songs from before have no number.
+**Gone:** effort levels in the Manual bin (`resolution_exhausted` is no longer set), Re-detect, believing a caption without the sound, made-up "original" songs next to a remix (the 23 existing ones stay).
+**Not chosen:** retrying all ~1,000 old items at once: a reel takes about a minute and is a request to Instagram, so the button takes `retry_batch` (25) at a time.

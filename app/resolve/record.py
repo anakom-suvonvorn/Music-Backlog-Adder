@@ -56,6 +56,8 @@ def _line(d: dict) -> str:
                 else "YouTube Music: you picked another result" if d.get("word") == "picked" else f"YouTube Music: found {d.get('song')}" + (f", {word}" if word else ""))
     if step in ("title", "caption"):
         what = step.capitalize()
+        if result == "failed":
+            return f"{what}: couldn't be read"
         return f"{what}: {song}" + (", but the sound doesn't line up" if result == "none" else "") if song else f"{what}: names no song"
     return {"others": f"Other YouTube Music results: {song or 'none lines up'}", "chapters": "Chapters: " + ("one song each" if result == "song" else "none"),
             "several": f"Also heard: {song}", "again": "Started all over", "text": "Searched for your text", "version": f"Another version: {song or 'none found'}",

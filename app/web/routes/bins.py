@@ -25,7 +25,7 @@ from app.db.models import (
 from app.db.session import get_session, init_db, set_setting, get_setting
 from app.ingest.runner import import_all
 from app.picker import pick_next
-from app.resolve import again, record
+from app.resolve import again, reasons, record
 from app.ytmusic import client
 from app.db.models import tier_label  # noqa: E402
 from app.web.nav import kind_label, ui_frame  # noqa: E402
@@ -44,8 +44,8 @@ router = APIRouter()
 def manual_bin(request: Request, tab: str = "", page: int = 1, msg: str | None = None):
     """Three lists, by the help an item needs: something new to try (one button), nothing found (search
     by hand), couldn't open (look at it yourself, or ignore it)."""
-    lists = {"new": again.has_new(), "nothing": again.nothing_new() & (Link.fetch_status == "needs_manual"),
-             "failed": again.nothing_new() & (Link.fetch_status == "failed")}
+    shut = (Link.fetch_status == "failed") | (func.coalesce(Link.stop_reason, "") == reasons.GONE)
+    lists = {"new": again.has_new(), "nothing": again.nothing_new() & ~shut, "failed": again.nothing_new() & shut}
     with get_session() as s:
         totals = {k: s.scalar(select(func.count()).select_from(Link).where(c)) or 0 for k, c in lists.items()}
         if tab not in lists:
