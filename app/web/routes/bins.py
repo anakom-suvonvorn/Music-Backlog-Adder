@@ -69,21 +69,16 @@ def manual_bin(request: Request, tab: str = "retryable", page: int = 1, msg: str
 
 @router.post("/manual/retry")
 def manual_retry():
-    def waiting() -> int:
-        with get_session() as s:
-            return s.scalar(select(func.count()).select_from(Link).where(
-                Link.fetch_status == "needs_manual", Link.resolution_exhausted.is_(False))) or 0
-
-    def _job():
-        with get_session() as s:
-            return resolve_pending(s, limit=500, include_retryable=True)
-    before = waiting()
-    workers.run_exclusive(_job)  # serialized with the worker (no double-resolve)
-    after = waiting()
+    with get_session() as s:
+        links = s.scalars(select(Link).where(Link.fetch_status == "needs_manual", Link.resolution_exhausted.is_(False))).all()
+        for link in links:
+            link.fetch_status, link.retry_at = "pending", None
+        n = len(links)
+    workers.kick()
     from app.web.nav import forget_counts
     forget_counts()
-    msg = (f"Tried {before} again: {before - after} now have a song (they're in Review), {after} still need you."
-           if before else "Nothing to try again.")
+    msg = (f"Trying {n} again in the background, about a minute each. Found ones show up in Review, the others come back here."
+           if n else "Nothing to try again.")
     return RedirectResponse(f"/manual?msg={quote(msg)}", status_code=303)
 
 

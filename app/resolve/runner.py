@@ -8,6 +8,7 @@ only marks `manual_only` once the top tier (TIER_API) itself has failed.
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, select
@@ -16,13 +17,14 @@ from sqlalchemy.orm import Session
 from app.db.models import (
     TIER_MAX,
     TIER_PURE,
+    DetectorScore,
     ItemStep,
     Link,
     LinkSong,
     Song,
 )
 from app.db.session import get_setting
-from app.resolve import classify, instagram, reasons, record, spotify, text, youtube
+from app.resolve import classify, instagram, listen, reasons, record, sound, spotify, text, youtube
 from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, WAITING, ResolveOutcome
 
 # When an item that failed is tried again by itself. After the last one it stays in Manual.
@@ -68,9 +70,14 @@ def _settle(s: Session, link: Link, outcome: ResolveOutcome) -> None:
 def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
     kind = link.kind
     read_label = get_setting(s, "read_labels", "true") == "true"
+    hears = kind in ("yt_video", "yt_shorts", "ig_reel", "ig_post")
+    opt = listen.options(s) if hears else None
+    # Spots where Shazam already answered "don't know it": never asked twice.
+    before = [st["at"] for st in record.steps(s, link.id)
+              if st["step"] == "shazam" and st["result"] == "none" and isinstance(st.get("at"), (int, float))] if hears else []
     if kind in ("yt_video", "yt_shorts"):
-        return youtube.resolve(link.canonical_url, max_tier,
-                               short_id=link.id if kind == "yt_shorts" and read_label else None)
+        return youtube.resolve(link.canonical_url, max_tier, kind=kind, link_id=link.id, read_label=read_label,
+                               opt=opt, before=before, max_s=sound.long_video_s(s))
     if kind == "yt_music":
         # Could be a single track or a whole playlist (dedup_key ytplaylist:*).
         if (link.dedup_key or "").startswith("ytplaylist:"):
@@ -83,7 +90,7 @@ def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
         strat = get_setting(s, "ig_strategy", "fingerprint_caption") or "fingerprint_caption"
         known = json.loads(link.metadata_json) if link.metadata_json else None
         return instagram.resolve(link.canonical_url, max_tier, strat, link_id=link.id, known=known,
-                                 read_label=read_label)
+                                 read_label=read_label, opt=opt, before=before)
     if kind == "text":
         return text.resolve(link.text_key, max_tier)
     return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE, detail=f"no resolver for {kind}")
@@ -134,6 +141,11 @@ def resolve_link(s: Session, link: Link) -> str:
             s.add(song)
             s.flush()
             s.add(LinkSong(link_id=link.id, song_id=song.id))
+            if cand.pick and cand.pick.get("result"):
+                from app.ytmusic import match
+                s.flush()
+                match.store(s, song, link.id, cand.pick, cand.artist)
+                match.flag_saved(s, song)
         return "fetched"
 
     if outcome.status == NOT_MUSIC:
@@ -179,7 +191,27 @@ def resolve_link(s: Session, link: Link) -> str:
     return "needs_manual"
 
 
-def resolve_pending(s: Session, limit: int = 200, *, include_retryable: bool = False) -> dict[str, int]:
+PASS_S = 60  # listening takes up to a minute per item, and a pass blocks the buttons that wait for it
+
+
+def _several(s: Session, link: Link) -> None:
+    """Several songs in it? The prediction is only written down: Review shows its hint, and the multi-song
+    finder takes it by itself only when automatic runs are on."""
+    from app.multisong.detector import model, service
+    if (get_setting(s, "predict_several", "true") != "true" or link.kind not in service.VIDEO_KINDS or not model.available()
+            or not sound.path_for(link.id).exists()
+            or s.scalar(select(DetectorScore.id).where(DetectorScore.link_id == link.id))):
+        return
+    try:
+        service.score_link(s, link)
+    except Exception as e:
+        from app.logsetup import log
+        log().warning("prediction failed for link %s: %s", link.id, str(e)[:160])
+        s.rollback()
+
+
+def resolve_pending(s: Session, limit: int = 200, *, include_retryable: bool = False,
+                    pass_s: float | None = PASS_S) -> dict[str, int]:
     """Resolve up to `limit` links. By default fresh (pending) links and failed ones whose time to be
     tried again has come (items from before 2026-12-24 have no such time, so they stay put);
     set include_retryable to also re-attempt non-exhausted needs_manual links
@@ -192,13 +224,16 @@ def resolve_pending(s: Session, limit: int = 200, *, include_retryable: bool = F
             Link.fetch_status.in_(["pending", "needs_manual", "failed"]),
             Link.resolution_exhausted.is_(False),
         )
-    links = s.scalars(q.limit(limit)).all()
+    links = s.scalars(q.order_by(Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
+    began = time.time()
     if links:
         from app.logsetup import log
         log().info("resolve_pending: %d link(s) to resolve", len(links))
 
     counts: dict[str, int] = {}
     for link in links:
+        if pass_s and time.time() - began > pass_s:
+            break  # the rest comes in the next pass
         # Log the CURRENT link before resolving. If the process hard-crashes mid-resolve
         # (e.g. a native ffmpeg/Shazam fault on a bad Instagram reel), this line names the
         # exact culprit — the last thing in app.log. See BUG_HISTORY B19.
@@ -210,4 +245,5 @@ def resolve_pending(s: Session, limit: int = 200, *, include_retryable: bool = F
         # Commit per link so a slow (e.g. Instagram) resolve doesn't hold the
         # write lock for the whole batch and 500 the web requests.
         s.commit()
+        _several(s, link)
     return counts

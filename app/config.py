@@ -93,6 +93,10 @@ DEFAULT_SETTINGS = {
     "read_labels": "true",                  # the song label Instagram and YouTube show on reels and Shorts
     "ig_label_gap_s": "8",                  # seconds between two label reads on Instagram (up to 1.8x, at random)
     "ig_label_quiet_min": "60",             # Instagram objected: no label reads for this long
+    "listen_max": "10",                     # most 10 s pieces Shazam hears of one item (resolve/listen.py)
+    "listen_gap_s": "15",                   # a stretch this long that wasn't heard yet gets another piece
+    "listen_rest_s": "10",                  # a proven song leaves this much uncovered: listen for a second one
+    "predict_several": "true",              # predict "several songs" for new items, also with the screener off
     "long_video_min": "30",                 # song-change prediction and sound download: at most this long
     "sound_check": "true",                  # compare the item's sound with the YouTube Music results
     "sound_points": "30",                   # this many points line up = same recording (wrong ones: 14 at most)

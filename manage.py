@@ -36,7 +36,7 @@ def cmd_resolve(limit: int = 300) -> None:
     from app.resolve.runner import resolve_pending
 
     with get_session() as s:
-        counts = resolve_pending(s, limit=limit)
+        counts = resolve_pending(s, limit=limit, pass_s=None)
     print("resolved:", counts)
 
 

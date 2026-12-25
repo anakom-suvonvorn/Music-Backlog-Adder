@@ -156,9 +156,11 @@ def hint_for_link(s: Session, link: Link) -> dict | None:
     """What the review page shows: only when the detector flags it and no run has handled it.
     An automatic run that held back hasn't handled it, so the button stays, saying what happened."""
     row = s.scalar(select(DetectorScore).where(DetectorScore.link_id == link.id))
-    if not row or row.status != "scored" or not row.is_multi:
+    also = json.loads(link.metadata_json or "{}").get("also_heard")  # the finder heard a second song (listen.py)
+    sure = row and row.status == "scored" and row.is_multi
+    if not sure and not also:
         return None
-    hint = {"p": row.p_multi, "cuts": json.loads(row.cuts_json or "[]")}
+    hint = {"p": row.p_multi if sure else None, "cuts": json.loads(row.cuts_json or "[]") if sure else [], "also": also}
     run = s.scalar(select(MultiSongRun).where(MultiSongRun.link_id == link.id)
                    .order_by(MultiSongRun.id.desc()).limit(1))
     if run:

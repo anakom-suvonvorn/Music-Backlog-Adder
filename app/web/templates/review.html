@@ -141,8 +141,9 @@
     {% if card.detector_hint %}{% set h = card.detector_hint %}
     <div class="inset hint">
       <p><b>This looks like more than one song</b></p>
-      <p class="mono muted small">{{ "%.0f"|format(h.p*100) }}% sure{% if h.cuts %} · changes near
-        {% for c in h.cuts[:6] %}{{ (c//60)|int }}:{{ "%02d"|format((c%60)|int) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+      {% if h.also %}<p class="muted small">Also heard in it: <b>{{ h.also.title }}</b>{% if h.also.artist %} {{ h.also.artist }}{% endif %}</p>{% endif %}
+      {% if h.p is not none %}<p class="mono muted small">{{ "%.0f"|format(h.p*100) }}% sure{% if h.cuts %} · changes near
+        {% for c in h.cuts[:6] %}{{ (c//60)|int }}:{{ "%02d"|format((c%60)|int) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>{% endif %}
       <form method="post" action="/review/find-all">{{ hidden_common() }}
         <button title="Runs the multi-song finder. It keeps the current song and only adds songs.">Find all songs{% if h.held %} anyway{% endif %}</button></form>
       {% if h.held %}<p class="muted small">Already checked automatically: {{ h.held }}. <a href="/multisong/{{ h.run_id }}">See what it found</a></p>{% endif %}

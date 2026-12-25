@@ -27,6 +27,8 @@ class SongCandidate:
     # The substring of the source (title/caption/text) that produced this
     # detection, so the UI can highlight it.
     evidence: str | None = None
+    # The YouTube Music pick (match.pick), when finding the song already had to look it up (listen.py).
+    pick: dict | None = None
 
 
 @dataclass

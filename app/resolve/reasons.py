@@ -10,6 +10,7 @@ BOT_CHECK = "bot_check"          # YouTube: "prove you're not a bot"
 BUSY = "busy"                    # the site is asked too often, or is down
 SHAZAM_QUIET = "shazam_quiet"    # Shazam doesn't answer
 NO_ANSWER = "no_answer"          # everything worked, but no song came out
+TOO_LONG = "too_long"            # longer than the setting `long_video_min`
 OTHER = "other"
 
 # What a person reads. Kept next to the codes so a new one can't be forgotten.
@@ -22,6 +23,7 @@ TEXT = {
     BUSY: "The site was busy or down",
     SHAZAM_QUIET: "Shazam didn't answer",
     NO_ANSWER: "No song found",
+    TOO_LONG: "Too long to listen to",
     OTHER: "Something else went wrong",
 }
 

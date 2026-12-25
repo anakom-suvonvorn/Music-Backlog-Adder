@@ -36,13 +36,13 @@ SEARCH_TRIES = 5       # ... but a search that breaks this often (with internet)
 _NO_SOUND = {"multisong", "chapters", "manual"}
 
 
-def _options(s: Session) -> dict:
+def options(s: Session) -> dict:
     num = lambda key, default: int(float(get_setting(s, key, default) or default))  # noqa: E731
     return {"on": get_setting(s, "sound_check", "true") == "true", "need": num("sound_points", "30"),
             "jump": num("sound_points_jump", "15"), "try": num("sound_try_songs", "3")}
 
 
-def _search(title: str, artist: str | None) -> list[dict]:
+def search(title: str, artist: str | None) -> list[dict]:
     """The full title, then without brackets and "feat.", then regular YouTube. Raises if it broke."""
     found = ytmusic_search.search_top(title, artist, RESULTS)
     short = re.sub(r"\b(feat|ft)\b.*", " ", re.sub(r"[(\[（【].*?[)\]）】]", " ", title), flags=re.IGNORECASE).strip()
@@ -130,39 +130,47 @@ def match_song(s: Session, song: Song) -> str:
     YouTube Music link) only gets the dedup check. Flush changes to `song` before calling this: its
     status and video are read again from the database after the slow part."""
     if not song.ytmusic_video_id:
-        link_id, opt, query, llm = _item(s, song), _options(s), (song.title or "", song.artist), False
+        link_id, opt, query, llm = _item(s, song), options(s), (song.title or "", song.artist), False
         kept = sound.path_for(link_id) if link_id else None
         # An "original" is another recording than the one playing: the sound would pick the remix.
         compare = (opt["on"] and kept is not None and kept.exists() and song.role != "original"
                    and (song.resolution_method or "").split("+")[0] not in _NO_SOUND)
         try:
-            results = _search(*query)
+            results = search(*query)
             if not results and (cleaned := _llm_query(s, song)):
                 query, llm = cleaned, True
-                results = _search(*query)
+                results = search(*query)
         except Exception as e:
             return _wait(s, song, link_id, e)
         got = pick(*query, results, str(kept) if compare else None, opt)
         s.refresh(song, ["status", "ytmusic_video_id"])  # comparing takes seconds: did something happen meanwhile?
         if song.status != "resolved" or song.ytmusic_video_id:
             return "gone"
-        song.match_retry_at = None
-        result = got.pop("result")
-        if link_id:
-            record.add(s, link_id, "ytmusic", "song" if result else "none", None if result else reasons.NO_ANSWER,
-                       song=song.title, video=result and result["videoId"], **{k: v for k, v in got.items() if k not in ("others", "found")})
-        if not result:
-            song.match_word, song.match_json = None, None
+        if not store(s, song, link_id, got, query[1]):
             return "unmatched"
-        song.match_word = got.pop("word")
-        song.match_json = json.dumps(got, ensure_ascii=False)
-        _set_video(song, result["videoId"])
-        if not song.artist:
-            song.artist = query[1] or result.get("artist")
         if llm:
             song.resolution_method = (song.resolution_method or "") + "+llm"
-    _flag_saved(s, song)
+    flag_saved(s, song)
     return "matched"
+
+
+def store(s: Session, song: Song, link_id: int | None, got: dict, artist: str | None = None) -> bool:
+    """Write a pick (see `pick`) to the song. False if nothing was found."""
+    got = dict(got)
+    song.match_retry_at = None
+    result = got.pop("result")
+    if link_id:
+        record.add(s, link_id, "ytmusic", "song" if result else "none", None if result else reasons.NO_ANSWER,
+                   song=song.title, video=result and result["videoId"], **{k: v for k, v in got.items() if k not in ("others", "found")})
+    if not result:
+        song.match_word, song.match_json = None, None
+        return False
+    song.match_word = got.pop("word")
+    song.match_json = json.dumps(got, ensure_ascii=False)
+    _set_video(song, result["videoId"])
+    if not song.artist:
+        song.artist = artist or result.get("artist")
+    return True
 
 
 def _set_video(song: Song, video_id: str) -> None:
@@ -170,7 +178,8 @@ def _set_video(song: Song, video_id: str) -> None:
     song.ytmusic_url = f"https://music.youtube.com/watch?v={video_id}"
 
 
-def _flag_saved(s: Session, song: Song) -> None:
+def flag_saved(s: Session, song: Song) -> None:
+    """Already in a selected playlist? Then Review says so."""
     for pl in client.playlists_containing_song(s, song):
         exists = s.scalar(
             select(SongPlaylist).where(
@@ -203,7 +212,7 @@ def swap(s: Session, song: Song, video_id: str) -> bool:
                                   "found": {"title": new.get("title"), "artist": new.get("artist")},
                                   "others": [old] + [r for r in data["others"] if r is not new]}, ensure_ascii=False)
     _set_video(song, video_id)
-    _flag_saved(s, song)
+    flag_saved(s, song)
     if link_id := _item(s, song):
         record.add(s, link_id, "ytmusic", "song", song=song.title, video=video_id, word="picked", was=old["videoId"])
     return True

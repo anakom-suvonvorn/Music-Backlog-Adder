@@ -11,9 +11,9 @@ from __future__ import annotations
 import threading
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 
-from app.db.models import DetectorScore, Link, MultiSongRun, TrainingLabel
+from app.db.models import DetectorScore, ItemStep, Link, MultiSongRun, TrainingLabel
 from app.db.session import get_session, get_setting
 from app.logsetup import log as _log
 from app.multisong import pipeline
@@ -89,7 +89,8 @@ def _auto_run_next(s) -> bool:
             .order_by(DetectorScore.p_multi.desc()).limit(1)).first()
     row = row or s.execute(
         select(DetectorScore, Link).join(Link, Link.id == DetectorScore.link_id)
-        .where(DetectorScore.is_multi.is_(True), DetectorScore.auto_at.is_(None), *_reviewable(),
+        .where(or_(DetectorScore.is_multi.is_(True),
+                   exists().where(ItemStep.link_id == Link.id, ItemStep.step == "several")), DetectorScore.auto_at.is_(None), *_reviewable(),
                DetectorScore.model_version == (model.meta() or {}).get("version"),
                ~exists().where(MultiSongRun.link_id == Link.id))
         .order_by(DetectorScore.p_multi.desc()).limit(1)).first()

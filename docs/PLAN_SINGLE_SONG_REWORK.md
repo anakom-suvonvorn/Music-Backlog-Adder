@@ -105,7 +105,7 @@ Any language: no translating, no per-language rules. Three helpers: search finds
 1. **BUILT 2026-12-24 (D55):** record + version + failed state + keeping the audio + settings (`shazam_gap_s`, `long_video_min`, `keep_sound`).
 2. **BUILT 2026-12-24 (D56):** the YouTube Music part with the sound check, its word and other results in Review.
    **BUILT 2026-12-24 (D57):** song labels: photo posts, reels when Shazam finds nothing, Shorts before the title. (The guide's `plan-overview.html#order` is the order the owner approved.)
-3. Steps 1-4 for reels and YouTube.
+3. **BUILT 2026-12-25 (D58):** steps 1-4 for reels and YouTube; the prediction runs after, not in front.
 4. Steps 5-7: text clues, YouTube Music check, YouTube Music links, words instead of %. Remove the remix part, the caption "by"/dash rule, the "tiers".
 5. Manual bin: "what was tried", and a retry that does something new.
 6. Compare old and new on items already decided; then, on the owner's go, re-run posts and the 847.

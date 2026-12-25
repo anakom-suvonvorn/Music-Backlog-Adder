@@ -4,7 +4,7 @@ Default `FingerprintCaptionStrategy`:
   0. Read Instagram's own song label (`labels.py`). A photo post is done with that: there's nothing
      to listen to, and the label is the song its uploader picked.
   1. yt-dlp (with cookies) downloads the reel's audio + metadata.
-  2. Shazam the audio (primary signal — high confidence).
+  2. The label's song compared by sound, else Shazam in up to 10 places (`listen.py`).
   3. else the label, if there is one.
   4. else parse the caption for an explicit "Song - Artist" mention (low confidence).
   5. else -> needs_manual (caption kept for the review screen).
@@ -19,7 +19,7 @@ import re
 from typing import Protocol
 
 from app.db.models import TIER_LOCAL, TIER_PURE
-from app.resolve import ig_fetch, labels, reasons, sound
+from app.resolve import ig_fetch, labels, listen, reasons, sound
 from app.resolve.base import (
     FAILED,
     NEEDS_MANUAL,
@@ -46,12 +46,14 @@ def parse_caption_song(caption: str) -> str | None:
 
 class IgStrategy(Protocol):
     def resolve(self, canonical_url: str, max_tier: int, link_id: int | None = None,
-                known: dict | None = None, read_label: bool = True) -> ResolveOutcome: ...
+                known: dict | None = None, read_label: bool = True, opt: dict | None = None,
+                before: list[float] = ()) -> ResolveOutcome: ...
 
 
 class FingerprintCaptionStrategy:
     def resolve(self, canonical_url: str, max_tier: int, link_id: int | None = None,
-                known: dict | None = None, read_label: bool = True) -> ResolveOutcome:
+                known: dict | None = None, read_label: bool = True, opt: dict | None = None,
+                before: list[float] = ()) -> ResolveOutcome:
         """`link_id`: where the sound is kept. `known`: what an earlier try already read about the
         item. With both there, nothing is downloaded again."""
         steps: list[dict] = []
@@ -64,8 +66,8 @@ class FingerprintCaptionStrategy:
         if not post and (quiet := ig_fetch.shazam_quiet_s()):
             return end(WAITING, reasons.SHAZAM_QUIET, tier_used=TIER_PURE, wait_s=quiet)
 
-        def by_label(label: dict, meta: dict) -> ResolveOutcome:
-            cand = SongCandidate(title=label["title"], artist=label.get("artist"), confidence=0.8, method="label")
+        def by_label(label: dict, meta: dict, pick: dict | None = None) -> ResolveOutcome:
+            cand = SongCandidate(title=label["title"], artist=label.get("artist"), confidence=0.8, method="label", pick=pick)
             return end(RESOLVED, tier_used=TIER_PURE, songs=[cand], metadata=meta, detail="Instagram's song label")
 
         kept = sound.path_for(link_id) if link_id is not None else None
@@ -127,27 +129,21 @@ class FingerprintCaptionStrategy:
                 steps.append({"step": "sound", "result": "ok"})
         caption = meta.get("caption") or ""
 
+        guesses = [SongCandidate(title=label["title"], artist=label.get("artist"), method="label")] if label else []
         try:
-            heard = ig_fetch.hear(audio) if audio else None
+            found, also = listen.find(audio, opt or listen.DEFAULTS, steps, guesses, before) if audio else (None, None)
+        except listen.ShazamSilent as e:
+            return end(WAITING, e.args[0], tier_used=TIER_PURE, metadata=meta, detail=e.args[1])
         finally:
             ig_fetch.cleanup(tmp)
-        if heard:
-            # The whole file goes in; shazamio takes 10 s from its middle.
-            steps.append({"step": "shazam", "result": heard["status"], "where": "middle",
-                          **{k: v for k, v in heard.items() if k != "status"}})
-            if heard["status"] == "failed":
-                return end(WAITING, heard["reason"], tier_used=TIER_PURE, metadata=meta, detail=heard["error"])
-            if heard["status"] == "song":
-                cand = SongCandidate(
-                    title=heard["title"], artist=heard.get("artist"),
-                    confidence=0.85, method="shazam",
-                    evidence=(caption[:80] or meta.get("uploader")),
-                )
-                return end(RESOLVED, tier_used=TIER_LOCAL, songs=[cand], metadata=meta,
-                           detail="identified by audio fingerprint")
+        if found:
+            if also:
+                meta["also_heard"] = also
+            found.evidence = caption[:80] or meta.get("uploader")
+            return end(RESOLVED, tier_used=TIER_LOCAL, songs=[found], metadata=meta, detail="identified by sound")
 
         if label:
-            return by_label(label, meta)
+            return by_label(label, meta, guesses[0].pick if guesses else None)
 
         cap_song = parse_caption_song(caption)
         steps.append({"step": "caption", "result": "song" if cap_song else "none", "title": cap_song})
@@ -165,7 +161,8 @@ class ManualStrategy:
     """Fallback when fingerprinting isn't desired/available."""
 
     def resolve(self, canonical_url: str, max_tier: int, link_id: int | None = None,
-                known: dict | None = None, read_label: bool = True) -> ResolveOutcome:
+                known: dict | None = None, read_label: bool = True, opt: dict | None = None,
+                before: list[float] = ()) -> ResolveOutcome:
         return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE,
                               detail="instagram: manual review")
 
@@ -178,5 +175,6 @@ def get_strategy(name: str) -> IgStrategy:
 
 
 def resolve(canonical_url: str, max_tier: int, strategy_name: str = "fingerprint_caption",
-            link_id: int | None = None, known: dict | None = None, read_label: bool = True) -> ResolveOutcome:
-    return get_strategy(strategy_name).resolve(canonical_url, max_tier, link_id, known, read_label)
+            link_id: int | None = None, known: dict | None = None, read_label: bool = True, opt: dict | None = None,
+                before: list[float] = ()) -> ResolveOutcome:
+    return get_strategy(strategy_name).resolve(canonical_url, max_tier, link_id, known, read_label, opt, before)

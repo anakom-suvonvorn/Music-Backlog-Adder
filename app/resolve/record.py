@@ -10,7 +10,7 @@ from app.db.models import ItemStep
 
 # Raise this when the way songs are found changes, so old and new results can be told apart.
 # 1 = everything before the record existed (those items have no version stored).
-FINDER_VERSION = 2
+FINDER_VERSION = 3
 
 
 def add(s: Session, link_id: int, step: str, result: str, reason: str | None = None, **data) -> None:

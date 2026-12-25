@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-24 (D57)._
+_Last updated: 2026-12-25 (D58)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -432,3 +432,18 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Tested:** 20 checks on a database copy; all 214 saved Instagram answers read right; 5 real items: 2 posts, a reel and a Short proven by sound, 1 Short by name only.
 **Old posts:** all 386 read on 2026-12-24: 285 with a song, 85 gone, 16 without.
 **On the item's page (2026-12-24):** the owner can't see labels on the PC, so Review shows the label on the item's side with a player for the part the item plays (`labels.view`, `_ui/song_label.html`). A photo post's kept sound is that part; for reels it's saved apart in `data/label_sound/`, since their kept sound is the reel itself. YouTube doesn't say which part, so a Short shows only the name. ~3,500 older reels and Shorts were never read: a button does it per item (`POST /review/label`) and changes nothing else, instead of 10+ hours of requests for all of them.
+
+## D58. Listening in more places, and proving a guess before asking Shazam (2026-12-25)
+**Context:** one 10 s piece from the middle decided a reel, and YouTube videos were never listened to. Step 4 of `PLAN_SINGLE_SONG_REWORK.md`.
+**Decision:** `resolve/listen.py`, for new reels, Shorts and full videos.
+- **A guess first:** the site's label, or a full video's title, is looked up and compared by sound. Lines up -> proven, no Shazam.
+- **Else up to `listen_max` (10) pieces:** middle, start, end, then the middle of the biggest gap of `listen_gap_s` (15) or more; stops at the first song. 60 s = 5 pieces, 3 min = 9.
+- **Second song:** a proven song that leaves `listen_rest_s` (10) uncovered gets one more listen there. A song that doesn't line up gets one far away: heard twice or once.
+- **Several songs is only marked** (`metadata.also_heard`, the hint box in Review). The multi-song finder starts by itself only when automatic runs are on.
+- **The prediction runs after the item is settled**, not in front as planned: the finder only adds to a song that's there, so an item is never left empty while runs are off or over their daily limit. `predict_several` turns it off.
+- **Shorts:** the title only counts when its sound lines up, else Manual. **"- Topic" uploads** are the song itself.
+- Shazam silent = the item waits, and places already heard are skipped next time.
+- **A pass stops after 60 s** (the rest comes in the next one), and Manual's "try again" only queues: listening inside the click would have blocked the page for hours.
+**Tested:** 24 checks with faked answers on a database copy. 24 judged reels with real Shazam (`data/step4/judged.jsonl`): 10 accepted -> the accepted song found in all 10, 2 of them as the second song (#912, #1755: both songs are in the video); 10 rejected as "multiple" -> 7 marked as several (before: 0), 1 without a song; 4 rejected as wrong -> never the wrong song alone again (1 none, 3 another song). 1-3 Shazam calls, 15-26 s on average, at most 39. A reel, a Short and a video from start to end: all proven, the last two without Shazam.
+- When both songs are proven, the one that covers more of the video is the item's song.
+**Tradeoff:** an item without a proven guess takes up to about a minute.

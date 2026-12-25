@@ -78,7 +78,7 @@ class _Quiet:
 _TRIES = 4
 
 
-def youtube_sound(video_id: str, mp3: bool = False) -> tuple[str | None, str | None]:
+def youtube_sound(video_id: str, mp3: bool = False, max_s: float | None = None) -> tuple[str | None, str | None]:
     """The sound of a YouTube (Music) video, smallest version: (path, None) or (None, reasons.* code).
     The caller deletes or moves it. YouTube refuses about one download in four at random (403) and
     gives the same one a moment later, so that is tried again with a fresh address (B43)."""
@@ -87,6 +87,8 @@ def youtube_sound(video_id: str, mp3: bool = False) -> tuple[str | None, str | N
     opts = {"quiet": True, "no_warnings": True, "noprogress": True, "noplaylist": True, "socket_timeout": 20,
             "logger": _Quiet(), "format": "wa[ext=m4a]/ba[ext=m4a]/ba", "outtmpl": base + ".%(ext)s",
             **config.YTDLP_YOUTUBE_OPTS}
+    if max_s:
+        opts["match_filter"] = lambda info, *_, **__: "too long" if (info.get("duration") or 0) > max_s else None
     if mp3:
         opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3"}]
     why = reasons.OTHER
@@ -97,6 +99,8 @@ def youtube_sound(video_id: str, mp3: bool = False) -> tuple[str | None, str | N
                 path = base + ".mp3" if mp3 else ydl.prepare_filename(info)
             if os.path.exists(path):
                 return path, None
+            if max_s and (info.get("duration") or 0) > max_s:
+                return None, reasons.TOO_LONG
         except Exception as e:
             why = reasons.BUSY if "HTTP Error 403" in str(e) else reasons.of(e)
             if why != reasons.BUSY:

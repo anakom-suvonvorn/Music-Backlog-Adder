@@ -85,6 +85,8 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
 
 **Song labels (D57, `app/resolve/labels.py`):** `instagram(url)` reads Instagram's internal media info (paced, quiet for an hour after an objection), `youtube_short(id)` the public Shorts page. Photo post: label = answer + `post_clip` kept as its sound. Reel: label remembered, used after Shazam. Short: label before the title, sound kept. Shown on Review through `labels.view`; `look_up` reads one item's label on request.
 
+**Listening (D58, `app/resolve/listen.py`):** `find()` proves a guess (label, full video's title) by sound, else asks Shazam in up to 10 places, then checks the uncovered part for a second song. The finished YouTube Music pick travels in `SongCandidate.pick` and is written by `match.store`. After each item `runner._several` writes down the detector's prediction.
+
 ## 6. Data flow: match to YouTube Music (`app/ytmusic/match.py`)
 
 - `match_pending(s, limit=10)` picks resolved songs with no `ytmusic_video_id` (newest first, not before `match_retry_at`), runs `match_song`, commits per song; not found -> `status='unmatched'`.
