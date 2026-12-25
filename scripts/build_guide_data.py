@@ -217,12 +217,13 @@ def settings() -> list[dict]:
         else:
             notes[m.group(1)] = " ".join(p for p in block if p)
             block = []
-    setup_html = (ROOT / "app" / "web" / "templates" / "setup.html").read_text(encoding="utf-8")
+    from app.settings_page import ELSEWHERE, rows
+    on_page = {r.key for r in rows()} | set(ELSEWHERE)
     con = db()
     current = dict(con.execute("select key, value from settings").fetchall())
     con.close()
     return [{"key": k, "default": v, "current": current.get(k), "note": notes.get(k, ""),
-             "on_setup": f'name="{k}"' in setup_html} for k, v in config.DEFAULT_SETTINGS.items()]
+             "on_setup": k in on_page} for k, v in config.DEFAULT_SETTINGS.items()]
 
 
 # ---------------------------------------------------------------------------------- files

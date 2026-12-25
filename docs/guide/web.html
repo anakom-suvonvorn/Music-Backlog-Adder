@@ -72,7 +72,7 @@
 <h2 id="routes"><span class="names">app/web/routes/ · APIRouter · @router.get · @router.post</span>Routes: every URL the app answers</h2>
 <p>A <span class="t" data-t="route">route</span> is a URL plus the function that answers it. There are three kinds:</p>
 <div class="cards">
-  <div class="card"><h4><span class="chip ok">page</span></h4><p>A GET that answers with HTML: <code>/review</code>, <code>/setup</code>, <code>/train</code>. Safe to reload.</p></div>
+  <div class="card"><h4><span class="chip ok">page</span></h4><p>A GET that answers with HTML: <code>/review</code>, <code>/settings</code>, <code>/train</code>. Safe to reload.</p></div>
   <div class="card"><h4><span class="chip warn">action</span></h4><p>A POST that changes something, then redirects: <code>/review/add</code>, <code>/review/skip</code>, <code>/bins/remove</code>.</p></div>
   <div class="card"><h4><span class="chip info">data</span></h4><p>A GET (or POST) that answers with JSON for JavaScript: progress, live search, label data.</p></div>
 </div>
@@ -102,13 +102,13 @@
 <h2 id="json"><span class="names">JSONResponse · fetch()</span>The few JSON endpoints</h2>
 <p>When a page needs to update without reloading, its JavaScript asks a <span class="t" data-t="json">JSON</span> endpoint and redraws a part of itself:</p>
 <ul>
-  <li><b>Progress</b>: <code>/setup/cache-progress</code>, <code>/multisong/progress</code>, <code>/train/job-progress</code>, <code>/review/op-progress</code>… asked every second or so (<span class="t" data-t="polling">polling</span>).</li>
+  <li><b>Progress</b>: <code>/settings/cache-progress</code>, <code>/multisong/progress</code>, <code>/train/job-progress</code>, <code>/review/op-progress</code>… asked every second or so (<span class="t" data-t="polling">polling</span>).</li>
   <li><b>Live search</b> in review: <code>/review/search?q=…</code> returns YouTube Music and YouTube results while you type.</li>
   <li><b>Likes</b>: <code>/review/like-check</code> asks YouTube after the page has loaded, so a slow answer never delays the page (<a href="history.html#B17">B17</a>).</li>
   <li><b>The labelling page</b> saves Do-later and loads label data as JSON, because a reload would lose the marks you haven't saved.</li>
   <li><b>Dashboard odds preview</b>: <code>/dashboard/odds</code> recomputes the pick odds while you drag the age slider.</li>
   <li><b>Review's chooser</b>: <code>/review/pool-count</code> says how many items match while you tick bins and filters.</li>
-  <li><b>Settings</b>: <code>POST /settings/set</code> saves one setting the moment you change it (Setup and Preferences have no Save button) and says why if it refused the value.</li>
+  <li><b>Settings</b>: <code>POST /settings/set</code> saves one setting the moment you change it (Settings have no Save button) and says why if it refused the value.</li>
   <li><b>Buttons that don't reload</b>: some ordinary form routes also answer JSON when the page sends them in the background (header <code>X-Requested-With: fetch</code>): Remove/Restore in the bins with an Undo, and on Review Rabbit hole, item tags and the note, so what you've ticked stays ticked.</li>
 </ul>
 

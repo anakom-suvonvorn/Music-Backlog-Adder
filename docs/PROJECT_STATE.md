@@ -33,7 +33,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 ## 3. How to run
 
 - **`Start Music Backlog Adder.bat`** (double-click) — starts the server **windowless** via `run_server.py` (`.venv\Scripts\pythonw.exe`) if not already up, then opens `http://localhost:8077`. If already running, just opens the browser.
-- **Stop:** Setup page → **🛑 Stop the app** (`POST /setup/stop-server` → `os._exit(0)`). There is no terminal to Ctrl-C.
+- **Stop:** Settings page → **🛑 Stop the app** (`POST /settings/stop-server` → `os._exit(0)`). There is no terminal to Ctrl-C.
 - **`Stop Music Backlog Adder.bat`** — for when that page can't be reached: `scripts/stop_app.ps1` ends whatever Python listens on 8077 and this folder's `run_server.py`, even if stuck without its port. Leaves the preview (8079) and other programs alone.
 - **`Open DB Studio.bat`** — launches Drizzle Studio (`npx drizzle-kit studio`, port 4983) and opens `local.drizzle.studio`.
 - Dev/manual: `.venv\Scripts\python.exe -m uvicorn app.main:app --port 8077`, or `python manage.py {init|import|resolve N|stats|ytmusic-test}`.
@@ -43,12 +43,12 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 ## 4. Completed features
 
-**UI rebuild (D44–D46, 2026-12-12/13)** — every page rebuilt to the approved Figma design (file `mtZNsnFoRuCnoHMGYUnEz1`, page "Step 2: site look"): grouped side menu with counts (top bar under 980px), Tomato/Lime themes light/dark + own colours (**Preferences** page, which also holds the behaviour settings moved out of Setup), Setup in tabs, every setting saves as it changes (`settings_spec.py` + `/settings/set`). **Review**: two columns, choose what to review (bins / filters / item tags / order, D45), songs play in the page (`<yt-player>`), Rabbit hole / item tags / note without reload, Reject and Search panels open in place, "found in the video, not on YouTube Music" card. **Dashboard**: grouped numbers, Explore with filter boxes + a "still waiting" count linking into Review, pick-odds chart. Bins: "Review these N", Undo instead of reload. Routes split into `app/web/routes/` (D46).
+**UI rebuild (D44–D46, 2026-12-12/13)** — every page rebuilt to the approved Figma design (file `mtZNsnFoRuCnoHMGYUnEz1`, page "Step 2: site look"): grouped side menu with counts (top bar under 980px), Tomato/Lime themes light/dark + own colours (**Settings** page, which also holds the behaviour settings moved out of Setup), Setup in tabs, every setting saves as it changes (`settings_spec.py` + `/settings/set`). **Review**: two columns, choose what to review (bins / filters / item tags / order, D45), songs play in the page (`<yt-player>`), Rabbit hole / item tags / note without reload, Reject and Search panels open in place, "found in the video, not on YouTube Music" card. **Dashboard**: grouped numbers, Explore with filter boxes + a "still waiting" count linking into Review, pick-odds chart. Bins: "Review these N", Undo instead of reload. Routes split into `app/web/routes/` (D46).
 
 **Ingest & dedup**
 - Parsers for LINE / iPhone / Obsidian (`app/ingest/`). Idempotent re-import (content-hash keyed by **source id**, so files can move/rename and be replaced with a superset without duplicating; note items keyed by **content** so mid-file insertions don't duplicate).
 - Normalization → `links` deduped by `dedup_key`, with `times_mentioned` send-count aggregation.
-- **Source management UI** (Setup → Sources): update a source with a newer file, or add a new source (name + type + file). Files live in `data/sources/`.
+- **Source management UI** (Settings → Your files): update a source with a newer file, or add a new source (name + type + file). Files live in `data/sources/`.
 
 **Resolution (item → song)**
 - Tiered ladder: **0** pure code (oEmbed / title parse / chapters / YT Music search), **1** local LLM + audio fingerprint (Shazam), **2** API LLM + web search.
@@ -81,7 +81,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - For a video: comments → OCR frames → windowed-Shazam → a single final LLM combine over all evidence. Comments come as a tree from the separate [CommentTree-Fetcher](https://github.com/anakom-suvonvorn/CommentTree-Fetcher) tool (own public repo; `requirements.txt` installs it pinned to a tested commit; D52).
 - Runs in a background thread with a **live progress bar**; exactly **one run per link** (re-run replaces).
 - Full **debug screen** shows every step: tool I/O, OCR frame images, per-Shazam-window playable clips, the exact LLM prompt/output/model.
-- Configurable in Setup: OCR fps / max-frames, and **multiple Shazam window/stride passes**.
+- Configurable in Settings: OCR fps / max-frames, and **multiple Shazam window/stride passes**.
 - **Keeps a live detection**: on an item that's still undecided the run only adds songs, and finding one song or none leaves the item as it was. (D24)
 
 **Multi-song detector** (`app/multisong/detector/`; how it works: `docs/DETECTOR_EXPLAINED.md`; November history: `docs/MULTISONG_DETECTOR.md`)
@@ -106,13 +106,13 @@ The generic skeleton (`source → mention → link → resolved item → action`
 
 **Item numbers (2026-12-20):** every item shows its number (`Link.id`) as a quiet "#580" (`_ui/item.html` `item_no`): at the start of the grey facts line in lists (bins, Manual bin, Rejected, Ignored, History, Quick add, Explore), next to the title on Review's card, the run page, the runs list and the labelling page, and in the Dashboard bar tooltip. Typing `#580` (or `#580 #612`) in Explore's search finds exactly those items whatever the other filters (`analytics.item_numbers`; also works in a Review pool).
 
-**Review odds (D51):** Preferences → "How Review picks the next item": **Multiply** (default; each item's chance ∝ age part × sends^power × same-song × already-in; "How much sends count" 0–3, default 1; age measured by time or order) or **Send groups** (the old tiers + age mix). The age slider (Review chooser + Dashboard) drives the age part in both; the Dashboard sentence explains it per model.
+**Review odds (D51):** Settings → "How Review picks the next item": **Multiply** (default; each item's chance ∝ age part × sends^power × same-song × already-in; "How much sends count" 0–3, default 1; age measured by time or order) or **Send groups** (the old tiers + age mix). The age slider (Review chooser + Dashboard) drives the age part in both; the Dashboard sentence explains it per model.
 
 **Quick add** (Tools → Quick add, D50)
-- A big box: paste or type links / song names, one per line. Each line counts as a send exactly like LINE (re-adding an item the app has raises its count). A **Want** slider (1–10) makes the paste count as N sends (`raw_mentions.weight`), with a hint saying how few items were sent that often. Optional note per paste (text after a link on its line is that line's note). Below: what was added here, each row with its state (Finding the song… / In Review / Needs you / No song found / …) and the matching button, refreshing itself while songs are being found. Shows in Setup → Sources as "Quick add · Typed in the app".
+- A big box: paste or type links / song names, one per line. Each line counts as a send exactly like LINE (re-adding an item the app has raises its count). A **Want** slider (1–10) makes the paste count as N sends (`raw_mentions.weight`), with a hint saying how few items were sent that often. Optional note per paste (text after a link on its line is that line's note). Below: what was added here, each row with its state (Finding the song… / In Review / Needs you / No song found / …) and the matching button, refreshing itself while songs are being found. Shows in Settings → Your files as "Quick add · Typed in the app".
 
 **Ops & tooling**
-- Setup page (tabs: YouTube Music, Sources, Playlists, Finding songs, Multi-song finder, App): auth mode, playlist selection, cache refresh, **verify-added-songs repair**, settings (dedup mode, LLM, multi-song, auto-add), source management, stop button, in-app reconnect. **Preferences**: look (theme, light/dark, own colours) and behaviour (picker curve, age lean, snooze, already-in behavior, labelling skip, dashboard "Others" fold).
+- Settings page (tabs: YouTube Music, Sources, Playlists, Finding songs, Multi-song finder, App): auth mode, playlist selection, cache refresh, **verify-added-songs repair**, settings (dedup mode, LLM, multi-song, auto-add), source management, stop button, in-app reconnect. **Settings**: look (theme, light/dark, own colours) and behaviour (picker curve, age lean, snooze, already-in behavior, labelling skip, dashboard "Others" fold).
 - **App action log** (`data/app.log`, rotating): every HTTP request (method→status+ms), each link right before resolving, worker passes, import results, and unhandled errors with tracebacks. Viewable at **`/logs`** (nav link). Separate from `data/server.log` (uvicorn/yt-dlp output; yt-dlp progress now silenced). See D22 / B19. (`app/logsetup.py`)
 - Windowless launcher + Drizzle Studio launcher. Logs to `data/server.log`.
 - **System guide** (`docs/guide/`, served at `/guide/`, "Guide" in the side menu): 21 interactive pages explaining every part of the app and the detector, with generated data from `scripts/build_guide_data.py` (D32).

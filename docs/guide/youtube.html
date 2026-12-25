@@ -42,7 +42,7 @@
     <path class="wire" d="M670 32H718"/><path class="wire" d="M670 50Q695 100 718 100"/>
   </svg>
   </div>
-  <figcaption>Every backend offers the same small set of actions, so switching on the Setup page changes nothing else. <span class="badge-hand">Hand-drawn, checked against the code 2026-12-24</span></figcaption>
+  <figcaption>Every backend offers the same small set of actions, so switching on the Settings page changes nothing else. <span class="badge-hand">Hand-drawn, checked against the code 2026-12-24</span></figcaption>
 </figure>
 <div class="callout story"><b>Why "hybrid" exists (B2, D3)</b><p>The first version logged in with browser cookies. It worked once, then logged out within hours: Google rotates two of those cookies constantly (and an early bug threw them away). The official API's login lasts far longer, but its search costs 100 quota points a time, which would allow only about 100 searches a day. Hybrid takes the best of both: free unofficial search, official everything else.</p></div>
 
@@ -59,27 +59,27 @@
   <tr><td><b>Name fits</b> or <b>is written differently</b>, <b>sound not compared</b></td><td>No kept sound, a typed name, or a video with several songs.</td></tr>
   <tr><td><b>Check this one</b></td><td>The sound was compared too, and neither fits. It's just the first result.</td></tr>
 </table></div>
-<p>For the last three you can open "Other results", listen, and press "Use this one". The song stays, only its video changes. The numbers behind this are settings (Setup, Finding songs).</p>
-<p>No result at all: the song is parked as <code>unmatched</code> and never shown half-ready in Review; Setup has a button to try those again. A search that <b>broke</b> is something else: the song waits 10 minutes and is tried again (<a href="history.html#B43">B43</a>).</p>
+<p>For the last three you can open "Other results", listen, and press "Use this one". The song stays, only its video changes. The numbers behind this are settings (Settings, Finding songs).</p>
+<p>No result at all: the song is parked as <code>unmatched</code> and never shown half-ready in Review; Settings has a button to try those again. A search that <b>broke</b> is something else: the song waits 10 minutes and is tried again (<a href="history.html#B43">B43</a>).</p>
 <p>When you search by hand in review, you get the top 5 YouTube Music songs <b>and</b> the top 5 regular YouTube videos (through yt-dlp), because some songs only exist as videos, and a playlist can hold either.</p>
 
-<h2 id="auth"><span class="names">app/ytmusic/oauth_setup.py · dataapi_token.json · /setup/oauth/start · /poll</span>Logging in, and why it expires weekly</h2>
+<h2 id="auth"><span class="names">app/ytmusic/oauth_setup.py · dataapi_token.json · /settings/oauth/start · /poll</span>Logging in, and why it expires weekly</h2>
 <p>The Data API uses <span class="t" data-t="oauth">OAuth</span>: you approve the app on Google's own site, and the app receives a <b>token</b> instead of your password. Reconnecting happens entirely in the app:</p>
 <figure class="diagram stepfig" id="oauth-fig">
   <div class="scroll">
   <svg id="oauth-svg" data-arrows viewBox="0 0 900 160" style="min-width:680px" role="img" aria-label="Device login flow">
     <g font-size="12.5">
-      <g data-k="a" class="p-review"><rect class="pbox" x="10" y="40" width="160" height="70" rx="9"/><text x="90" y="68" text-anchor="middle" font-weight="700">Setup page</text><text x="90" y="88" text-anchor="middle" font-size="12">"Reconnect"</text></g>
+      <g data-k="a" class="p-review"><rect class="pbox" x="10" y="40" width="160" height="70" rx="9"/><text x="90" y="68" text-anchor="middle" font-weight="700">Settings page</text><text x="90" y="88" text-anchor="middle" font-size="12">"Reconnect"</text></g>
       <g data-k="b" class="p-web"><rect class="pbox" x="220" y="40" width="160" height="70" rx="9"/><text x="300" y="68" text-anchor="middle" font-weight="700">the app</text><text x="300" y="88" text-anchor="middle" font-size="12">asks Google for a code</text></g>
       <g data-k="c" class="p-yt"><rect class="pbox" x="430" y="40" width="200" height="70" rx="9"/><text x="530" y="68" text-anchor="middle" font-weight="700">Google, in your browser</text><text x="530" y="88" text-anchor="middle" font-size="12">you type the code, approve</text></g>
       <g data-k="d" class="p-db"><rect class="pbox" x="680" y="40" width="210" height="70" rx="9"/><text x="785" y="68" text-anchor="middle" font-weight="700">dataapi_token.json</text><text x="785" y="88" text-anchor="middle" font-size="12">saved; backend rebuilt</text></g>
     </g>
     <path class="wire" d="M170 75H218"/><path class="wire" d="M380 75H428"/><path class="wire" d="M630 75H678"/>
-    <path class="wire dash" d="M300 110V140H785V112" /><text x="540" y="154" text-anchor="middle" font-size="11.5" class="muted">meanwhile the page asks /setup/oauth/poll every few seconds: "approved yet?"</text>
+    <path class="wire dash" d="M300 110V140H785V112" /><text x="540" y="154" text-anchor="middle" font-size="11.5" class="muted">meanwhile the page asks /settings/oauth/poll every few seconds: "approved yet?"</text>
   </svg>
   </div>
   <div class="stepper"><ol class="steps">
-    <li data-hl="a"><b class="st">You press Reconnect</b><p>On Setup, when the YouTube status says the login expired.</p></li>
+    <li data-hl="a"><b class="st">You press Reconnect</b><p>On Settings, when the YouTube status says the login expired.</p></li>
     <li data-hl="b"><b class="st">The app gets a code</b><p>It asks Google for a <b>device code</b>, the same kind of login a TV uses: a short code and a web address. The page shows both.</p></li>
     <li data-hl="c"><b class="st">You approve on Google's site</b><p>You open the address, sign in to Google as usual, type the code and allow access to your YouTube account. The app never sees your password.</p></li>
     <li data-hl="b d"><b class="st">The token is saved</b><p>The page has been asking "approved yet?". Once you approve, the app receives the token, writes <code>dataapi_token.json</code> and rebuilds its connection. Adding works again.</p></li>
@@ -98,21 +98,21 @@
 <h2 id="health"><span class="names">client.connection_health · _classify_error · DataApiBackend._do · is_transient_net_error</span>"Is it working?": the real check</h2>
 <p>The only trustworthy answer is to try something. <code>connection_health()</code> makes a tiny real request and remembers a success for 60 seconds (a failure is never remembered, so recovery shows immediately). The error is then sorted:</p>
 <div class="cards">
-  <div class="card"><h4><span class="chip bad">auth</span></h4><p><code>invalid_grant</code>: the login really expired or was revoked. Setup offers Reconnect; review disables adding with a banner.</p></div>
+  <div class="card"><h4><span class="chip bad">auth</span></h4><p><code>invalid_grant</code>: the login really expired or was revoked. Settings offers Reconnect; review disables adding with a banner.</p></div>
   <div class="card"><h4><span class="chip warn">network</span></h4><p>A dropped connection, timeout or SSL error. Shown as a soft note. <b>Not</b> a reason to log in again.</p></div>
   <div class="card"><h4><span class="chip">unconfigured</span></h4><p>No token file at all yet.</p></div>
 </div>
 <div class="callout story"><b>"Login expired" every other day that wasn't (B12)</b><p>The app was nagging about an expired login far more often than weekly, with an odd message: <code>EOF occurred in violation of protocol</code>. The token was fine. The real cause: the API library keeps one secure connection open, and when the laptop sleeps the connection dies silently. The next request used the dead connection and failed, and the health check treated <i>any</i> failure as "login expired". The fix has two halves: every API call goes through <code>_do</code>, which on a network-type error throws the old connection away and retries once on a fresh one; and errors are sorted into auth vs network. Also, "the token file exists" was never proof of anything (<a href="history.html#B13">B13</a>).</p></div>
 
 <h2 id="dedup"><span class="names">playlist_track_cache · norm_key · dedup_match_mode · playlists_containing_song</span>"Do I already have this?"</h2>
-<p>Asking YouTube for every song would be slow and cost quota. Instead the app keeps the <span class="t" data-t="cache">playlist cache</span>: every track of your <b>selected</b> playlists (<span id="cache-n"></span>). It's refreshed from Setup (<b>Refresh playlist caches</b>), and updated on every real add.</p>
+<p>Asking YouTube for every song would be slow and cost quota. Instead the app keeps the <span class="t" data-t="cache">playlist cache</span>: every track of your <b>selected</b> playlists (<span id="cache-n"></span>). It's refreshed from Settings (<b>Refresh playlist caches</b>), and updated on every real add.</p>
 <p>A song counts as already in a playlist when:</p>
 <ul>
   <li>its <b>videoId</b> is in that playlist's cache (always), or</li>
   <li>in <code>videoid_name</code> mode only: its simplified <code>title|first artist</code> (<span class="t" data-t="normkey">norm_key</span>) matches a cached track's.</li>
 </ul>
 <figure class="diagram" id="dedup-demo">
-  <div class="controls"><span>Setup's <code>dedup_match_mode</code>:</span><span class="seg" id="mode"><button type="button" class="on" data-m="videoid">videoid</button><button type="button" data-m="videoid_name">videoid_name</button></span></div>
+  <div class="controls"><span>Settings's <code>dedup_match_mode</code>:</span><span class="seg" id="mode"><button type="button" class="on" data-m="videoid">videoid</button><button type="button" data-m="videoid_name">videoid_name</button></span></div>
   <div class="tablewrap"><table><thead><tr><th>Detected song</th><th>videoId</th><th>norm_key</th><th>Already in "J-pop favourites"?</th></tr></thead><tbody id="dedup-body"></tbody></table></div>
   <p class="small muted">The playlist's cache holds: <code>Idol · YOASOBI · ZRtdQ81jPUQ</code> and <code>Gurenge · LiSA · MpYy6wqd8ys</code> (made-up example).</p>
 </figure>
@@ -120,12 +120,12 @@
 <p>Two repairs keep the cache honest:</p>
 <ul>
   <li><b>Twins</b>: when you add a song, any other pending copies of it (same videoId) are marked as already in that playlist immediately, instead of waiting for the next refresh (<a href="history.html#B18">B18</a>).</li>
-  <li><b>Verify added songs</b> (Setup): after a fresh refresh, every recorded add is checked against the real playlist, and any that aren't really there are reverted so they come back to review. This cleaned up 10 "phantom adds" from before the honesty rule (<a href="history.html#B11">B11</a>).</li>
+  <li><b>Verify added songs</b> (Settings): after a fresh refresh, every recorded add is checked against the real playlist, and any that aren't really there are reverted so they come back to review. This cleaned up 10 "phantom adds" from before the honesty rule (<a href="history.html#B11">B11</a>).</li>
 </ul>
 
 <h2 id="adding"><span class="names">client.add_to_playlist · like_song · get_ratings · describe_add_error</span>Adding and liking</h2>
 <p>Adding is covered step by step in <a href="web.html#a-request">How a click becomes a page</a>. The essentials: the app records an add <b>only after YouTube confirms it</b>, and a failure is reported with a real reason (expired login, quota used up, video unavailable, network) instead of a silent "done".</p>
-<p><b>♥ Like</b> rates the song "like" through the API, which puts it in YouTube Music's automatic <b>Liked Music</b>. To fit the existing "decided" rules, the app keeps a local stand-in playlist called Liked Music (id <code>LM</code>, not selectable in Setup), and a like is recorded as an add to it (<a href="history.html#D21">D21</a>). After a review page loads, the app asks YouTube in the background which of its songs you've <i>already</i> liked, and swaps the button for "already liked" (<a href="history.html#D23">D23</a>). It's per videoId: liking the audio track doesn't mark the music video.</p>
+<p><b>♥ Like</b> rates the song "like" through the API, which puts it in YouTube Music's automatic <b>Liked Music</b>. To fit the existing "decided" rules, the app keeps a local stand-in playlist called Liked Music (id <code>LM</code>, not selectable in Settings), and a like is recorded as an add to it (<a href="history.html#D21">D21</a>). After a review page loads, the app asks YouTube in the background which of its songs you've <i>already</i> liked, and swaps the button for "already liked" (<a href="history.html#D23">D23</a>). It's per videoId: liking the audio track doesn't mark the music video.</p>
 
 <h2 id="suggest"><span class="names">app/suggest.py · rank_playlists · bootstrap_suggestions · suggestion_stats</span>Which playlist is ticked at the top</h2>
 <p>Review lists all your selected playlists, but sorted by a guess. For each song feature (each artist, and the anime/game "context" when known) the app counts how often songs with that feature went into each playlist:</p>
@@ -140,7 +140,7 @@
   <li><code>app/review.py</code>: <code>add_song_to_playlists</code>, <code>_flag_added_twins</code>, <code>like_song</code>, <code>verify_added_songs</code>.</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
-  <li><b>Setup</b>: the YouTube status line is <code>connection_health()</code>; the playlist list shows each one's cached track count.</li>
+  <li><b>Settings</b>: the YouTube status line is <code>connection_health()</code>; the playlist list shows each one's cached track count.</li>
   <li>In review, songs already in a playlist show it marked, with a Confirm option instead of a tick box.</li>
 </ul></div>
 

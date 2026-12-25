@@ -18,7 +18,7 @@
 <p><span class="badge-gen">generated <span data-gen-date></span></span></p>
 
 <h2 id="settings"><span class="names">settings table · config.DEFAULT_SETTINGS</span>Every setting</h2>
-<p>Settings live in the database (so you change them on the Setup page, not in code). "Now" is your database's value; "Default" is what a fresh install starts with; the description is the comment in <code>app/config.py</code>.</p>
+<p>Settings live in the database (so you change them on the Settings page, not in code). "Now" is your database's value; "Default" is what a fresh install starts with; the description is the comment in <code>app/config.py</code>.</p>
 <div id="settings-t"></div>
 
 <h2 id="routes"><span class="names">app/main.py</span>Every route</h2>
@@ -46,7 +46,7 @@
     { key: "key", label: "Setting", render: (s) => `<code>${G.esc(s.key)}</code>` },
     { key: "current", label: "Now", render: (s) => { const changed = s.current != null && s.current !== s.default; return `<code>${G.esc(s.current ?? "–")}</code>${changed ? ' <span class="chip warn">changed</span>' : ""}`; } },
     { key: "default", label: "Default", render: (s) => `<code>${G.esc(s.default)}</code>` },
-    { key: "note", label: "What it's for", render: (s) => G.esc(s.note) + (s.on_setup ? "" : ' <span class="small muted">(not a Setup field)</span>') },
+    { key: "note", label: "What it's for", render: (s) => G.esc(s.note) + (s.on_setup ? "" : ' <span class="small muted">(not a Settings field)</span>') },
   ], G.settings || [], { placeholder: "Filter settings" });
   const chip = { page: "ok", action: "warn", data: "info", files: "" };
   W.table(document.getElementById("routes-t"), [

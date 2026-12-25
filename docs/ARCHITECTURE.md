@@ -22,7 +22,7 @@ Two "engines" run against one SQLite DB:
 
 Everything is deliberately **plain Python** — no build step, no task queue, no JS framework — so every step is traceable and the whole thing is one process.
 
-**Front end (D44, rebuilt 2026-12-12/13):** Jinja templates with no inline CSS/JS. Styling = `app/web/static/css/{themes,base,components}.css` (themes = Tomato/Lime × light/dark colour variables plus the owner's custom colours from Preferences; all sizes in rem; root font `clamp(14px, 0.88vw + 4px, 23px)` so big screens scale; under 980px wide the side menu becomes a top bar). JS = `app/web/static/js/*.js` (one file per shared part: `ui.js` popovers / copy / background posts, `settings.js`, `yt-player.js`, `audio-player.js`, `wave-timeline.js`) + `static/js/pages/<page>.js`, each `// @ts-check`; data handed over in a `<script type="application/json">`. Shared markup = macros in `templates/_ui/`. `app/web/nav.py` builds the side menu + counts and the theme for `base.html` (`ui_frame`).
+**Front end (D44, rebuilt 2026-12-12/13):** Jinja templates with no inline CSS/JS. Styling = `app/web/static/css/{themes,base,components}.css` (themes = Tomato/Lime × light/dark colour variables plus the owner's custom colours from Settings; all sizes in rem; root font `clamp(14px, 0.88vw + 4px, 23px)` so big screens scale; under 980px wide the side menu becomes a top bar). JS = `app/web/static/js/*.js` (one file per shared part: `ui.js` popovers / copy / background posts, `settings.js`, `yt-player.js`, `audio-player.js`, `wave-timeline.js`) + `static/js/pages/<page>.js`, each `// @ts-check`; data handed over in a `<script type="application/json">`. Shared markup = macros in `templates/_ui/`. `app/web/nav.py` builds the side menu + counts and the theme for `base.html` (`ui_frame`).
 
 ---
 
@@ -42,7 +42,7 @@ Everything is deliberately **plain Python** — no build step, no task queue, no
 3. It calls into a **service module** (`app/review.py`, `app/ytmusic/*`, `app/resolve/*`, `app/ingest/*`) — routes stay thin, state transitions live in services.
 4. It commits, then returns a **303 redirect** back to a page (often with `?msg=` / `?err=`). The other JSON endpoints are for polling (progress bars, live search, Review's pool count).
    - **No-reload variant (D44):** when the page sends the same form by `fetch` with `X-Requested-With: fetch` (`ui.js` `post()` / `<form data-inline>`), the route answers JSON instead (`shared._inline(request)`: `{ok, error?, undo?}`). Used for bin Remove/Restore (with Undo), Review's Rabbit hole, item tags and note — so nothing the user ticked on the page is lost.
-   - **Settings save one at a time:** a field with `data-setting` → `settings.js` → `POST /settings/set` (key, value) → `settings_spec.save` checks it against `SPEC` (choice / number range / whole / text length) before `set_setting`. Setup and Preferences have no Save button.
+   - **Settings save one at a time:** a field with `data-setting` → `settings.js` → `POST /settings/set` (key, value) → `settings_spec.save` checks it against `SPEC` (choice / number range / whole / text length) before `set_setting`. Settings have no Save button.
 5. Long/slow work (playlist cache refresh, multi-song run, source import resolution) is kicked to a **background thread**; the page shows a **progress bar that polls a JSON endpoint**.
 
 Static mounts: `/msfiles` (multi-song artifacts), `/detfiles` (labelling audio), `/guide` (the system guide in `docs/guide/`, D32).
@@ -112,7 +112,7 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
 
 **Connection health** (`client.connection_health()`): does a tiny real call, cached 60s on success (failures not cached). Returns `{ok, detail, transient}`. `_classify_error`: `auth` (invalid_grant → reconnect), `unconfigured`, `network` (transient → soft note, NO reconnect), `other`. **`is_configured()`/`is_ready()` only check the token FILE EXISTS — they do NOT prove the connection works; use `connection_health()` for truth.**
 
-**In-app re-auth** (`app/ytmusic/oauth_setup.py`): `start()` → device code (URL + user code), `poll()` → writes `dataapi_token.json` on approval + `reset_client()`. Routes `POST /setup/oauth/start`, `GET /setup/oauth/poll`. `scripts/setup_dataapi.py` is the CLI equivalent (run with `PYTHONPATH=<projectroot>`).
+**In-app re-auth** (`app/ytmusic/oauth_setup.py`): `start()` → device code (URL + user code), `poll()` → writes `dataapi_token.json` on approval + `reset_client()`. Routes `POST /settings/oauth/start`, `GET /settings/oauth/poll`. `scripts/setup_dataapi.py` is the CLI equivalent (run with `PYTHONPATH=<projectroot>`).
 
 ---
 
@@ -131,9 +131,9 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
 
 Long work runs in a daemon thread and reports progress into a module-level dict; the page polls a JSON endpoint and renders bars. Instances:
 
-- **Playlist cache refresh** (`workers.refresh_selected_async(verify=False)`): refresh each selected playlist's `playlist_track_cache` (with per-playlist progress), then `recheck_duplicates` + `bootstrap_suggestions`; optional `verify_added_songs`. State in `workers._cache_progress` (`{active, items[], error, verify}`), polled at `/setup/cache-progress`. Skips the dedup/learn passes and surfaces a friendly error if refresh failed (e.g. auth dead) — never claims success on stale data.
+- **Playlist cache refresh** (`workers.refresh_selected_async(verify=False)`): refresh each selected playlist's `playlist_track_cache` (with per-playlist progress), then `recheck_duplicates` + `bootstrap_suggestions`; optional `verify_added_songs`. State in `workers._cache_progress` (`{active, items[], error, verify}`), polled at `/settings/cache-progress`. Skips the dedup/learn passes and surfaces a friendly error if refresh failed (e.g. auth dead) — never claims success on stale data.
 - **Multi-song run** (`multisong.pipeline.start`): `_PROGRESS[run_id]` + `MultiSongRun.progress_json`, polled at `/multisong/progress`. The list page shows a per-run bar and swaps to "inspect" when done.
-- **Instagram / match reprocess** progress: `/setup/ig-progress`, `/setup/match-progress`.
+- **Instagram / match reprocess** progress: `/settings/ig-progress`, `/settings/match-progress`.
 - **Add in flight** (`review._OPS`, D27): the form posts an `op_id`, the route runs in a threadpool, the page polls `/review/op-progress?op=` while the POST is still open. The one case where progress belongs to a request rather than a background thread.
 - **Detector retrain**: a subprocess in `.venv-train` (so a crash can't take the server, B19), its log polled at `/train/job-progress`. With no flags it repeats the live model: the network recipe from `meta.json` `train_options` (fallback: the live `metrics.json` `options`; `--fresh-recipe` = the flag defaults) and the verdict kind from `meta.json` `stack` (D38, D40).
 - **Detector screener** (`detector/screener.py`): its own daemon thread, one video every `ms_screen_gap_s`, started at app startup. No model = does nothing.

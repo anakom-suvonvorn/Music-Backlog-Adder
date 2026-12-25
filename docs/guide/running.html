@@ -18,7 +18,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>Double-click <code>Start Music Backlog Adder.bat</code>: it starts the app with no window (if it isn't already running) and opens <code>http://localhost:8077</code>. Stop it from <b>Setup → 🛑 Stop the app</b>, or, when that page can't be reached, by double-clicking <code>Stop Music Backlog Adder.bat</code>. Everything the app knows is in <code>data/</code> (database, your source files, logs, detector files), and logins are in a few files in the project folder. None of those go into git. Two logs tell you what happened: <code>data/app.log</code> (the app's own diary, also at <b>Logs</b>) and <code>data/server.log</code> (raw output).</p>
+  <p>Double-click <code>Start Music Backlog Adder.bat</code>: it starts the app with no window (if it isn't already running) and opens <code>http://localhost:8077</code>. Stop it from <b>Settings → 🛑 Stop the app</b>, or, when that page can't be reached, by double-clicking <code>Stop Music Backlog Adder.bat</code>. Everything the app knows is in <code>data/</code> (database, your source files, logs, detector files), and logins are in a few files in the project folder. None of those go into git. Two logs tell you what happened: <code>data/app.log</code> (the app's own diary, also at <b>Logs</b>) and <code>data/server.log</code> (raw output).</p>
 </div>
 
 <h2 id="launch"><span class="names">Start Music Backlog Adder.bat · run_server.py · uvicorn</span>What happens when you double-click</h2>
@@ -44,7 +44,7 @@
     <li data-hl="e"><b class="st">The browser opens</b><p>At <code>http://localhost:8077</code>, the Dashboard. The very first page after a start can take 10–15 seconds while everything warms up.</p></li>
   </ol></div>
 </figure>
-<p><b>Stopping:</b> Setup → <b>🛑 Stop the app</b> ends the process immediately. There's no terminal to close. In Task Manager you'll see <b>two</b> <code>pythonw</code> processes while it runs: the virtual environment's <code>pythonw.exe</code> is a small launcher that starts the real one. That's normal, and the stop button ends both.</p>
+<p><b>Stopping:</b> Settings → <b>🛑 Stop the app</b> ends the process immediately. There's no terminal to close. In Task Manager you'll see <b>two</b> <code>pythonw</code> processes while it runs: the virtual environment's <code>pythonw.exe</code> is a small launcher that starts the real one. That's normal, and the stop button ends both.</p>
 <p><b>Restarting after code changes:</b> templates (HTML) are re-read on every request, but Python code is only read at start, so Python changes need a stop and a start.</p>
 
 <h2 id="two-pythons"><span class="names">.venv · .venv-train · requirements.txt · requirements-train.txt</span>The two Python environments</h2>

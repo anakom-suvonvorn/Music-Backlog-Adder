@@ -18,7 +18,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>All the app's code is in <code>app/</code>, one folder per job. <code>app/main.py</code> starts the app and plugs in the routes; the URLs themselves live in <code>app/web/routes/</code>, one file per area of the app (Review, bins, Setup and settings…). Each route hands the real work to a "service" module (<code>review.py</code>, <code>picker.py</code>, <code>resolve/</code>, <code>ytmusic/</code>…). <code>app/db/</code> defines the tables. Pages are templates in <code>app/web/templates/</code>, styled by three CSS files and made interactive by small JavaScript files in <code>app/web/static/</code>. Standalone programs, like training the detector, are in <code>scripts/</code>. Your data and secrets are in <code>data/</code> and a few root files, none of which go into git.</p>
+  <p>All the app's code is in <code>app/</code>, one folder per job. <code>app/main.py</code> starts the app and plugs in the routes; the URLs themselves live in <code>app/web/routes/</code>, one file per area of the app (Review, bins, Settings…). Each route hands the real work to a "service" module (<code>review.py</code>, <code>picker.py</code>, <code>resolve/</code>, <code>ytmusic/</code>…). <code>app/db/</code> defines the tables. Pages are templates in <code>app/web/templates/</code>, styled by three CSS files and made interactive by small JavaScript files in <code>app/web/static/</code>. Standalone programs, like training the detector, are in <code>scripts/</code>. Your data and secrets are in <code>data/</code> and a few root files, none of which go into git.</p>
 </div>
 
 <h2 id="folders">The folders, and what calls what</h2>

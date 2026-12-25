@@ -48,7 +48,7 @@
       <rect class="pbox" x="750" y="186" width="140" height="56" rx="8"/><text x="820" y="210" text-anchor="middle" class="mono">links</text><text x="820" y="228" text-anchor="middle" font-size="11.5">find or create, sends +1</text>
     </g>
     <path class="wire" d="M820 66V184"/><path class="wire" d="M750 214H722"/>
-    <text x="10" y="210" font-size="12.5" class="muted">After a Setup upload: import, then <tspan class="mono">workers.kick()</tspan></text>
+    <text x="10" y="210" font-size="12.5" class="muted">After a Settings upload: import, then <tspan class="mono">workers.kick()</tspan></text>
     <text x="10" y="228" font-size="12.5" class="muted">so new items start resolving at once.</text>
   </svg>
   </div>
@@ -56,7 +56,7 @@
 </figure>
 
 <h2 id="formats"><span class="names">app/ingest/line.py · iphone.py · obsidian.py</span>Three formats, three parsers</h2>
-<p><b>LINE, any person, PC or phone (<a href="history.html#D53">D53</a>).</b> A LINE file holds everyone's messages; only one person's become items: your name from Setup → Sources ("Your name in LINE"), or, when that's empty, whoever sent the most messages, never the person a phone export's first line says the chat is "with". Both export layouts are read: the PC app's (<code>2025.11.12 Wednesday</code>, <code>00:54 Name text</code>) and the phone app's (<code>Mon, 26/01/2569 BE</code> with day first and the Thai Buddhist year turned into 2026, fields split by tabs, messages over several lines in quotes). Photos, stickers and files are skipped. A file with messages but none from that name says so instead of a quiet "0 new".</p>
+<p><b>LINE, any person, PC or phone (<a href="history.html#D53">D53</a>).</b> A LINE file holds everyone's messages; only one person's become items: your name from Settings → Your files ("Your name in LINE"), or, when that's empty, whoever sent the most messages, never the person a phone export's first line says the chat is "with". Both export layouts are read: the PC app's (<code>2025.11.12 Wednesday</code>, <code>00:54 Name text</code>) and the phone app's (<code>Mon, 26/01/2569 BE</code> with day first and the Thai Buddhist year turned into 2026, fields split by tabs, messages over several lines in quotes). Photos, stickers and files are skipped. A file with messages but none from that name says so instead of a quiet "0 new".</p>
 <p>A parser only reads; it never touches the database. That keeps each one small and lets the runner treat them all the same. (Samples below are made up but in the real formats.)</p>
 <div class="split">
 <div>
@@ -134,9 +134,9 @@ Unravel tk</code></pre>
 </ol>
 <div class="callout"><b>Why a high Want is strong</b><p>Review picks the most-sent group far more often than the rest (see <a href="review.html">Review</a>). Few items were sent many times, so a line with Want 5 or more lands in a small, much-favoured group and comes up soon. The page says how many items were sent that often as you move the slider.</p></div>
 
-<h2 id="updating"><span class="names">POST /setup/source/update · /setup/source/add · data/sources/</span>Updating a source</h2>
+<h2 id="updating"><span class="names">POST /settings/source/update · /settings/source/add · data/sources/</span>Updating a source</h2>
 <ol>
-  <li>On <b>Setup → Sources</b>, choose the new file next to a source and press Update (or add a new source with a name, a type and a file).</li>
+  <li>On <b>Settings → Your files</b>, choose the new file next to a source and press Update (or add a new source with a name, a type and a file).</li>
   <li>The file is saved into <code>data/sources/</code>, replacing the old one.</li>
   <li>That source is imported: only new fingerprints become mentions.</li>
   <li><code>workers.kick()</code> starts a resolve pass straight away. New items appear in review as they're resolved, typically a few seconds each for reels.</li>
@@ -152,7 +152,7 @@ Unravel tk</code></pre>
   <li><code>scripts/migrate_sources_dir.py</code>, <code>migrate_note_keys.py</code>: the one-time fixes that re-keyed old hashes (B9).</li>
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
-  <li>Update a source with the same file again: Setup says "+0 new items (0 new unique)".</li>
+  <li>Update a source with the same file again: Settings says "+0 new items (0 new unique)".</li>
   <li>In Drizzle Studio, sort <code>links</code> by <code>times_mentioned</code> descending to see what you've sent most.</li>
 </ul></div>
 

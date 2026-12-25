@@ -42,7 +42,7 @@ and everything else still works.
 | **Tags**, **AI activity** | Reject reasons and item tags; every language-model call |
 | **History**, **Logs** | Every real add; the app's action log |
 | **Guide** | A visual, interactive guide to how the whole app works (`docs/guide/`, served at `/guide/`) |
-| **Preferences**, **Setup** | Look (Tomato or Lime, light or dark, your own colours) and behaviour; connections, sources, playlists and finder settings. Settings save as you change them. |
+| **Settings** | Look (Tomato or Lime, light or dark, your own colours) and behaviour; connections, sources, playlists and finder settings. Settings save as you change them. |
 
 ## Requirements
 
@@ -72,7 +72,7 @@ committed `*.example.*` template: copy it and fill in your own values.
 | File (gitignored) | Template | What it is |
 |---|---|---|
 | `oauth_client.json` | `oauth_client.example.json` | Google OAuth client (YouTube Data API v3) |
-| `dataapi_token.json` | `dataapi_token.example.json` | Your YouTube login token, written by Setup's reconnect (or `scripts/setup_dataapi.py`) |
+| `dataapi_token.json` | `dataapi_token.example.json` | Your YouTube login token, written by Settings's reconnect (or `scripts/setup_dataapi.py`) |
 | `browser_auth.json` | `browser_auth.example.json` | YouTube Music browser cookies (only for the cookie modes) |
 | `instagram_cookies.txt` | `instagram_cookies.example.txt` | Instagram cookies for yt-dlp (needed for reels) |
 | `anthropic_key.txt` | `anthropic_key.example.txt` | Anthropic API key (optional) |
@@ -84,7 +84,7 @@ committed `*.example.*` template: copy it and fill in your own values.
 
 - **`Start Music Backlog Adder.bat`**: starts the app without a window (if it isn't running yet) and
   opens http://localhost:8077.
-- **Stop:** Setup → App → **Stop the app**. There is no console window to close. After updating the
+- **Stop:** Settings → App → **Stop the app**. There is no console window to close. After updating the
   Python code, use **Restart the app** there; page and style changes only need a reload.
 - **`Stop Music Backlog Adder.bat`**: stops it when the page itself can't be reached (it hangs, or shows "Internal Server Error").
 - **`Open DB Studio.bat`**: Drizzle Studio, a browser view of the database (port 4983).
@@ -94,9 +94,9 @@ committed `*.example.*` template: copy it and fill in your own values.
 
 ### First run
 A new install starts empty: no sources, no songs. Trained models come with it (`models/`, see below).
-1. **Setup → YouTube Music:** connect (see "Connect YouTube Music" below).
-2. **Setup → Playlists:** tick the playlists you add songs to.
-3. **Setup → Sources:** add your files: a **LINE chat export** (PC or phone app, any language's dates; "BE"
+1. **Settings → Connections:** connect (see "Connect YouTube Music" below).
+2. **Settings → Playlists:** tick the playlists you add songs to.
+3. **Settings → Your files:** add your files: a **LINE chat export** (PC or phone app, any language's dates; "BE"
    Buddhist years are converted), **iPhone notes / plain text** (one thing per line) or an **Obsidian /
    markdown** note. LINE files hold everyone's messages: only yours become items. The app works out who you
    are (whoever sent the most, never the person a phone export says the chat is "with") and shows it; set
@@ -109,7 +109,7 @@ Good to know:
   trained on the project owner's videos (mostly Instagram reels and edits), so they may be less sharp on yours;
   when unsure the app still sweeps the whole video with Shazam. Labelling videos and retraining (Tools → Train,
   needs an NVIDIA GPU, see "Training the detector") makes your own, which then replaces the shipped one.
-- **The caption model's text encoder** (135 MB, too big for git) is a one-time download: Setup → Multi-song
+- **The caption model's text encoder** (135 MB, too big for git) is a one-time download: Settings → Multi-song
   finder → **Download**, or `.\.venv\Scripts\python.exe scripts\get_models.py`. Without it only the caption
   check is skipped.
 - **Comments** for the multi-song finder come as a tree (top comments, their replies, replies to those) from the
@@ -129,19 +129,19 @@ Good to know:
 
 ## Connect YouTube Music
 
-Pick a mode in **Setup → YouTube Music** (setting `ytm_auth_mode`). Song search always uses
+Pick a mode in **Settings → Connections** (setting `ytm_auth_mode`). Song search always uses
 `ytmusicapi` without logging in, which is free and has no quota. The modes differ in how playlists are read and added to.
 
 | Mode | How | Lasts | Notes |
 |---|---|---|---|
-| **hybrid** (recommended, in use) | official YouTube Data API for playlists and adds | about a week per login (Google "testing" apps), then reconnect in Setup | adds cost quota (~200 a day) |
+| **hybrid** (recommended, in use) | official YouTube Data API for playlists and adds | about a week per login (Google "testing" apps), then reconnect in Settings | adds cost quota (~200 a day) |
 | **oauth** | Data API for everything | same | uses more quota |
 | **cookie_manual** | pasted browser cookies | until Google rotates them | no quota |
 | **cookie_auto** | Playwright fetches cookies | best effort | `pip install playwright`, `playwright install chromium`, `scripts/setup_auto_cookie.py` |
 
 For hybrid/oauth, do this once in Google Cloud: enable **YouTube Data API v3**, set up an OAuth
 consent screen (External, with yourself as a test user) and create an OAuth client of type "TVs and
-Limited Input". Put its id and secret in `oauth_client.json`. Then use **Setup → YouTube Music →
+Limited Input". Put its id and secret in `oauth_client.json`. Then use **Settings → Connections →
 Reconnect**: it shows a code to approve in your browser and saves the token. Do the same when
 the login expires.
 

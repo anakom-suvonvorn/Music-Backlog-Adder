@@ -38,3 +38,4 @@ A, then B with C, then step 5 of `PLAN_SINGLE_SONG_REWORK.md`.
 - `pages/settings.js` = old setup.js + preferences.js + search (filters rows over all sections; "/" focuses, Esc clears).
 - After building: replace "Setup"/"Preferences" in texts, guide, README, CLAUDE.md, memory `feedback-restart-button`; delete setup.html, preferences.html, their js; `scripts/build_guide_data.py:220` reads setup.html.
 - C code written 2026-12-25 (settings_page.py, settings.html, _settings/, pages/settings.js); next: test in the preview, then guide/README/CLAUDE texts.
+- Committed; still to check in the preview: search, saving, 683/1366/2560 px, Review/Explore at 683. Then D59 (filters) + D60 (Settings) in DECISIONS, guide, README, CLAUDE.md, build_guide_data.py:220, memory feedback-restart-button (now 'Settings → App → Restart the app'), rerun guide data.

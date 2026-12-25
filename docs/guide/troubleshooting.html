@@ -18,7 +18,7 @@
 
 <div class="inshort">
   <b>In short</b>
-  <p>First look at <b>Logs</b> (or <code>data/app.log</code>): the last lines usually say what the app was doing. YouTube trouble is almost always the weekly login (Setup → Reconnect) or a network blip that fixes itself. Instagram trouble is usually expired cookies. If the app vanished, start it again with the launcher; nothing is lost, because every item is saved as it's done.</p>
+  <p>First look at <b>Logs</b> (or <code>data/app.log</code>): the last lines usually say what the app was doing. YouTube trouble is almost always the weekly login (Settings → Reconnect) or a network blip that fixes itself. Instagram trouble is usually expired cookies. If the app vanished, start it again with the launcher; nothing is lost, because every item is saved as it's done.</p>
 </div>
 
 <h2 id="first">How to investigate anything</h2>
@@ -49,10 +49,10 @@
 <p><b>Do:</b> stop the app; reinstall the missing packages into <code>.venv</code>; run <code>uv pip check</code>; start again.</p></div>
 
 <h2 id="youtube">YouTube Music</h2>
-<div class="card t-item"><h4>"Adding is disabled" / Setup says the login expired</h4>
+<div class="card t-item"><h4>"Adding is disabled" / Settings says the login expired</h4>
 <p><b>Likely:</b> the weekly expiry. Your Google app is in "testing" mode, so its login lasts 7 days.</p>
-<p><b>Do:</b> Setup → <b>Reconnect</b>, approve on Google's page with the code shown (<a href="youtube.html#auth">how it works</a>).</p></div>
-<div class="card t-item"><h4>Setup shows a "network" note, not "login expired"</h4>
+<p><b>Do:</b> Settings → <b>Reconnect</b>, approve on Google's page with the code shown (<a href="youtube.html#auth">how it works</a>).</p></div>
+<div class="card t-item"><h4>Settings shows a "network" note, not "login expired"</h4>
 <p><b>Likely:</b> the laptop slept and the connection went stale, or a brief network blip. The app retries on a fresh connection by itself (<a href="history.html#B12">B12</a>).</p>
 <p><b>Do:</b> nothing; reload in a minute. Don't reconnect for this.</p></div>
 <div class="card t-item"><h4>An add failed with "quota"</h4>
@@ -60,9 +60,9 @@
 <p><b>Do:</b> wait until the daily reset (midnight Pacific time). The song stays in review; nothing was recorded.</p></div>
 <div class="card t-item"><h4>Songs I already added keep showing up in review</h4>
 <p><b>Likely:</b> the playlist cache is out of date (you added them outside the app), or they're a different upload of the same song (a different videoId).</p>
-<p><b>Do:</b> Setup → <b>Refresh playlist caches</b>. For different uploads, consider <code>dedup_match_mode = videoid_name</code> (<a href="youtube.html#dedup">trade-offs</a>). Copies of a song you add <i>in</i> the app are handled immediately (<a href="history.html#B18">B18</a>).</p></div>
+<p><b>Do:</b> Settings → <b>Refresh playlist caches</b>. For different uploads, consider <code>dedup_match_mode = videoid_name</code> (<a href="youtube.html#dedup">trade-offs</a>). Copies of a song you add <i>in</i> the app are handled immediately (<a href="history.html#B18">B18</a>).</p></div>
 <div class="card t-item"><h4>I suspect an add was recorded but isn't really in the playlist</h4>
-<p><b>Do:</b> Setup → <b>Verify added songs</b>. After a fresh refresh it checks every recorded add against the real playlist and sends phantoms back to review (<a href="history.html#B11">B11</a>).</p></div>
+<p><b>Do:</b> Settings → <b>Verify added songs</b>. After a fresh refresh it checks every recorded add against the real playlist and sends phantoms back to review (<a href="history.html#B11">B11</a>).</p></div>
 
 <h2 id="resolving">Resolving</h2>
 <div class="card t-item"><h4>New reels aren't resolving, or many become "failed"</h4>
@@ -80,7 +80,7 @@
 <h2 id="multisong">Multi-song runs and the detector</h2>
 <div class="card t-item"><h4>An automatic run added songs that aren't in the video</h4>
 <p><b>Likely:</b> Shazam chance matches that got past the guard.</p>
-<p><b>Do:</b> on the run's debug screen, <b>Back to rejected</b> (keeps any you really added), or discard the bad songs in review. If it keeps happening, raise <code>ms_auto_min_hit_rate</code> in Setup (<a href="multisong.html#guard">the guard</a>).</p></div>
+<p><b>Do:</b> on the run's debug screen, <b>Back to rejected</b> (keeps any you really added), or discard the bad songs in review. If it keeps happening, raise <code>ms_auto_min_hit_rate</code> in Settings (<a href="multisong.html#guard">the guard</a>).</p></div>
 <div class="card t-item"><h4>The "looks like more than one song" hint is wrong</h4>
 <p><b>Expected sometimes</b>: at its threshold the detector is right about 7 times in 10 when it flags, and talk-heavy videos fool it (being worked on).</p>
 <p><b>Do:</b> label the video on <code>/train/multisong</code>; it improves the next model.</p></div>

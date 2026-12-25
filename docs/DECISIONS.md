@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-25 (D58)._
+_Last updated: 2026-12-25 (D60)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -447,3 +447,13 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Tested:** 24 checks with faked answers on a database copy. 24 judged reels with real Shazam (`data/step4/judged.jsonl`): 10 accepted -> the accepted song found in all 10, 2 of them as the second song (#912, #1755: both songs are in the video); 10 rejected as "multiple" -> 7 marked as several (before: 0), 1 without a song; 4 rejected as wrong -> never the wrong song alone again (1 none, 3 another song). 1-3 Shazam calls, 15-26 s on average, at most 39. A reel, a Short and a video from start to end: all proven, the last two without Shazam.
 - When both songs are proven, the one that covers more of the video is the item's song.
 **Tradeoff:** an item without a proven guess takes up to about a minute.
+
+## D59. Every filter is defined once, for Explore and for Review (2026-12-25)
+**Context:** the Dashboard's Explore and Review's "Choose what to review" each had their own filters; Review missed "found by", status and search, Explore missed bins and tags, and new facts (match word, song label) had no filter.
+**Decision:** `app/filters.py`. A tick filter is one query (item, value); condition, choices and counts all come from it. Both pages draw the list with `_ui/filters.html` `ticks`. Several ticks in one filter = any of them, different filters = all. New: YouTube Music match, how sure, several songs, song label, why it stopped.
+**Adding one:** a query plus a `Filter` in FILTERS. The number beside a choice = what ticking it gives with the other filters as they are (checked for every choice in three filter mixes).
+
+## D60. One Settings page, drawn from one list (2026-12-25)
+**Context:** Setup and Preferences were split by history, and single-song options sat in the multi-song part.
+**Decision:** `/settings`, nine sections by what a setting changes. `app/settings_page.py` holds every setting's place, name, hint and search words; `settings_spec.SPEC` what it may hold. A setting without exactly one place stops the app at start. Rarely changed numbers are under "Fine-tuning". The search filters rows over all sections and the found ones can be changed there. `/setup` and `/preferences` forward, old #tabs still work.
+**Several songs:** the prediction stays after the song is found (D58), with three switches: `predict_several` (new items), `ms_auto_run` (the full run by itself), `ms_screen_enabled` (older items). No front/back and no "no model" setting: in front it saves about one Shazam call and can leave an item without a song.

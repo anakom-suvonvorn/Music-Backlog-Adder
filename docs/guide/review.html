@@ -45,7 +45,7 @@
   </div>
   <div class="stepper"><ol class="steps">
     <li data-hl="p1"><b class="st">The pool</b><p>Every item whose status is <code>fetched</code>, that has at least one song that is resolved, matched to YouTube Music, and not yet decided, and that isn't snoozed. Right now: <span class="poolsize"></span> items. In <code>already_in_behavior = skip</code> mode, songs already in one of your playlists count as decided too.</p></li>
-    <li data-hl="p2"><b class="st">Sends</b><p>Re-sending something in LINE means you want it more. There are two ways to count that (Preferences → "How Review picks the next item", setting <code>pick_model</code>).</p>
+    <li data-hl="p2"><b class="st">Sends</b><p>Re-sending something in LINE means you want it more. There are two ways to count that (Settings → "How Review picks the next item", setting <code>pick_model</code>).</p>
       <p><b>Multiply (the default since <a href="history.html#D51">D51</a>):</b> every item's weight is multiplied by <code>sends ^ pick_send_power</code>. At 1, sent 5 times = 5× as likely as sent once; at 0 sends don't matter; at 2, 25×. A Quick add with Want 3 simply counts as 3 sends. Everything multiplies into one number per item, and its chance is that number over the sum of all of them, so a sent-once item still comes up now and then and nothing is all-or-nothing.</p>
       <p><b>Send groups (the old way):</b> Items are grouped by how many times you sent them. The top tier gets the biggest share, and each tier below gets <code>(1 − picker_stepdown)</code> times the one above it. With step-down 0.5: ½, ¼, ⅛… of the share. This shapes how picks are split <i>between</i> tiers, not inside them.</p></li>
     <li data-hl="p3"><b class="st">Weights inside a tier</b><p>An item's weight starts at 1. For each <i>other</i> pending item that resolves to the same song, it gains <code>pick_dup_bonus</code> (so a song you saved from three reels has weight 3 by default). If its song is already in one of your playlists, the weight is multiplied by <code>pick_already_in_factor</code> (0.5 by default): less likely, never impossible, because the detection could be wrong and you'd want to fix it (<a href="history.html#D20">D20</a>).</p></li>
@@ -56,7 +56,7 @@
 </figure>
 
 <h3 id="simulator">Try it: the picker with your real pool</h3>
-<p>Your actual review pool (counts, send numbers, duplicate flags and ages only; no titles) <span class="badge-gen">generated <span data-gen-date></span></span>. Drag the sliders to see what each setting does to the odds. Nothing here changes the app; the real settings are on the Preferences page and the dashboard.</p>
+<p>Your actual review pool (counts, send numbers, duplicate flags and ages only; no titles) <span class="badge-gen">generated <span data-gen-date></span></span>. Drag the sliders to see what each setting does to the odds. Nothing here changes the app; the real settings are on the Settings page and the dashboard.</p>
 <figure class="diagram" id="sim"></figure>
 <div class="callout"><b>Reading the bars.</b> Each bar is a send-count tier: its height is the chance the next pick comes from that tier, and the number under it is how many items are in it. Notice how few items the top tiers have: a 16× item can be hundreds of times likelier than a 1× item, yet most picks still come from the big 1× tier, simply because it holds most items.</div>
 

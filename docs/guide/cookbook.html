@@ -22,11 +22,11 @@
 </div>
 
 <h2 id="setting"><span class="names">config.DEFAULT_SETTINGS · settings_spec.SPEC · data-setting · POST /settings/set</span>Add a setting you can change in the app</h2>
-<p>Settings save the moment you change them; there is no Save button. A setting goes on <b>Setup</b> if it's about connections and finding songs, or on <b>Preferences</b> if it's about how the app looks and behaves for you.</p>
+<p>Settings save the moment you change them; there is no Save button. A setting goes on <b>Settings</b> if it's about connections and finding songs, or on <b>Settings</b> if it's about how the app looks and behaves for you.</p>
 <ol>
   <li><code>app/config.py</code>: add <code>"my_setting": "default"</code> to <code>DEFAULT_SETTINGS</code>, with a comment saying what it does. New and existing databases get it at the next start.</li>
   <li><code>app/settings_spec.py</code>: add it to <code>SPEC</code> with what it may hold: <code>("choice", (…))</code>, <code>("number", lo, hi)</code>, <code>("whole", lo, hi)</code> or <code>("text", max_len)</code>. <code>POST /settings/set</code> refuses anything else, so a typo can't save nonsense.</li>
-  <li>The page: in <code>setup.html</code> or <code>preferences.html</code>, add the field with <code>name="my_setting"</code> and the attribute <code>data-setting</code>. <code>static/js/settings.js</code> sees every change to such a field, saves it and shows a "Saved" tick (or the reason it was refused). For Preferences also add the key to <code>keys</code> in <code>preferences_page</code> (<code>app/web/routes/settings.py</code>) so the page shows the current value; Setup reads every key in <code>SPEC</code> already.</li>
+  <li>The page: in <code>settings.html</code> or <code>settings.html</code>, add the field with <code>name="my_setting"</code> and the attribute <code>data-setting</code>. <code>static/js/settings.js</code> sees every change to such a field, saves it and shows a "Saved" tick (or the reason it was refused). For Settings also add the key to <code>keys</code> in <code>preferences_page</code> (<code>app/web/routes/settings.py</code>) so the page shows the current value; Settings reads every key in <code>SPEC</code> already.</li>
   <li>Where it's used: <code>get_setting(s, "my_setting", "default")</code>. Settings are text; convert carefully (<code>float(…)</code> inside a try).</li>
 </ol>
 
@@ -58,13 +58,13 @@
 </ol>
 
 <h2 id="job"><span class="names">threading.Thread · progress dict · JSON route · setInterval</span>Add a long job with a progress bar</h2>
-<p>Copy the playlist-refresh pattern (<code>workers.refresh_selected_async</code> and <code>/setup/cache-progress</code>): a module-level dictionary for progress, a function started in a daemon thread that updates it and commits per item, a small JSON route that returns the dictionary, and a few lines of JavaScript that poll it every second. Make failures visible: an error in the dictionary, a red bar, never "done" when it wasn't (<a href="background.html#progress">the pattern</a>).</p>
+<p>Copy the playlist-refresh pattern (<code>workers.refresh_selected_async</code> and <code>/settings/cache-progress</code>): a module-level dictionary for progress, a function started in a daemon thread that updates it and commits per item, a small JSON route that returns the dictionary, and a few lines of JavaScript that poll it every second. Make failures visible: an error in the dictionary, a red bar, never "done" when it wasn't (<a href="background.html#progress">the pattern</a>).</p>
 
 <h2 id="source"><span class="names">app/ingest/* · runner.PARSERS · ParsedMention</span>Read a new kind of source file</h2>
 <ol>
   <li>Write <code>app/ingest/newkind.py</code> with <code>parse(path)</code> yielding <code>ParsedMention</code>s (text, line, time if any, note if any).</li>
   <li>Give each an <code>occurrence_key</code> that doesn't depend on its position in the file: the text plus a duplicate number, like the note parsers. Position-based keys duplicate everything on re-import (<a href="history.html#B9">B9</a>).</li>
-  <li>Register it in <code>PARSERS</code> in <code>app/ingest/runner.py</code>, and add the kind to the Setup "add source" form.</li>
+  <li>Register it in <code>PARSERS</code> in <code>app/ingest/runner.py</code>, and add the kind to the "Add a new file" form in Settings.</li>
 </ol>
 
 <h2 id="kind"><span class="names">normalize_url · resolve/runner._dispatch · classify._MEDIA_KINDS</span>Support a new kind of link</h2>

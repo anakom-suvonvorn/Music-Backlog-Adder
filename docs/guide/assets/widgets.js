@@ -324,7 +324,7 @@
       ["age", "pick_age_bias", "Age slider", -1, 1, 0.05, "−1 = favour newer, 0 = off, +1 = favour older. Multiply model: at full, the favoured end is 900× the other. Old model: the share of picks that follow age."],
     ];
     const ctl = h("div", { class: "controls", style: "flex-direction:column;align-items:stretch;gap:8px" });
-    // Which model: the same choice as Preferences → "How Review picks the next item".
+    // Which model: the same choice as Settings → "How Review picks the next item".
     const modelBtns = [["multiply", "Multiply (new)"], ["tiers", "Send groups (old)"]].map(([m, label]) => {
       const b = h("button", { class: "btn", type: "button", onclick: () => { p.model = m; syncModel(); draw(); } }, label);
       b._m = m; return b;

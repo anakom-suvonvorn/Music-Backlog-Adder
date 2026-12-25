@@ -108,9 +108,9 @@
   <li>The page's JavaScript asks that route every second and redraws the bars, until "done".</li>
 </ol>
 <div class="tablewrap"><table><thead><tr><th>Job</th><th>Progress lives in</th><th>Asked at</th></tr></thead><tbody>
-  <tr><td>Refresh playlist caches (and verify adds)</td><td><code>workers._cache_progress</code></td><td><code>/setup/cache-progress</code></td></tr>
+  <tr><td>Refresh playlist caches (and verify adds)</td><td><code>workers._cache_progress</code></td><td><code>/settings/cache-progress</code></td></tr>
   <tr><td>Multi-song run</td><td><code>pipeline._PROGRESS</code> + the run's <code>progress_json</code></td><td><code>/multisong/progress</code></td></tr>
-  <tr><td>Re-process Instagram / re-match</td><td>module dicts in <code>app/web/routes/settings.py</code></td><td><code>/setup/ig-progress</code>, <code>/setup/match-progress</code></td></tr>
+  <tr><td>Re-process Instagram / re-match</td><td>module dicts in <code>app/web/routes/settings.py</code></td><td><code>/settings/ig-progress</code>, <code>/settings/match-progress</code></td></tr>
   <tr><td>Adding in review ("Adding 2 of 5")</td><td><code>review._OPS</code>, keyed by the form's <code>op_id</code></td><td><code>/review/op-progress</code></td></tr>
   <tr><td>Training</td><td>the training program's log file</td><td><code>/train/job-progress</code></td></tr>
 </tbody></table></div>
@@ -144,7 +144,7 @@
 </ul></div>
 <div class="check"><b>See it yourself</b><ul>
   <li><b>Logs</b>: <code>detector: screening link …</code> every 30 s; <code>resolve pass: …</code> after uploads.</li>
-  <li><b>Setup → Refresh playlist caches now</b>: the progress pattern in action.</li>
+  <li><b>Settings → Refresh playlist caches now</b>: the progress pattern in action.</li>
   <li><b>Train</b>: the screener's counts and the last training log.</li>
 </ul></div>
 
