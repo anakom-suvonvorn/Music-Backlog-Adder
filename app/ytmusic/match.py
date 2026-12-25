@@ -23,7 +23,7 @@ from datetime import timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models import LinkSong, Playlist, PlaylistTrackCache, Song, SongPlaylist, _now
+from app.db.models import Link, LinkSong, Playlist, PlaylistTrackCache, Song, SongPlaylist, _now
 from app.db.session import get_setting
 from app.resolve import fetch, reasons, record, sound
 from app.ytmusic import client, names, soundcheck, ytmusic_search
@@ -54,7 +54,8 @@ def search(title: str, artist: str | None) -> list[dict]:
 def pick(title: str, artist: str | None, results: list[dict], sound_path: str | None, opt: dict) -> dict:
     """Choose among the search results. No database in here, so the slow part can't hold it up.
     Returns {result | None, word, sound: lines_up|no|not_checked|none, others, points, parts, ...}."""
-    results = [{**r, "fits": names.fits(title, artist, r)} for r in results]
+    no = opt.get("blocked_videos") or ()
+    results = [{**r, "fits": names.fits(title, artist, r)} for r in results if r["videoId"] not in no]
     order = sorted(results, key=lambda r: not r["fits"])  # stable: the rest keeps YouTube Music's order
     best, item = None, None
     for r in order[:opt["try"]] if sound_path else ():
@@ -131,6 +132,9 @@ def match_song(s: Session, song: Song) -> str:
     status and video are read again from the database after the slow part."""
     if not song.ytmusic_video_id:
         link_id, opt, query, llm = _item(s, song), options(s), (song.title or "", song.artist), False
+        if link_id:
+            from app.resolve import again
+            opt["blocked_videos"] = again.blocked(s, link_id).videos
         kept = sound.path_for(link_id) if link_id else None
         # An "original" is another recording than the one playing: the sound would pick the remix.
         compare = (opt["on"] and kept is not None and kept.exists() and song.role != "original"
@@ -326,6 +330,7 @@ def match_pending(s: Session, limit: int = 10) -> dict[str, int]:
             or_(Song.match_retry_at.is_(None), Song.match_retry_at <= _now()),
         ).order_by(Song.id.desc()).limit(limit)
     ).all()
+    from app.resolve import again
     counts = {"matched": 0, "unmatched": 0, "waiting": 0, "gone": 0}
     for song in songs:
         how = match_song(s, song)
@@ -333,6 +338,10 @@ def match_pending(s: Session, limit: int = 10) -> dict[str, int]:
             # Not on YouTube Music: parked, so it isn't searched forever and doesn't show up
             # half-ready in Review. "Try the failed ones again" revives it.
             song.status = "unmatched"
+            s.flush()
+            link = s.get(Link, _item(s, song) or 0)
+            if link and not again.live(s, link.id):  # nothing left to show in Review: search by hand
+                link.fetch_status = "needs_manual"
         counts[how] += 1
         s.commit()  # release the write lock between songs (avoids web-request 500s)
     return counts

@@ -106,6 +106,7 @@ SECTIONS = (
         Group("What happens by itself", (
             Row("predict_several", "Notice several songs", "Every new item is checked right after its song is found. It takes a few seconds and only marks the item in Review.", "predict detect multi model check screen"),
             Row("ms_auto_run", "Find all of them by itself", "Runs the multi-song finder on marked items. A run takes a few minutes and keeps the processor busy. Off: you start it in Review with \"Find all songs\".", "automatic run multi finder flagged"),
+            Row("after_multiple", "When you reject a song because there are more", "The finder then looks for all of them, within the daily limit.", "reject multiple", (("run", "Look by itself"), ("ask", "Only when I press it")), when="ms_auto_run=true"),
             Row("ms_auto_daily_limit", "At most this many runs a day", "Each run can use one AI call.", "limit automatic"),
             Row("ms_screen_enabled", "Also check older items", "Goes through items from before the check existed, and all of them again after a new model.", "background check new videos screen"),
             Row("listen_rest_s", "Look for a second song after, in seconds", "When the found song leaves a part this long uncovered, the app listens there too.", "shazam uncovered", fine=True),
@@ -152,8 +153,13 @@ SECTIONS = (
     Section("review", "Review", "What Review shows you, and what comes next.", (
         Group("What it shows", (
             Row("already_in_behavior", "Songs already in a playlist", "", "duplicate hide", (("confirm", "Show, marked \"already in\""), ("skip", "Don't show"))),
+            Row("unsure_songs", "Songs marked \"Check this one\"", "Neither the name nor the sound fits. Hidden ones still show up when you filter for them.", "unsure low", (("mixed", "Mixed in"), ("hidden", "Hide until I ask"))),
             Row("skip_delay_mode", "Skip and Do later hide an item for", "", "snooze come back", (("items", "Items shown"), ("minutes", "Minutes"), ("off", "Off"))),
             Row("skip_delay_value", "How many", "Items shown, or minutes, before it can come back.", "skip snooze hide", when="skip_delay_mode=items|minutes"),
+        )),
+        Group("After you reject a song", (
+            Row("after_wrong", "When it was the wrong song", "It listens where it hasn't yet and compares other results. What you rejected is never offered for that item again.", "reject again retry redetect", (("look", "Keep looking by itself"), ("ask", "Only when I press \"Keep looking\""))),
+            Row("retry_batch", "\"Try the next\" in the Manual bin takes", "Items at a time, about a minute each.", "retry again"),
         )),
         Group("What comes next", (
             Row("pick_send_power", "How much sends count", "0 = not at all, 1 = sent 5 times is 5× as likely, 2 = 25×. Quick add's Want adds sends, so this sets its strength too.", "odds chance random times sent", step="0.1", when="pick_model=multiply"),

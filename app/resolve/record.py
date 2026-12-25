@@ -10,7 +10,7 @@ from app.db.models import ItemStep
 
 # Raise this when the way songs are found changes, so old and new results can be told apart.
 # 1 = everything before the record existed (those items have no version stored).
-FINDER_VERSION = 3
+FINDER_VERSION = 4
 
 
 def add(s: Session, link_id: int, step: str, result: str, reason: str | None = None, **data) -> None:
@@ -21,6 +21,6 @@ def add(s: Session, link_id: int, step: str, result: str, reason: str | None = N
 
 def steps(s: Session, link_id: int) -> list[dict]:
     """Everything done for an item, oldest first."""
-    return [{"step": r.step, "result": r.result, "reason": r.reason, "at": r.created_at,
+    return [{"step": r.step, "result": r.result, "reason": r.reason, "when": r.created_at,
              "version": r.finder_version, **(json.loads(r.data_json) if r.data_json else {})}
             for r in s.scalars(select(ItemStep).where(ItemStep.link_id == link_id).order_by(ItemStep.id))]

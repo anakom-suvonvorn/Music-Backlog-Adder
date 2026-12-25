@@ -96,6 +96,10 @@ DEFAULT_SETTINGS = {
     "listen_max": "10",                     # most 10 s pieces Shazam hears of one item (resolve/listen.py)
     "listen_gap_s": "15",                   # a stretch this long that wasn't heard yet gets another piece
     "listen_rest_s": "10",                  # a proven song leaves this much uncovered: listen for a second one
+    "after_wrong": "look",                  # look | ask: rejected as wrong -> keep looking by itself
+    "after_multiple": "run",                # run | ask: rejected as "several songs" -> the multi-song finder (needs ms_auto_run)
+    "retry_batch": "25",                    # Manual bin: how many "Try the next ..." takes
+    "unsure_songs": "mixed",                # mixed | hidden: "check this one" songs in Review
     "predict_several": "true",              # predict "several songs" for new items, also with the screener off
     "long_video_min": "30",                 # song-change prediction and sound download: at most this long
     "sound_check": "true",                  # compare the item's sound with the YouTube Music results

@@ -1,9 +1,9 @@
 """Resolution runner.
 
 For each pending link: classify -> dispatch to the right resolver -> persist
-songs + link_songs, update effort/exhaustion state. Drives escalating retry:
-re-running a needs_manual link attempts tiers above what was already tried, and
-only marks `manual_only` once the top tier (TIER_API) itself has failed.
+songs + link_songs. An item with a rejected song comes through here again when it's
+marked (`links.look_again`, see again.py): the record says what was tried, so it goes
+on from there.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from app.db.models import (
     Song,
 )
 from app.db.session import get_setting
-from app.resolve import classify, instagram, listen, reasons, record, sound, spotify, text, youtube
+from app.resolve import again, classify, instagram, listen, reasons, record, sound, spotify, text, youtube
 from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, WAITING, ResolveOutcome
 
 # When an item that failed is tried again by itself. After the last one it stays in Manual.
@@ -56,13 +56,15 @@ def _settle(s: Session, link: Link, outcome: ResolveOutcome) -> None:
             outcome.status = FAILED
         else:
             outcome.wait_s = _SHAZAM_WAIT_S[min(max(n, 1), len(_SHAZAM_WAIT_S)) - 1]
-    if outcome.status == WAITING:
+    if outcome.status == WAITING:  # nothing was decided yet
         link.retry_at = _now() + timedelta(seconds=outcome.wait_s or _WAIT_S)
     elif outcome.status == FAILED:
         link.fail_tries = (link.fail_tries or 0) + 1
         waits = () if outcome.reason in _NO_RETRY else _RETRY_GONE if outcome.reason == reasons.GONE else _RETRY_AFTER
         if link.fail_tries <= len(waits):
             link.retry_at = _now() + waits[link.fail_tries - 1]
+        else:
+            link.look_again = None  # given up: "Try again" in the Manual bin starts it anew
     else:
         link.fail_tries = None
 
@@ -72,9 +74,26 @@ def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
     read_label = get_setting(s, "read_labels", "true") == "true"
     hears = kind in ("yt_video", "yt_shorts", "ig_reel", "ig_post")
     opt = listen.options(s) if hears else None
+    no = again.blocked(s, link.id)
     # Spots where Shazam already answered "don't know it": never asked twice.
-    before = [st["at"] for st in record.steps(s, link.id)
-              if st["step"] == "shazam" and st["result"] == "none" and isinstance(st.get("at"), (int, float))] if hears else []
+    before = again.heard_before(record.steps(s, link.id), no) if hears else []
+    if opt:
+        opt.update(blocked=no, blocked_videos=no.videos)
+    if link.look_again and hears:
+        steps: list[dict] = []
+        kept = sound.path_for(link.id)
+        path = str(kept) if kept.exists() else None
+        try:
+            found = (again.other_version(s, link, link.look_again, path, opt, steps) if link.look_again in ("original", "version")
+                     else again.other_results(s, link, path, opt, steps))
+        except Exception as e:  # the search broke: that says nothing about the song
+            return ResolveOutcome(status=WAITING, tier_used=TIER_PURE, reason=reasons.of(e),
+                                  steps=[{"step": "others", "result": "failed", "reason": reasons.of(e)}])
+        if found or link.look_again != "look":
+            return ResolveOutcome(status=RESOLVED if found else NEEDS_MANUAL, tier_used=TIER_PURE, songs=[found] if found else [],
+                                  steps=steps, reason=None if found else reasons.NO_ANSWER)
+        for st in steps:
+            record.add(s, link.id, **st)
     if kind in ("yt_video", "yt_shorts"):
         return youtube.resolve(link.canonical_url, max_tier, kind=kind, link_id=link.id, read_label=read_label,
                                opt=opt, before=before, max_s=sound.long_video_s(s))
@@ -83,7 +102,7 @@ def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
         if (link.dedup_key or "").startswith("ytplaylist:"):
             return ResolveOutcome(status=NEEDS_MANUAL, tier_used=TIER_PURE,
                                   detail="youtube music playlist — expand later")
-        return youtube.resolve(link.canonical_url, max_tier)
+        return youtube.resolve(link.canonical_url, max_tier, kind=kind)
     if kind == "spotify":
         return spotify.resolve(link.canonical_url, max_tier)
     if kind in ("ig_reel", "ig_post"):
@@ -101,7 +120,8 @@ def resolve_link(s: Session, link: Link) -> str:
     # Idempotency guard: if this link already produced songs (a concurrent or earlier
     # pass got here first), do NOT resolve again — re-resolving is what creates the
     # duplicate detections. Queried fresh so it sees another pass's committed rows.
-    if s.scalar(select(LinkSong.id).where(LinkSong.link_id == link.id).limit(1)):
+    looking = link.look_again
+    if not looking and s.scalar(select(LinkSong.id).where(LinkSong.link_id == link.id).limit(1)):
         if link.fetch_status == "pending":
             link.fetch_status = "fetched"
         return "fetched"
@@ -111,9 +131,13 @@ def resolve_link(s: Session, link: Link) -> str:
         link.fetch_status = "not_music"
         return "not_music"
 
-    # Escalating retry: attempt tiers above what's already been tried.
-    max_tier = TIER_MAX
-    outcome = _dispatch(s, link, max_tier)
+    outcome = _dispatch(s, link, TIER_MAX)
+    if looking:
+        # That took a while: did the owner settle it meanwhile (restored, searched by hand, ignored)?
+        if s.scalar(select(Link.look_again).where(Link.id == link.id)) != looking:
+            s.rollback()
+            return "gone"
+        _only_new(s, link, outcome)
 
     link.max_effort_tried = max(link.max_effort_tried, outcome.tier_used)
     if outcome.metadata:
@@ -121,11 +145,15 @@ def resolve_link(s: Session, link: Link) -> str:
     _settle(s, link, outcome)
 
     if outcome.status == WAITING:
-        link.fetch_status = "pending"
+        if not looking:
+            link.fetch_status = "pending"
         return "waiting"
 
     if outcome.status == RESOLVED and outcome.songs:
-        link.fetch_status = "fetched"
+        link.fetch_status, link.look_again = "fetched", None
+        word = next((st["word"] for st in outcome.steps if st["step"] == "sure"), None)
+        if looking in ("original", "version"):
+            again.bring_back_if_both(s, link)
         for cand in outcome.songs:
             song = Song(
                 title=cand.title,
@@ -134,6 +162,7 @@ def resolve_link(s: Session, link: Link) -> str:
                 context=cand.context,
                 confidence=cand.confidence,
                 resolution_method=cand.method,
+                heard=word if word in ("twice", "once") else None,
                 status="resolved",
                 max_effort_tried=outcome.tier_used,
                 mention_count=link.times_mentioned,
@@ -184,11 +213,23 @@ def resolve_link(s: Session, link: Link) -> str:
             link.stop_reason = None
             return "fetched"
 
-    # NEEDS_MANUAL: retryable unless the top tier itself was attempted.
-    link.fetch_status = "needs_manual"
-    if link.max_effort_tried >= TIER_MAX:
-        link.resolution_exhausted = True
+    link.fetch_status, link.look_again = "needs_manual", None
     return "needs_manual"
+
+
+def _only_new(s: Session, link: Link, outcome: ResolveOutcome) -> None:
+    """Looking again must bring something new: nothing that's ruled out, nothing the item already has.
+    A typed text keeps its name (the text IS the search), its next result differs instead."""
+    from app.ytmusic import names
+    if outcome.status != RESOLVED or link.look_again in ("original", "version"):
+        return
+    no = again.blocked(s, link.id)
+    have = [t for t, in s.execute(select(Song.title).join(LinkSong, LinkSong.song_id == Song.id)
+                                  .where(LinkSong.link_id == link.id, Song.status != "rejected"))]
+    outcome.songs = [c for c in outcome.songs if ((c.pick or {}).get("result") or {}).get("videoId") not in (no.videos or {0})
+                     and (link.kind in ("text", "spotify") or not (no(c.title, c.artist) or any(names.near(c.title, t) for t in have)))]
+    if not outcome.songs:
+        outcome.status, outcome.reason = NEEDS_MANUAL, reasons.NO_ANSWER
 
 
 PASS_S = 60  # listening takes up to a minute per item, and a pass blocks the buttons that wait for it
@@ -210,21 +251,14 @@ def _several(s: Session, link: Link) -> None:
         s.rollback()
 
 
-def resolve_pending(s: Session, limit: int = 200, *, include_retryable: bool = False,
-                    pass_s: float | None = PASS_S) -> dict[str, int]:
-    """Resolve up to `limit` links. By default fresh (pending) links and failed ones whose time to be
-    tried again has come (items from before 2026-12-24 have no such time, so they stay put);
-    set include_retryable to also re-attempt non-exhausted needs_manual links
-    (the 'run bin at higher effort' action)."""
+def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS_S) -> dict[str, int]:
+    """Resolve up to `limit` links: pending ones, items to look at again, and failed ones whose time to be
+    tried again has come (items from before 2026-12-24 have no such time, so they stay put). New items go
+    first, so a big "try again" never keeps something just sent waiting."""
     due = Link.retry_at <= _now()
-    q = select(Link).where(or_((Link.fetch_status == "pending") & or_(Link.retry_at.is_(None), due),
-                               (Link.fetch_status == "failed") & due))
-    if include_retryable:
-        q = select(Link).where(
-            Link.fetch_status.in_(["pending", "needs_manual", "failed"]),
-            Link.resolution_exhausted.is_(False),
-        )
-    links = s.scalars(q.order_by(Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
+    todo = or_(Link.fetch_status == "pending", Link.look_again.in_(("look", "original", "version")))
+    q = select(Link).where(or_(todo & or_(Link.retry_at.is_(None), due), (Link.fetch_status == "failed") & due))
+    links = s.scalars(q.order_by(Link.max_effort_tried >= 0, Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
     began = time.time()
     if links:
         from app.logsetup import log

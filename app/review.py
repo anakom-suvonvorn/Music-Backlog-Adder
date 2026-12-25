@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from app import suggest
+from app import sure, suggest
 from app.db.session import get_setting
 from app.db.models import (
     AddHistory,
@@ -244,9 +244,9 @@ def add_song_to_playlists(
             sp.added_at = _now()
         else:
             s.add(SongPlaylist(song_id=song_id, playlist_id=pid, status=status,
-                               confidence=song.confidence, added_at=_now()))
+                               confidence=sure.number(s, song), added_at=_now()))
         s.add(AddHistory(song_id=song_id, playlist_id=pid, mode=mode,
-                         confidence=song.confidence, action="added"))
+                         confidence=sure.number(s, song), action="added"))
         suggest.record_decision(s, song, pid, added=True)
         added.append(pid)
         # It IS on YouTube now, so record that immediately: a later failure or crash must
@@ -340,9 +340,9 @@ def like_song(s: Session, song_id: int) -> dict:
         sp.added_at = _now()
     else:
         s.add(SongPlaylist(song_id=song_id, playlist_id=lm.id, status="added",
-                           confidence=song.confidence, added_at=_now()))
+                           confidence=sure.number(s, song), added_at=_now()))
     s.add(AddHistory(song_id=song_id, playlist_id=lm.id, mode="like",
-                     confidence=song.confidence, action="added"))
+                     confidence=sure.number(s, song), action="added"))
     s.flush()
     _flag_added_twins(s, song, [lm.id])  # other copies of this track now read "already liked"
     s.commit()
@@ -544,7 +544,7 @@ def _add_manual_songs(s: Session, link: Link, form, out: dict, op: str | None = 
             collect_add(s, out, song, add_song_to_playlists(s, song.id, pls, op=op))
         created += 1
     if created:
-        link.fetch_status = "fetched"  # so a manual-bin item leaves the bin once resolved
+        link.fetch_status, link.look_again = "fetched", None  # so a manual-bin item leaves the bin once resolved
 
 
 def manual_replace(s: Session, link_id: int, video_id: str | None,
@@ -564,7 +564,7 @@ def manual_replace(s: Session, link_id: int, video_id: str | None,
     s.add(song)
     s.flush()
     s.add(LinkSong(link_id=link.id, song_id=song.id))
-    link.fetch_status = "fetched"
+    link.fetch_status, link.look_again = "fetched", None
     if video_id:
         from app.ytmusic import match
         try:
@@ -590,7 +590,7 @@ def manual_add(s: Session, link_id: int, video_id: str | None,
     s.add(song)
     s.flush()
     s.add(LinkSong(link_id=link.id, song_id=song.id))
-    link.fetch_status = "fetched"
+    link.fetch_status, link.look_again = "fetched", None
     if video_id:
         from app.ytmusic import match
         try:
@@ -784,6 +784,9 @@ def restore_song(s: Session, song_id: int) -> dict:
     if not song:
         return {"ok": False}
     song.status = "resolved"
+    from app.resolve import again
+    for link in s.scalars(select(Link).join(LinkSong, LinkSong.link_id == Link.id).where(LinkSong.song_id == song_id)):
+        again.stop(link)  # the search for a replacement ends, and the item is back in Review
     return {"ok": True}
 
 
@@ -803,7 +806,7 @@ def ignore_link(s: Session, link_id: int) -> dict:
     link = s.get(Link, link_id)
     if not link:
         return {"ok": False}
-    link.fetch_status = "ignored"
+    link.fetch_status, link.look_again = "ignored", None
     return {"ok": True}
 
 

@@ -72,6 +72,9 @@ _MIGRATIONS = [
     "ALTER TABLE songs ADD COLUMN match_word VARCHAR(16)",
     "ALTER TABLE songs ADD COLUMN match_json TEXT",
     "ALTER TABLE songs ADD COLUMN match_retry_at DATETIME",
+    "ALTER TABLE songs ADD COLUMN heard VARCHAR(8)",
+    "ALTER TABLE links ADD COLUMN look_again VARCHAR(16)",
+    "ALTER TABLE rejection_tags ADD COLUMN means VARCHAR(16)",
 ]
 
 
@@ -93,6 +96,7 @@ def init_db() -> None:
         _seed_settings(s)
         _seed_sources(s)
         _backfill_norm_keys(s)
+        _give_tags_meaning(s)
 
 
 def _backfill_norm_keys(s: Session) -> None:
@@ -108,6 +112,19 @@ def _backfill_norm_keys(s: Session) -> None:
     rows = s.scalars(q).all()
     for r in rows:
         r.norm_key = norm_key_for(r.title, r.artist)
+
+
+def _give_tags_meaning(s: Session) -> None:
+    """Tags from before they carried a meaning get it by name, once ("" = the owner chose "nothing").
+    A brand-new install starts with those tags, so rejecting leads somewhere from the first day."""
+    from app.db.models import Link, RejectionTag
+    from app.resolve.why import KNOWN
+    tags = s.scalars(select(RejectionTag)).all()
+    if not tags and not s.scalar(select(Link.id).limit(1)):
+        s.add_all(RejectionTag(name=name, means=means) for name, means in KNOWN.items())
+    for tag in tags:
+        if tag.means is None:
+            tag.means = KNOWN.get(tag.name.strip().lower(), "")
 
 
 def _seed_settings(s: Session) -> None:

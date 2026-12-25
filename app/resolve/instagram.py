@@ -6,7 +6,7 @@ Default `FingerprintCaptionStrategy`:
   1. yt-dlp (with cookies) downloads the reel's audio + metadata.
   2. The label's song compared by sound, else Shazam in up to 10 places (`listen.py`).
   3. else the label, if there is one.
-  4. else parse the caption for an explicit "Song - Artist" mention (low confidence).
+  4. else a "Song - Artist" line in the caption, only if it lines up by sound.
   5. else -> needs_manual (caption kept for the review screen).
 
 Uses tier 1 (fingerprint). Failures stay retryable at tier 2 (LLM on the caption,
@@ -129,32 +129,42 @@ class FingerprintCaptionStrategy:
                 steps.append({"step": "sound", "result": "ok"})
         caption = meta.get("caption") or ""
 
+        no = (opt or {}).get("blocked")
+        if label and no and no(label["title"], label.get("artist")):
+            label = None
         guesses = [SongCandidate(title=label["title"], artist=label.get("artist"), method="label")] if label else []
         try:
-            found, also = listen.find(audio, opt or listen.DEFAULTS, steps, guesses, before) if audio else (None, None)
-        except listen.ShazamSilent as e:
-            return end(WAITING, e.args[0], tier_used=TIER_PURE, metadata=meta, detail=e.args[1])
+            try:
+                found, also = listen.find(audio, opt or listen.DEFAULTS, steps, guesses, before) if audio else (None, None)
+            except listen.ShazamSilent as e:
+                return end(WAITING, e.args[0], tier_used=TIER_PURE, metadata=meta, detail=e.args[1])
+            if found:
+                if also:
+                    meta["also_heard"] = also
+                found.evidence = caption[:80] or meta.get("uploader")
+                return end(RESOLVED, tier_used=TIER_LOCAL, songs=[found], metadata=meta, detail="identified by sound")
+
+            if label:
+                return by_label(label, meta, guesses[0].pick if guesses else None)
+
+            # A caption only suggests a song: believed as it was, it was wrong nearly as often as right (14 to 11).
+            cap_song = parse_caption_song(caption)
+            cand = SongCandidate(title=cap_song, confidence=0.95, method="ig_caption", evidence=cap_song) if cap_song else None
+            if cand and audio:
+                listen.look_up(cand, audio, opt or listen.DEFAULTS, steps)
+            good = bool(cand) and listen.proven(cand)
+            steps.append({"step": "caption", "result": "song" if good else "none", "title": cap_song,
+                          "why": "doesn't line up" if cand and not good else None})
+            if good:
+                found = cand.pick["found"]
+                cand.title, cand.artist = found["title"], found["artist"]
+                return end(RESOLVED, tier_used=TIER_LOCAL, songs=[cand], metadata=meta, detail="caption, proven by sound")
+
+            # Nothing automatic — manual review with the reel + caption.
+            return end(NEEDS_MANUAL, reasons.NO_ANSWER if audio else reasons.NO_VIDEO, tier_used=TIER_LOCAL,
+                       metadata=meta, detail="no fingerprint/caption match")
         finally:
             ig_fetch.cleanup(tmp)
-        if found:
-            if also:
-                meta["also_heard"] = also
-            found.evidence = caption[:80] or meta.get("uploader")
-            return end(RESOLVED, tier_used=TIER_LOCAL, songs=[found], metadata=meta, detail="identified by sound")
-
-        if label:
-            return by_label(label, meta, guesses[0].pick if guesses else None)
-
-        cap_song = parse_caption_song(caption)
-        steps.append({"step": "caption", "result": "song" if cap_song else "none", "title": cap_song})
-        if cap_song:
-            cand = SongCandidate(title=cap_song, confidence=0.4, method="ig_caption",
-                                 evidence=cap_song)
-            return end(RESOLVED, tier_used=TIER_LOCAL, songs=[cand], metadata=meta, detail="guessed from caption")
-
-        # Nothing automatic — manual review with the reel + caption.
-        return end(NEEDS_MANUAL, reasons.NO_ANSWER if audio else reasons.NO_VIDEO, tier_used=TIER_LOCAL,
-                   metadata=meta, detail="no fingerprint/caption match")
 
 
 class ManualStrategy:

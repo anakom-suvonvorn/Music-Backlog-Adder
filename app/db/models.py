@@ -119,6 +119,7 @@ class Link(Base):
     stop_reason: Mapped[str | None] = mapped_column(String(32))  # resolve/reasons.py code
     retry_at: Mapped[datetime | None] = mapped_column(DateTime)  # tried again by itself from then on
     fail_tries: Mapped[int | None] = mapped_column(Integer)  # failures that were the item's own
+    look_again: Mapped[str | None] = mapped_column(String(16))  # look|original|version|multi (resolve/again.py)
 
     mentions: Mapped[list[RawMention]] = relationship(back_populates="link")
     link_songs: Mapped[list["LinkSong"]] = relationship(back_populates="link")
@@ -161,6 +162,7 @@ class Song(Base):
 
     # How sure the YouTube Music pick is (ytmusic/match.py): proven|name_fits|check|picked, None = before that
     # existed. The rest (points, which parts of the item it covers, the other results) is in match_json.
+    heard: Mapped[str | None] = mapped_column(String(8))  # twice|once: how Shazam's answer held up (listen.py)
     match_word: Mapped[str | None] = mapped_column(String(16))
     match_json: Mapped[str | None] = mapped_column(Text)
     match_retry_at: Mapped[datetime | None] = mapped_column(DateTime)  # the search broke: not before this
@@ -306,6 +308,7 @@ class RejectionTag(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(64))
+    means: Mapped[str | None] = mapped_column(String(16))  # resolve/why.py: what it leads to
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 

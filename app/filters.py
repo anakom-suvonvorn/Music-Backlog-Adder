@@ -31,6 +31,7 @@ from app.db.models import (
     SongPlaylist,
     SourceFile,
 )
+from app import sure
 from app.picker import _DECIDED, _pending_song_exists_for_link
 from app.resolve import reasons
 
@@ -93,7 +94,7 @@ def _match():
 
 
 def _heard():
-    return _q(ItemStep.link_id, func.json_extract(ItemStep.data_json, "$.word")).where(ItemStep.step == "sure")
+    return _songs(sure.WORD).where(Song.status != "rejected", sure.WORD.is_not(None))
 
 
 def _several():
@@ -150,8 +151,8 @@ FILTERS = (
            lambda s: [(str(i), n) for i, n in s.execute(select(ItemTag.id, ItemTag.name).order_by(ItemTag.name))]),
     Filter("resolution_method", "Found by", lambda: _songs(Song.resolution_method), _method_options),
     Filter("match", "YouTube Music match", _match, MATCH, "Is the song on YouTube Music the same one as in the item?"),
-    Filter("heard", "How sure", _heard, {"proven": "Proven by sound", "twice": "Heard twice", "once": "Heard once"},
-           "How the finder made sure of the song. Only for items found since 25 December 2026."),
+    Filter("heard", "How sure", _heard, {**{w: text for w, (text, _) in sure.WORDS.items()}, sure.OLD: "Old finder, no number"},
+           "The word Review shows next to a song."),
     Filter("several", "Several songs", _several,
            {"todo": "Marked, finder hasn't run", "also": "A second song was heard", "ran": "Finder has run", "songs": "Has 2 or more songs"}),
     Filter("label", "Song label", _label, {"yes": "Has one", "no": "Has none", "unread": "Not read yet"},

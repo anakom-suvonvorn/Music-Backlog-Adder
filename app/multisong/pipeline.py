@@ -467,9 +467,11 @@ def _add_new_songs(s: Session, link: Link, songs: list[dict]) -> int:
     have_titles = {(ls.song.title or "").strip().lower() for ls in link.link_songs
                    if ls.song.status == "resolved"}
     created = 0
+    from app.resolve import again
+    no = again.blocked(s, link.id)
     for sd in songs:
         title = (sd.get("title") or "").strip()
-        if not title or title.lower() in have_titles:
+        if not title or title.lower() in have_titles or no(title, sd.get("artist")):
             continue
         have_titles.add(title.lower())
         song = Song(title=title, artist=(sd.get("artist") or None),
@@ -510,9 +512,11 @@ def _persist_songs(s: Session, link: Link, songs: list[dict]) -> int:
 
     created = 0
     seen = set()
+    from app.resolve import again
+    no = again.blocked(s, link.id)  # songs the owner said are wrong here
     for sd in songs:
         title = (sd.get("title") or "").strip()
-        if not title or title.lower() in seen:
+        if not title or title.lower() in seen or no(title, sd.get("artist")):
             continue
         seen.add(title.lower())
         song = Song(title=title, artist=(sd.get("artist") or None),
@@ -529,4 +533,6 @@ def _persist_songs(s: Session, link: Link, songs: list[dict]) -> int:
         created += 1
     if created:
         link.fetch_status = "fetched"
+    elif not again.live(s, link.id):
+        link.fetch_status = "needs_manual"  # else it would be nowhere: no song in Review, none rejected
     return created

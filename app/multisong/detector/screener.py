@@ -18,6 +18,7 @@ from app.db.session import get_session, get_setting
 from app.logsetup import log as _log
 from app.multisong import pipeline
 from app.multisong.detector import model, service
+from app.resolve import record
 from app.picker import _DECIDED, _pending_song_exists_for_link
 
 _stop = threading.Event()
@@ -75,8 +76,18 @@ def _auto_run_next(s) -> bool:
     since = datetime.now(timezone.utc) - timedelta(days=1)
     used = s.scalar(select(func.count()).select_from(DetectorScore)
                     .where(DetectorScore.auto_at >= since)) or 0
+    used += s.scalar(select(func.count()).select_from(ItemStep)
+                     .where(ItemStep.step == "multi_auto", ItemStep.created_at >= since)) or 0
     if used >= cap:
         return False
+    # Rejected with "there are more songs in it" (resolve/again.py): the owner said so, no guessing.
+    said = s.scalar(select(Link).where(Link.look_again == "multi").order_by(Link.id.desc()).limit(1))
+    if said:
+        said.look_again = None
+        record.add(s, said.id, "multi_auto", "ok")
+        s.commit()
+        pipeline.start(said.id)
+        return True
     row = None
     if _setting_on(s, "ms_auto_run_marked", "true"):
         # Videos the owner marked as multiple songs on "Where is each song?" and never ran: their

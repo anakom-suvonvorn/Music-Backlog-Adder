@@ -41,19 +41,24 @@ def resolve(canonical_url: str, max_tier: int, kind: str = "yt_video", link_id: 
                               steps=[{"step": "chapters", "result": "none"}])
 
     steps: list[dict] = []
-    if (channel or "").endswith(" - Topic"):  # YouTube's own upload of the song: nothing to search
-        cand = SongCandidate(title=title, artist=channel.removesuffix(" - Topic"), confidence=0.95, method="oembed", evidence=title)
+    if (channel or "").endswith(" - Topic") or kind == "yt_music":  # the song itself: nothing to search
+        cand = SongCandidate(title=title, artist=(channel or "").removesuffix(" - Topic") or None, confidence=0.95, method="oembed", evidence=title)
         if vid := labels.short_id(canonical_url):
             cand.pick = {"result": {"videoId": vid, "title": title, "artist": cand.artist}, "word": "proven",
                          "sound": "same_video", "found": {"title": title, "artist": cand.artist}, "others": []}
         return ResolveOutcome(status=RESOLVED, tier_used=TIER_PURE, songs=[cand], metadata=meta,
-                              steps=[{"step": "title", "result": "song", "title": title, "why": "official upload"}])
+                              steps=[{"step": "title", "result": "song", "title": title, "why": "the video is the song"}])
 
     is_short = "/shorts/" in canonical_url or kind == "yt_shorts"
     label = _short_label(canonical_url, meta, steps) if is_short and read_label else None
     artist, song, conf = parse.parse_artist_title(title, channel)
     by_title = SongCandidate(title=song, artist=artist, confidence=conf, method="oembed", evidence=title) if song else None
 
+    no = (opt or {}).get("blocked")
+    if label and no and no(label.title, label.artist):
+        label = None
+    if by_title and no and no(by_title.title, by_title.artist):
+        by_title = None
     path = None
     if link_id is not None:
         path, why = _sound(canonical_url, link_id, max_s, steps)

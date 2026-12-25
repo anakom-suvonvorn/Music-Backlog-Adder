@@ -29,10 +29,6 @@ def run_one_pass(batch: int = 50) -> dict:
     try:
         with get_session() as s:
             counts = resolve_pending(s, limit=batch)
-        # Create 'original' siblings for detected remixes/covers so review shows both.
-        from app.resolve import variants
-        with get_session() as s:
-            variants.expand_originals(s, limit=batch)
         match_counts = {}
         if client.is_configured():
             try:

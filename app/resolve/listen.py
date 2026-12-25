@@ -77,8 +77,12 @@ class _Ears:
             got = ig_fetch.hear(piece) if os.path.exists(piece) else {"status": "none", "error": "couldn't cut a piece"}
         finally:
             ig_fetch.cleanup(piece)
-        self.steps.append({"step": "shazam", "result": got["status"], "at": start, "why": why,
+        no = self.opt.get("blocked")
+        out = bool(no) and got["status"] == "song" and no(got["title"], got.get("artist"))
+        self.steps.append({"step": "shazam", "result": "blocked" if out else got["status"], "at": start, "why": why,
                            **{k: v for k, v in got.items() if k != "status"}})
+        if out:  # the owner said this song is wrong here: as good as hearing nothing
+            got = {"status": "none"}
         if got["status"] != "failed":
             self.heard.append(start)
         return got
