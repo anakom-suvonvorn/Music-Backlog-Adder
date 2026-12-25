@@ -30,3 +30,10 @@ Today: Explore has state, kind, status, found by, source, times, dates, search, 
 
 ## Order
 A, then B with C, then step 5 of `PLAN_SINGLE_SONG_REWORK.md`.
+
+## How C is built (decided while surveying, 2026-12-25)
+- `app/settings_page.py`: SECTIONS > groups > rows (key, name, hint, extra search words, control labels, `fine`). Number limits and on/off come from `settings_spec.SPEC`. Every SPEC key must be placed exactly once or be in `ELSEWHERE`, or the app refuses to start.
+- `templates/settings.html` draws it; hand-made parts are blocks in `templates/_settings/*.html` (ytm, instagram, ai, files, playlists, copies, tries, matching, caption, passes, look, app).
+- `/settings` is the page; every `/setup/...` and `/preferences/...` address becomes `/settings/...`; GET `/setup` and `/preferences` forward. Old #tabs keep working (ytm -> connections, sources -> files, multisong -> several).
+- `pages/settings.js` = old setup.js + preferences.js + search (filters rows over all sections; "/" focuses, Esc clears).
+- After building: replace "Setup"/"Preferences" in texts, guide, README, CLAUDE.md, memory `feedback-restart-button`; delete setup.html, preferences.html, their js; `scripts/build_guide_data.py:220` reads setup.html.
