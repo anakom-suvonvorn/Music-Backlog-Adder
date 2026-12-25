@@ -30,7 +30,7 @@ from app.resolve.runner import resolve_pending
 from app.ytmusic import client
 from app.db.models import tier_label  # noqa: E402
 from app.web.nav import kind_label, ui_frame  # noqa: E402
-from app import item_dates, review_pool  # noqa: E402
+from app import filters, item_dates, review_pool  # noqa: E402
 from fastapi import APIRouter
 from app import config as _config_static
 from app.web.routes.shared import TEMPLATES, _inline, _review_url, _with_params  # noqa: F401
@@ -62,7 +62,7 @@ def review_page(request: Request, link_id: int | None = None, force: int = 0,
             if link is not None and link.fetch_status != "fetched":
                 force = 1
         ctx = {"pool": pool, "pool_q": pool_q, "pool_label": review_pool.describe(s, pool),
-               "everything": review_pool.is_everything(pool), "choose": bool(choose),
+               "everything": review_pool.is_everything(pool), "WHERE": filters.STATES, "choose": bool(choose),
                "chooser": _chooser_data(s, pool)}
         if link is None:
             return TEMPLATES.TemplateResponse(request, "review_empty.html", ctx)
@@ -91,11 +91,11 @@ def review_page(request: Request, link_id: int | None = None, force: int = 0,
 
 
 def _chooser_data(s, pool: dict) -> dict:
-    """What "Choose what to review" offers: sources, item tags (with use counts), the age lean."""
+    """What "Choose what to review" offers: every filter (filters.py), the age lean. The
+    counts per choice come with the first /review/pool-count, when it's opened."""
     tags = review.list_tags(s, "item")
     uses = review.tag_use_counts(s, "item")
-    return {"sources": s.scalars(select(SourceFile).order_by(SourceFile.id)).all(),
-            "tags": [(t, uses.get(t.id, 0)) for t in tags],
+    return {"ticks": filters.view(s, pool, skip=("bin",)),
             "tags_js": [{"id": t.id, "name": t.name, "n": uses.get(t.id, 0), "d": t.description or ""} for t in tags],
             "age_bias": float(get_setting(s, "pick_age_bias", "0") or 0),
             "count": review_pool.count(s, pool)}
@@ -107,7 +107,7 @@ def review_pool_count(request: Request):
     from fastapi.responses import JSONResponse
     pool = review_pool.parse(request.query_params)
     with get_session() as s:
-        return JSONResponse({"count": review_pool.count(s, pool), "query": review_pool.query(pool),
+        return JSONResponse({"count": review_pool.count(s, pool), "query": review_pool.query(pool), "counts": review_pool.counts(s, pool),
                              "label": review_pool.describe(s, pool)})
 
 

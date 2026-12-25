@@ -9,11 +9,9 @@ Snooze is transient state, not a setting, so it's excluded here.
 """
 from __future__ import annotations
 
-import re
-
 from collections import Counter, defaultdict
 
-from sqlalchemy import and_, exists, func, not_, or_, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -26,7 +24,7 @@ from app.db.models import (
     SongPlaylist,
     SourceFile,
 )
-from app import item_dates
+from app import filters, item_dates
 from app.db.session import get_setting
 from app.picker import _DECIDED, _DECIDED_SKIP, _pending_song_exists_for_link
 
@@ -39,120 +37,6 @@ def _fnum(val, default: float) -> float:
 # Explore results are capped (sorted by send count) so the page stays light; the
 # match COUNT is always exact.
 _EXPLORE_CAP = 300
-
-# Explore's "where is this item at" filter. Opening the dashboard defaults to `todo`, so
-# it isn't mostly a list of things already dealt with.
-DEFAULT_STATE = "todo"
-EXPLORE_STATES = [
-    ("todo", "Still to do (review + manual)"),
-    ("reviewable", "In the review queue"),
-    ("manual", "Needs manual (no song found)"),
-    ("added", "Added to a playlist / liked"),
-    ("done", "Decided (nothing left to review)"),
-    ("rejected", "Has a rejected detection"),
-    ("all", "All items"),
-]
-
-
-def _state_condition(state: str, decided: tuple[str, ...]):
-    """SQL condition for one EXPLORE_STATES value. `reviewable` is the picker's own pool
-    query (minus transient snooze), so it can't disagree with what review actually serves."""
-    reviewable = and_(Link.fetch_status == "fetched",
-                      exists(_pending_song_exists_for_link(decided)))
-    manual = Link.fetch_status.in_(("needs_manual", "failed"))
-    if state == "reviewable":
-        return reviewable
-    if state == "manual":
-        return manual
-    if state == "todo":
-        return or_(reviewable, manual)
-    if state == "added":
-        return Link.id.in_(
-            select(LinkSong.link_id)
-            .join(SongPlaylist, SongPlaylist.song_id == LinkSong.song_id)
-            .where(SongPlaylist.status.in_(("added", "auto_added"))))
-    if state == "done":
-        return and_(Link.fetch_status == "fetched", not_(reviewable))
-    if state == "rejected":
-        return Link.id.in_(
-            select(LinkSong.link_id).join(Song, Song.id == LinkSong.song_id)
-            .where(Song.status == "rejected"))
-    return None  # "all"
-
-
-_ITEM_NO = re.compile(r"#(\d+)")
-
-
-def item_numbers(q: str | None) -> list[int]:
-    """The item numbers in a search made only of them ("#580", "#580 #612"; the number every item
-    shows, _ui/item.html item_no), else []. Plain words and numbers stay a text search."""
-    q = (q or "").strip()
-    if not q or _ITEM_NO.sub("", q).replace(",", "").strip():
-        return []
-    return [int(n) for n in _ITEM_NO.findall(q)]
-
-
-def _filter_conditions(f: dict, decided: tuple[str, ...] = _DECIDED) -> list:
-    """Build the WHERE clauses for the Explore filter, reusable across queries.
-
-    Text search (`q`) spans every text surface of an item: the link's text_key
-    (plain-text items), canonical_url, the raw metadata_json blob (video
-    title/caption/uploader/channel/description — whatever the resolver stored),
-    the user note, AND the resolved song fields (title/artist/album/context).
-    """
-    ids = item_numbers(f.get("q"))
-    if ids:  # "#580": exactly those items, whatever the other filters say
-        return [Link.id.in_(ids)]
-    conds: list = []
-    state_cond = _state_condition(f.get("state") or DEFAULT_STATE, decided)
-    if state_cond is not None:
-        conds.append(state_cond)
-    if f.get("kind"):
-        conds.append(Link.kind == f["kind"])
-    if f.get("status"):
-        conds.append(Link.fetch_status == f["status"])
-    if f.get("min_sends") is not None:
-        conds.append(Link.times_mentioned >= int(f["min_sends"]))
-    if f.get("max_sends") is not None:
-        conds.append(Link.times_mentioned <= int(f["max_sends"]))
-    if f.get("date_from") or f.get("date_to"):
-        # Inclusive whole days on the item's first-seen date (local time, sortable strings).
-        fs = item_dates.first_seen_query().subquery()
-        dated = select(fs.c.link_id)
-        if f.get("date_from"):
-            dated = dated.where(fs.c.first_seen >= f["date_from"])
-        if f.get("date_to"):
-            dated = dated.where(fs.c.first_seen < _next_day(f["date_to"]))
-        conds.append(Link.id.in_(dated))
-    if f.get("source_id"):
-        conds.append(Link.id.in_(
-            select(RawMention.link_id).where(RawMention.source_file_id == int(f["source_id"]))))
-    if f.get("resolution_method"):
-        conds.append(Link.id.in_(
-            select(LinkSong.link_id).join(Song, Song.id == LinkSong.song_id)
-            .where(Song.resolution_method == f["resolution_method"])))
-    q = (f.get("q") or "").strip()
-    if q:
-        like = f"%{q}%"
-        song_hit = (
-            select(LinkSong.link_id).join(Song, Song.id == LinkSong.song_id)
-            .where(or_(Song.title.ilike(like), Song.artist.ilike(like),
-                       Song.album.ilike(like), Song.context.ilike(like)))
-        )
-        conds.append(or_(
-            Link.text_key.ilike(like),
-            Link.canonical_url.ilike(like),
-            Link.metadata_json.ilike(like),
-            Link.user_note.ilike(like),
-            Link.id.in_(song_hit),
-        ))
-    return conds
-
-
-def _next_day(day: str) -> str:
-    from datetime import date, timedelta
-    return (date.fromisoformat(day) + timedelta(days=1)).isoformat()
-
 
 EXPLORE_SORTS = [("sends", "most sent"), ("least", "least sent"), ("newest", "newest first"), ("oldest", "oldest first")]
 
@@ -167,18 +51,16 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
     the number is truthful, not a renormalized subset figure.
     """
     behavior = get_setting(s, "already_in_behavior", "confirm") or "confirm"
-    conds = _filter_conditions(f, _DECIDED_SKIP if behavior == "skip" else _DECIDED)
-    state = f.get("state") or DEFAULT_STATE
+    decided = _DECIDED_SKIP if behavior == "skip" else _DECIDED
+    conds = filters.conditions(f, decided)
     # "active" = narrowed beyond what a fresh page shows (drives Clear + the breakdown).
     sort = f.get("sort") or "sends"
-    active = state != DEFAULT_STATE or sort != "sends" or any(
-        f.get(k) not in (None, "") for k in
-        ("q", "kind", "status", "resolution_method", "source_id", "min_sends", "max_sends",
-         "date_from", "date_to"))
+    active = f["state"] != filters.DEFAULT_STATE or sort != "sends" or filters.is_set(f, skip=("state",))
 
     total = s.scalar(select(func.count()).select_from(Link).where(*conds))
     # How many of the matches Review can still show (the "Review the N still waiting" button).
-    waiting = sum(1 for lid in s.scalars(select(Link.id).where(*conds)) if lid in chance_by_link)
+    from app import review_pool
+    waiting = len(review_pool.candidates(s, review_pool.from_filters(f), include_snoozed=True))
     fs = item_dates.first_seen_query().subquery()
     order = {
         "newest": (fs.c.first_seen.is_(None), fs.c.first_seen.desc(), Link.id.desc()),
@@ -196,9 +78,10 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
     # Per-shown-link: a representative song label + how it resolved (first song wins).
     title_map: dict[int, str] = {}
     method_map: dict[int, str] = {}
+    match_map: dict[int, str] = {}
     if ids:
-        for lid, title, artist, method in s.execute(
-            select(LinkSong.link_id, Song.title, Song.artist, Song.resolution_method)
+        for lid, title, artist, method, word in s.execute(
+            select(LinkSong.link_id, Song.title, Song.artist, Song.resolution_method, Song.match_word)
             .join(Song, Song.id == LinkSong.song_id)
             .where(LinkSong.link_id.in_(ids))
         ).all():
@@ -208,6 +91,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
                     lbl += f" — {artist.strip()}"
                 title_map[lid] = lbl
                 method_map[lid] = method or "—"
+                match_map[lid] = filters.MATCH.get(word or "", "")
 
     # Per-shown-link: the distinct source names it came from.
     src_map: dict[int, list[str]] = defaultdict(list)
@@ -244,7 +128,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
             "own": lk.id not in title_map, "text": lk.kind == "text",
             "u": lk.canonical_url if lk.kind != "text" else None,
             "status": lk.fetch_status, "state": state_label,
-            "method": method_map.get(lk.id, "—"),
+            "method": method_map.get(lk.id, "—"), "match": match_map.get(lk.id, ""),
             "sources": src_map.get(lk.id, []),
             "chance": chance, "in_pool": chance is not None,
             "first": first_seen.get(lk.id) or "",
@@ -258,6 +142,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
         "capped": total > len(items),
         "sort_label": dict(EXPLORE_SORTS).get(sort, "most sent"),
         "active": active,
+        "ticks": filters.view(s, f, filters.counts(s, f, decided)),
         "by_kind": _grouped(s, Link.kind, *conds),
         "by_status": _grouped(s, Link.fetch_status, *conds),
     }
@@ -426,13 +311,12 @@ def odds_data(s: Session, age_bias: float) -> dict:
             "prob_slices": _prob_slices(s, pool_items), "age_split": age_split(pool_items)}
 
 
-def dashboard_data(s: Session, filters: dict | None = None) -> dict:
+def dashboard_data(s: Session, f: dict) -> dict:
     """Everything the dashboard visualizations need, in one call.
 
-    `filters` (optional) drives the Explore panel only — the overview charts stay
+    `f` (filters.parse, plus "sort") drives the Explore panel only — the overview charts stay
     global so the pick-chance math remains truthful.
     """
-    filters = filters or {}
     stats = {
         "mentions": s.scalar(select(func.count()).select_from(Link)),
         "raw": s.scalar(select(func.count()).select_from(RawMention)),
@@ -493,9 +377,7 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
 
     # Explore panel: filtered item list. Pick-chance stays the real global value.
     chance_by_link = {it["id"]: it["p"] for it in pool_items}
-    explore = explore_items(s, filters, chance_by_link)
-    source_opts = [{"id": sf.id, "name": sf.name}
-                   for sf in s.scalars(select(SourceFile).order_by(SourceFile.id)).all()]
+    explore = explore_items(s, f, chance_by_link)
 
     return {
         "stats": stats,
@@ -514,25 +396,6 @@ def dashboard_data(s: Session, filters: dict | None = None) -> dict:
         "by_source": by_source,
         "playlists": playlists,
         "explore": explore,
-        "filters": {
-            "q": filters.get("q", "") or "",
-            "kind": filters.get("kind", "") or "",
-            "resolution_method": filters.get("resolution_method", "") or "",
-            "status": filters.get("status", "") or "",
-            "state": filters.get("state") or DEFAULT_STATE,
-            "source_id": filters.get("source_id"),
-            "min_sends": filters.get("min_sends"),
-            "max_sends": filters.get("max_sends"),
-            "date_from": filters.get("date_from") or "",
-            "date_to": filters.get("date_to") or "",
-            "sort": filters.get("sort") or "sends",
-        },
-        "filter_options": {
-            "states": EXPLORE_STATES,
-            "kinds": [k for k, _ in by_kind],
-            "statuses": [k for k, _ in link_status],
-            "methods": [k for k, _ in res_method if k != "unknown"],
-            "sources": source_opts,
-            "sorts": EXPLORE_SORTS,
-        },
+        "filters": f,
+        "sorts": dict(EXPLORE_SORTS),
     }

@@ -25,11 +25,28 @@ function showChooser(/** @type {boolean} */ open) {
   if (!chooser) return;
   chooser.hidden = !open;
   chip?.setAttribute("aria-expanded", String(open));
+  if (open) refreshPool();
   if (open) chooser.scrollIntoView({ block: "nearest" });
 }
 chip?.addEventListener("click", () => showChooser(!!chooser?.hidden));
 $("#openChooser")?.addEventListener("click", () => showChooser(true));
 $("#chooserClose")?.addEventListener("click", () => showChooser(false));
+/** How many items match, and how many each choice of a filter would leave. */
+async function refreshPool() {
+  if (!chForm) return;
+  const q = new URLSearchParams(/** @type {any} */ (new FormData(chForm))).toString();
+  try {
+    const r = await (await fetch("/review/pool-count?" + q)).json();
+    /** @type {HTMLElement} */ ($("#poolCount")).textContent = `${r.count.toLocaleString()} item${r.count === 1 ? "" : "s"} match`;
+    /** @type {HTMLButtonElement} */ ($("#poolGo")).disabled = !r.count;
+    for (const i of /** @type {NodeListOf<HTMLInputElement>} */ (chForm.querySelectorAll("[data-ticks] input"))) {
+      const opt = /** @type {HTMLElement} */ (i.closest(".opt")), n = r.counts[i.name]?.[i.value] || 0;
+      /** @type {HTMLElement} */ (opt.querySelector(".n")).textContent = n.toLocaleString();
+      opt.classList.toggle("none", !n && !i.checked);
+    }
+  } catch { /* the counts are a nicety; Review these still works */ }
+}
+if (chooser && !chooser.hidden) refreshPool();
 if (chForm) {
   // Leave empty boxes out of the URL.
   chForm.addEventListener("submit", () => chForm.querySelectorAll("input").forEach((i) => {
@@ -48,15 +65,7 @@ if (chForm) {
     }
     if (t.name === "pick_age_bias") return;   // a setting (settings.js), not part of the pool
     clearTimeout(timer);
-    timer = window.setTimeout(async () => {
-      const q = new URLSearchParams(/** @type {any} */ (new FormData(chForm))).toString();
-      try {
-        const r = await (await fetch("/review/pool-count?" + q)).json();
-        const n = /** @type {HTMLElement} */ ($("#poolCount"));
-        n.textContent = `${r.count.toLocaleString()} item${r.count === 1 ? "" : "s"} match`;
-        /** @type {HTMLButtonElement} */ ($("#poolGo")).disabled = !r.count;
-      } catch { /* the count is a nicety; Review these still works */ }
-    }, 200);
+    timer = window.setTimeout(refreshPool, 200);
   });
 }
 

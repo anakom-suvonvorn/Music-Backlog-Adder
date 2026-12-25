@@ -18,6 +18,26 @@
 </div>
 {% endmacro %}
 
+{# Several ticks out of a list: one filter of app/filters.py (filters.view). `n` = items each choice
+   would leave; one that would leave none is dimmed. live: the form is sent when the box closes. #}
+{% macro ticks(flt, live=False) %}
+{% set id = "f-" ~ flt.key %}
+{% set names = dict(flt.options) %}
+<div class="fbox" data-ticks="{{ flt.key }}">
+  <button type="button" class="fbtn{{ ' set' if flt.on }}" data-pop="{{ id }}"{% if flt.hint %} title="{{ flt.hint }}"{% endif %}>
+    <span class="muted">{{ flt.label }}</span> <b data-shown>{{ "any" if not flt.on else names.get(flt.on[0], flt.on[0]) if flt.on|length == 1 else flt.on|length ~ " picked" }}</b>{{ icon("chevron-down") }}</button>
+  <div class="pop ticks" id="{{ id }}"{% if live %} data-submit-on-close{% endif %} hidden>
+    {% if flt.hint %}<p class="muted small">{{ flt.hint }}</p>{% endif %}
+    {% for v, label in flt.options %}
+    <label class="opt{{ ' none' if flt.n is not none and not flt.n.get(v) and v not in flt.on }}"><input type="checkbox" name="{{ flt.key }}" value="{{ v }}" data-label="{{ label }}" {{ 'checked' if v in flt.on }}>
+      <span class="grow">{{ label }}</span> <span class="n mono muted">{{ "{:,}".format(flt.n.get(v, 0)) if flt.n is not none }}</span></label>
+    {% else %}<p class="muted small">Nothing to pick yet.</p>{% endfor %}
+    <div class="row pop-foot"><button type="button" class="link muted-link" data-untick>Untick all</button><span class="grow"></span>
+      <button type="button" class="primary sm" data-pop-close>{{ "Show" if live else "Done" }}</button></div>
+  </div>
+</div>
+{% endmacro %}
+
 {# A from-to number range with quick presets. presets: [(label, lo, hi)]. #}
 {% macro range(name_lo, name_hi, label, lo, hi, unit, presets=[], step="1") %}
 {% set id = "f-" ~ name_lo %}

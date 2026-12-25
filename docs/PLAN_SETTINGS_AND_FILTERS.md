@@ -1,5 +1,5 @@
 # Plan: filters, "several songs" switches, one Settings page
-_Last updated: 2026-12-25. PROPOSED to the owner, nothing approved or built yet. Their words: `data/notes/2026-12-25_settings_filters_notes.txt` (local)._
+_Last updated: 2026-12-25. APPROVED 2026-12-25 ("sure" to: build in this order, starting with the filters). Their words: `data/notes/2026-12-25_settings_filters_notes.txt` (local)._
 
 ## Facts (checked 2026-12-25)
 - **No GPU is used anywhere in the app** (onnxruntime on the CPU); only training needs one. The background check and automatic runs were switched off 2026-12-10 at the owner's ask, because of the weak borrowed laptop.

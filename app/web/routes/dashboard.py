@@ -30,7 +30,7 @@ from app.ytmusic import client
 from app.web.nav import method_label
 from app.db.models import tier_label  # noqa: E402
 from app.web.nav import kind_label, ui_frame  # noqa: E402
-from app import item_dates, review_pool  # noqa: E402
+from app import filters  # noqa: E402
 from fastapi import APIRouter
 from app import config as _config_static
 from app.web.routes.shared import TEMPLATES, _inline, _review_url, _with_params  # noqa: F401
@@ -40,15 +40,6 @@ router = APIRouter()
 
 
 # --- Dashboard ------------------------------------------------------------
-
-def _iso_day(value: str) -> str:
-    """A real calendar day as YYYY-MM-DD, or "" (a blank or bad date filter is just unset)."""
-    from datetime import date
-    try:
-        return date.fromisoformat(value.strip()).isoformat() if len(value.strip()) == 10 else ""
-    except ValueError:
-        return ""
-
 
 @router.get("/dashboard/odds")
 def dashboard_odds(age_bias: float = 0.0):
@@ -66,34 +57,18 @@ def set_age_bias(age_bias: float = Form(...)):
 
 
 @router.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str = "",
-              source_id: str = "", resolution_method: str = "", status: str = "",
-              min_sends: str = "", max_sends: str = "", state: str | None = None,
-              date_from: str = "", date_to: str = "", sort: str = ""):
-    # Filters are strings (empty = unset) so a blank <select>/<input> never fails to
-    # parse; the Explore panel consumes them, the overview charts ignore them.
-    filters = {
-        "q": q.strip(),
-        "kind": kind.strip(),
-        "resolution_method": resolution_method.strip(),
-        "status": status.strip(),
-        # Not in the URL = opening the page fresh: show what still needs doing.
-        "state": (state or "").strip() or analytics.DEFAULT_STATE,
-        "source_id": int(source_id) if source_id.strip().isdigit() else None,
-        "min_sends": int(min_sends) if min_sends.strip().isdigit() else None,
-        "max_sends": int(max_sends) if max_sends.strip().isdigit() else None,
-        "date_from": _iso_day(date_from),
-        "date_to": _iso_day(date_to),
-        "sort": sort if sort in dict(analytics.EXPLORE_SORTS) else "sends",
-    }
+def dashboard(request: Request, msg: str | None = None, sort: str = ""):
+    f = filters.parse(request.query_params)
+    f["state"] = f["state"] or filters.DEFAULT_STATE  # opening the page fresh: what still needs doing
+    f["sort"] = sort if sort in dict(analytics.EXPLORE_SORTS) else "sends"
     with get_session() as s:
-        data = analytics.dashboard_data(s, filters)
+        data = analytics.dashboard_data(s, f)
         sources = s.scalars(select(SourceFile)).all()
         data["res_method"] = [[method_label(k), c] for k, c in data.get("res_method", [])]
         ytm = client.connection_health()  # the live check, like Review (CLAUDE.md invariant 3), not "a login file exists"
         # The current filters as a query string, for "Review the N still waiting" (Review
         # takes the same filters) and the date presets.
-        fq = urlencode({k: v for k, v in request.query_params.items() if k != "msg" and v})
+        fq = filters.query(f)
         today = date.today()
         date_presets = [("Last 30 days", (today - timedelta(days=30)).isoformat(), ""),
                         ("Last 90 days", (today - timedelta(days=90)).isoformat(), ""),
@@ -102,7 +77,7 @@ def dashboard(request: Request, msg: str | None = None, q: str = "", kind: str =
                         ("Older", "", f"{today.year - 2}-12-31")]
         return TEMPLATES.TemplateResponse(
             request, "dashboard.html",
-            {"data": data, "stats": data["stats"], "msg": msg, "fq": fq, "date_presets": date_presets,
+            {"data": data, "stats": data["stats"], "msg": msg, "fq": fq, "date_presets": date_presets, "WHERE": filters.STATES,
              "sources": sources, "ytm": ytm, "worker": workers.status()},
         )
 

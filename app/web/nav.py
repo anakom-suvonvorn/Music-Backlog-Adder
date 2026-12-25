@@ -60,13 +60,13 @@ _TTL = 8.0
 def _counts() -> dict:
     if time.monotonic() - _cache["at"] < _TTL:
         return _cache["counts"]
-    from app.analytics import _DECIDED, _state_condition
+    from app.filters import state_condition
     with get_session() as s:
         def n(q):
             return s.scalar(q) or 0
         counts = {
             "review": n(select(func.count()).select_from(Link)
-                        .where(_state_condition("reviewable", _DECIDED))),
+                        .where(state_condition("reviewable"))),
             "manual": n(select(func.count()).select_from(Link).where(
                 # everything the Manual bin page lists (all three tabs), like its header
                 (Link.fetch_status.in_(("needs_manual", "failed"))) | Link.resolution_exhausted.is_(True))),

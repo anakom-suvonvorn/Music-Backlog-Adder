@@ -7,15 +7,7 @@
 {% from "_ui/icons.html" import open_link %}
 {% set ex = data.explore %}
 {% set fl = data.filters %}
-{% set fo = data.filter_options %}
-{% set WHERE = {"todo": "Still to do", "reviewable": "In review", "manual": "Needs manual", "added": "Added",
-  "done": "Decided", "rejected": "Has a rejected song", "all": "Everything"} %}
 {% set STATUS = {"fetched": "found", "pending": "waiting", "needs_manual": "needs manual", "failed": "failed"} %}
-{% set kinds, statuses, methods, srcs = {"": "any"}, {"": "any"}, {"": "any"}, {"": "any"} %}
-{% for k in fo.kinds %}{% set _ = kinds.update({k: k|kind}) %}{% endfor %}
-{% for k in fo.statuses %}{% set _ = statuses.update({k: STATUS.get(k, k)}) %}{% endfor %}
-{% for k in fo.methods %}{% set _ = methods.update({k: k|method}) %}{% endfor %}
-{% for o in fo.sources %}{% set _ = srcs.update({o.id|string: o.name}) %}{% endfor %}
 {% block title %}Dashboard{% endblock %}
 {% block body %}
 <div class="page-head">
@@ -82,19 +74,16 @@
   <p class="muted">Search and filter everything: song, title, caption, uploader, artist, plain-text notes.</p>
   <form method="get" action="/#explore" class="explore-form">
     <div class="row nowrap search-row">
-      <input type="search" name="q" value="{{ fl.q }}" placeholder="Search song, title, caption, uploader, artist, text… or an item number like #580" title="Type #580 (or #580 #612) to find those items whatever the other filters are" class="grow">
+      <input type="search" name="q" value="{{ fl.q or '' }}" placeholder="Search song, title, caption, uploader, artist, text… or an item number like #580" title="Type #580 (or #580 #612) to find those items whatever the other filters are" class="grow">
       <button class="primary">Search</button>
     </div>
     <div class="filters">
       {{ f.choice("state", "Where it's at", WHERE, fl.state, "todo") }}
-      {{ f.choice("kind", "Kind", kinds, fl.kind, "") }}
-      {{ f.choice("status", "Status", statuses, fl.status, "") }}
-      {{ f.choice("resolution_method", "Found by", methods, fl.resolution_method, "") }}
-      {{ f.choice("source_id", "Source", srcs, (fl.source_id|string if fl.source_id else ""), "") }}
+      {% for flt in ex.ticks %}{{ f.ticks(flt, live=True) }}{% endfor %}
       {{ f.range("min_sends", "max_sends", "Times sent", fl.min_sends, fl.max_sends, "×",
                  [("2 or more", 2, ""), ("3 or more", 3, ""), ("5 or more", 5, ""), ("Just once", 1, 1)]) }}
       {{ f.dates("date_from", "date_to", "First sent", fl.date_from, fl.date_to, date_presets) }}
-      {{ f.choice("sort", "Order", dict(fo.sorts), fl.sort, "sends") }}
+      {{ f.choice("sort", "Order", data.sorts, fl.sort, "sends") }}
     </div>
   </form>
 
@@ -129,7 +118,7 @@
           <td class="num mono">{{ r.m }}</td>
           <td class="mono" title="{{ r.first }}">{{ r.first[:10] or "—" }}</td>
           <td class="cut-s" title="{{ r.sources|join(', ') }}">{{ r.sources|join(", ") or "—" }}</td>
-          <td>{{ r.method|method if r.method != "—" else "—" }}</td>
+          <td>{{ r.method|method if r.method != "—" else "—" }}{% if r.match %}<div class="muted small">{{ r.match }}</div>{% endif %}</td>
           <td><span class="pill {{ tone }}" title="Finder status: {{ STATUS.get(r.status, r.status) }}">{{ where }}</span></td>
           <td class="act"><a href="{{ url }}">{{ act }} →</a></td>
         </tr>

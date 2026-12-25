@@ -21,9 +21,31 @@ for (const el of document.querySelectorAll("[data-scroll-end]")) el.scrollTop = 
 /** @type {HTMLElement | null} */
 let openPop = null;
 
+/** What was ticked when the box opened: closing it sends the form only if that changed. */
+let ticked = "";
+/** @param {HTMLElement} pop */
+const ticksOf = (pop) => [.../** @type {NodeListOf<HTMLInputElement>} */ (pop.querySelectorAll("input:checked"))].map((i) => i.value).join();
+
 function closePop() {
-  if (openPop) { openPop.hidden = true; openPop = null; }
+  const pop = openPop;
+  if (!pop) return;
+  pop.hidden = true;
+  openPop = null;
+  if (pop.matches("[data-submit-on-close]") && ticksOf(pop) !== ticked) /** @type {HTMLFormElement} */ (pop.closest("form")).requestSubmit();
 }
+
+/** A tick filter's button says what's ticked (_ui/filters.html `ticks`).
+ *  @param {HTMLElement} box */
+function showTicks(box) {
+  const on = /** @type {NodeListOf<HTMLInputElement>} */ (box.querySelectorAll("input:checked"));
+  /** @type {HTMLElement} */ (box.querySelector("[data-shown]")).textContent =
+    !on.length ? "any" : on.length === 1 ? on[0].dataset.label || "" : `${on.length} picked`;
+  box.querySelector(".fbtn")?.classList.toggle("set", on.length > 0);
+}
+document.addEventListener("change", (e) => {
+  const box = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-ticks]"));
+  if (box) showTicks(box);
+});
 
 document.addEventListener("click", (e) => {
   const t = /** @type {HTMLElement} */ (e.target);
@@ -33,11 +55,22 @@ document.addEventListener("click", (e) => {
     if (!pop) return;
     const wasOpen = pop === openPop;
     closePop();
-    if (!wasOpen) { pop.hidden = false; openPop = pop; }
+    if (!wasOpen) {
+      pop.hidden = false; openPop = pop; ticked = ticksOf(pop);
+      pop.style.marginLeft = "";  // a box that would stick out on the right moves left
+      const over = pop.getBoundingClientRect().right - document.documentElement.clientWidth + 8;
+      if (over > 0) pop.style.marginLeft = `${-over}px`;
+    }
     e.preventDefault();
     return;
   }
-  if (openPop && !openPop.contains(t)) closePop();
+  if (t.closest("[data-untick]") && openPop) {
+    const on = /** @type {NodeListOf<HTMLInputElement>} */ (openPop.querySelectorAll("input:checked"));
+    on.forEach((i) => { i.checked = false; });
+    on[0]?.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
+  if (openPop && (!openPop.contains(t) || t.closest("[data-pop-close]"))) closePop();
 
   const copier = /** @type {HTMLElement | null} */ (t.closest("[data-copy]"));
   if (copier) {
