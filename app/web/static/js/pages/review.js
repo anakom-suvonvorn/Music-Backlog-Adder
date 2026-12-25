@@ -432,3 +432,22 @@ if (D) {
   tagBtn?.addEventListener("click", addRejectTag);
   tagIn?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addRejectTag(); } });
 }
+
+// ---- "wrong, but add it anyway": the playlists ticked above go along with the rejection ----------
+const rejecting = /** @type {HTMLFormElement | null} */ (document.getElementById("rejectPanel"));
+if (rejecting) {
+  const say = /** @type {HTMLElement} */ (document.getElementById("anywayMsg"));
+  const ticked = () => /** @type {HTMLInputElement[]} */ ([...document.querySelectorAll('#addForm [name="playlist_ids"]:checked')]);
+  const update = () => {
+    const anyway = !!rejecting.querySelector('[data-means="want_anyway"]:checked'), n = ticked().length;
+    say.hidden = !anyway;
+    say.textContent = n ? `Adds it to the ${n === 1 ? "playlist" : `${n} playlists`} you ticked above, then rejects it.` : "Tick playlists above to add it too. Without any, it's only rejected.";
+    rejecting.querySelectorAll("input[data-go-along]").forEach((i) => i.remove());
+    if (anyway) for (const p of ticked()) {
+      const i = Object.assign(document.createElement("input"), { type: "hidden", name: "playlist_ids", value: p.value });
+      i.dataset.goAlong = "1"; rejecting.append(i);
+    }
+  };
+  rejecting.addEventListener("change", update);
+  document.getElementById("addForm")?.addEventListener("change", update);
+}

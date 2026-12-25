@@ -5,6 +5,7 @@
     Behaviour lives in pages/review.js. -#}
 {% extends "base.html" %}
 {% from "_ui/item.html" import kind_pill, item_no %}
+{% from "_ui/tried.html" import tried %}
 {% set link = card.link %}
 {% set multi = force_multi or (card.songs | length) != 1 %}
 {% set in_rabbit = 'rabbit_hole' in card.bins %}
@@ -13,8 +14,9 @@
 <input type="hidden" name="link_id" value="{{ link.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
 {%- endmacro %}
 
-{% macro sure(song) -%}
-<span class="mono muted sure">{{ song.resolution_method|method }}{% if song.resolution_method != "manual" %} · {{ "%.0f"|format((song.confidence or 0) * 100) }}% sure{% endif %}</span>
+{% macro sure(song, how=none) -%}
+{% if how %}<span class="mono muted sure" title="{{ how.hint }}">{{ song.resolution_method|method }} · {{ how.text }}{% if how.pct is not none %} · {{ "%.0f"|format(how.pct * 100) }}%{% endif %}</span>
+{% else %}<span class="mono muted sure">{{ song.resolution_method|method }}{% if song.resolution_method != "manual" %} · {{ "%.0f"|format((song.confidence or 0) * 100) }}% sure{% endif %}</span>{% endif %}
 {%- endmacro %}
 
 {# How sure the YouTube Music pick is (ytmusic/match.py). Only an unproven one gets the other results. #}
@@ -106,6 +108,8 @@
 
     {% with label = card.label %}{% include "_ui/song_label.html" %}{% endwith %}
 
+    {{ tried(card.tried, multi and not card.songs) }}
+
     <h3 class="over">Tags on this item</h3>
     <item-tags data-link="{{ link.id }}">
       <span class="tag-list">{% for t in card.item_tags %}<span class="itag" data-id="{{ t.id }}"{% if t.description %} title="{{ t.description }}"{% endif %}>{{ t.name }}<button type="button" aria-label="Take off {{ t.name }}">×</button></span>{% endfor %}</span>
@@ -167,7 +171,8 @@
     <section class="panel decide">
       <h3 class="over">{{ "Original version" if song.role == "original" else "Detected song" }}</h3>
       <p class="song-head"><span class="song-title">{{ song.title }}</span>{% if song.artist %} <span class="song-artist">{{ song.artist }}</span>{% endif %}</p>
-      {{ sure(song) }}
+      {{ sure(song, item.sure) }}
+      {% if card.rejected and song.resolution_method != "manual" %}<p class="muted small">Second guess. You rejected: {% for r in card.rejected %}{{ r.title }}{% if r.artist %} by {{ r.artist }}{% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
       {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}" data-main="{{ song.id }}"></yt-player>{% endif %}
       {{ match_note(item) }}
       {% if in_later %}<p class="muted small">This item is in Do later: saving a song from it (add, like or confirm) takes it out of the bin; rejecting doesn't.</p>{% endif %}
@@ -223,11 +228,12 @@
           it was wrong and are saved with the rejected song.</p>
         <h3 class="over">Why (optional, pick any)</h3>
         <div class="chips reason-chips" id="tagList">
-          {% for t in reject_tags %}<label class="rchip" title="{{ t.description or '' }}"><input type="checkbox" name="tag_ids" value="{{ t.id }}">{{ t.name }}</label>{% endfor %}
+          {% for t in reject_tags %}<label class="rchip" title="{{ t.description or '' }}"><input type="checkbox" name="tag_ids" value="{{ t.id }}"{% if t.means %} data-means="{{ t.means }}"{% endif %}>{{ t.name }}</label>{% endfor %}
         </div>
         <div class="row nowrap new-tag"><input type="text" id="newTagName" placeholder="New tag…" class="grow">
           <button type="button" id="addTagBtn">Add tag</button><a href="/tags" class="text-link small">Manage tags</a></div>
         <span class="muted small" id="tagMsg"></span>
+        <p class="muted small" id="anywayMsg" hidden></p>
         <input type="text" name="note" placeholder="Note: what it actually is (optional)">
         {% if in_later %}<p class="muted small">It stays in Do later: rejecting doesn't take it out, only saving a song from it does.</p>
         {% else %}<label class="check"><input type="checkbox" name="want_later" value="1"> I still want this song: put it in Do later</label>{% endif %}
@@ -259,7 +265,7 @@
           <span class="num">{{ loop.index }}</span>
           {% if card.has_variants %}<span class="chip{{ ' accent' if song.role == 'original' }}">{{ "Original" if song.role == "original" else "In the video" }}</span>{% endif %}
           <span class="song-title">{{ song.title }}</span>{% if song.artist %}<span class="song-artist">{{ song.artist }}</span>{% endif %}
-          {{ sure(song) }}
+          {{ sure(song, item.sure) }}
           <span class="when-discarded mono muted small">{{ "removed" if mine else "discarded" }} (until you confirm)</span>
           <span class="grow"></span>
           {% if mine %}<span class="chip you-added">You added</span>{% endif %}

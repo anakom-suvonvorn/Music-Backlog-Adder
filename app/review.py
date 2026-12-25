@@ -109,6 +109,7 @@ def build_card(s: Session, link: Link) -> dict:
     songs.sort(key=lambda sg: 0 if sg.role == "detected" else 1)
     lm_id = s.scalar(select(Playlist.id).where(Playlist.ytmusic_playlist_id == _LIKED_MUSIC_PID))
 
+    words = sure.view(s, [sg.id for sg in songs])
     songs_out = []
     for song in songs:
         already_ids = {
@@ -144,6 +145,7 @@ def build_card(s: Session, link: Link) -> dict:
                 "liked": lm_id is not None and lm_id in (already_ids | done_ids),
                 "yt_embed_id": song.ytmusic_video_id,
                 "match": match.info(song),
+                "sure": words.get(song.id),
             }
         )
     sources = sorted({m.source_file.name for m in link.mentions})
@@ -676,6 +678,10 @@ def reject_song(s: Session, song_id: int, note: str | None = None,
     # we only learn positives on add; rejection of the detection itself isn't a
     # per-playlist reject, so we skip stat changes here).
     return {"ok": True}
+
+
+def tag_means(s: Session, tag_ids: list[int]) -> set[str]:
+    return set(s.scalars(select(RejectionTag.means).where(RejectionTag.id.in_(tag_ids)))) - {None, ""}
 
 
 # --- Rejection tags -------------------------------------------------------

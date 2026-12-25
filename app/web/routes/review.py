@@ -25,7 +25,7 @@ from app.db.models import (
 from app.db.session import get_session, init_db, set_setting, get_setting
 from app.ingest.runner import import_all
 from app.picker import pick_next
-from app.resolve import labels, reasons
+from app.resolve import again, labels, reasons, record
 from app.resolve.runner import resolve_pending
 from app.ytmusic import client
 from app.db.models import tier_label  # noqa: E402
@@ -69,6 +69,9 @@ def review_page(request: Request, link_id: int | None = None, force: int = 0,
         card = review.build_card(s, link)
         from app.multisong.detector import service as det_service
         card["detector_hint"] = det_service.hint_for_link(s, link)
+        card["tried"] = record.views(s, [link])[link.id]
+        card["rejected"] = [ls.song for ls in link.link_songs if ls.song.status == "rejected"]
+        card["looking"] = link.look_again
         card["item_tags"] = review.tags_for_link(s, link.id)
         card["label"] = labels.view(link.id, link.kind, card["meta"])
         first = s.execute(item_dates.first_seen_query().where(RawMention.link_id == link.id)).first()
@@ -289,14 +292,24 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
 @router.post("/review/reject")
 def review_reject(song_id: int = Form(...), note: str = Form(default=""),
                   tag_ids: list[int] = Form(default=[]),
-                  pool: str = Form(default=""), want_later: str = Form(default="")):
+                  pool: str = Form(default=""), want_later: str = Form(default=""),
+                  playlist_ids: list[int] = Form(default=[])):
     with get_session() as s:
-        review.reject_song(s, song_id, note or None, tag_ids)
         link_id = s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id))
+        added = ""
+        if playlist_ids and "want_anyway" in review.tag_means(s, tag_ids):  # wrong here, but a good song
+            out = review.new_outcome()
+            review.collect_add(s, out, s.get(Song, song_id), review.add_song_to_playlists(s, song_id, playlist_ids))
+            added, bad = review.feedback_text(out)
+            if bad:  # it didn't get there: nothing is rejected, so it can be tried again
+                return _after_add(pool, link_id, out)
+        review.reject_song(s, song_id, note or None, tag_ids)
+        next_up = again.after_reject(s, s.get(Song, song_id))
         if want_later and link_id:  # "the detection was wrong, but I still want this song"
             review.bin_item(s, link_id=link_id, kind="do_later", toggle=False)
         review.close_do_later_if_done(s, link_id)
-    return RedirectResponse(_review_url(pool), status_code=303)
+    msg = " ".join(x for x in (added, "Rejected. " + next_up if next_up else "") if x)
+    return RedirectResponse(_with_params(_review_url(pool), msg=msg) if msg else _review_url(pool), status_code=303)
 
 
 @router.post("/review/bin")

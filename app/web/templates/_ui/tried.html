@@ -1,0 +1,7 @@
+{# What the finder did for an item (resolve/record.in_words): Review's item side and the Manual bin. #}
+{% macro tried(t, open=false) -%}
+{% if t %}<details class="tried"{{ " open" if open }}><summary>What was tried{% if t.lines %} ({{ t.lines|length }}){% endif %}</summary>
+  {% if t.lines %}<ol>{% for l in t.lines %}<li><i class="dot {{ {'song': 'good', 'failed': 'warn'}.get(l.state, '') }}"></i><span>{{ l.text }}{% if l.why %} <span class="muted">({{ l.why }})</span>{% endif %}</span></li>{% endfor %}</ol>
+  {% else %}<p class="muted small">Nothing was written down for this one.</p>{% endif %}
+</details>{% endif %}
+{%- endmacro %}

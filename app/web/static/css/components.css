@@ -687,3 +687,11 @@ label.check input { width: auto; margin: 0; flex: none; }
 .match-note .others > summary { cursor: pointer; color: var(--muted); margin-top: 0.4rem; font-size: 0.875rem; }
 .match-note .other { border-top: 1px solid var(--line); padding: 0.6rem 0; }
 .match-note .other p { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+
+/* What was tried (Review, Manual bin) */
+.tried { margin: 0.5rem 0; font-size: 0.8125rem; }
+.tried > summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.tried > summary:hover { color: var(--text); }
+.tried ol { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.tried li { display: flex; align-items: baseline; gap: 0.5rem; overflow-wrap: anywhere; }
+.tried li .dot { flex: none; }
