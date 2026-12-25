@@ -31,7 +31,12 @@
         <div class="tag-name"><span class="edit-me" tabindex="0" role="button" title="Click to rename" data-field="name"
              data-value="{{ t.name }}">{{ t.name }}</span><span class="saved small"></span></div>
         <div class="tag-desc edit-me{{ ' empty' if not t.description }}" tabindex="0" role="button" title="Click to edit"
-             data-field="description" data-value="{{ t.description or '' }}">{{ t.description or "No description yet (click to add one)" }}</div>
+             data-field="description" data-value="{{ t.description or '' }}">{{ t.description or "No description yet (click to add one)" }}
+        </div>
+        {% if MEANS and k.kind == "reject" %}<select class="tag-means" data-tag="{{ t.id }}" title="What happens when you reject a song with this tag" aria-label="What {{ t.name }} leads to">
+          <option value="">Nothing by itself</option>
+          {% for key, text in MEANS.items() %}<option value="{{ key }}"{{ " selected" if t.means == key }}>{{ text }}</option>{% endfor %}
+        </select>{% endif %}
         <span class="used muted">{{ n }} {{ i.what }}{{ "" if n == 1 else "s" }}</span>
         <span class="go">{% if n and k.kind == "reject" %}<a href="/rejected?tag={{ t.id }}">See songs</a>
           {% elif n %}<a href="/review?tag={{ t.id }}" title="Opens Review with only this tag ticked in Choose what to review">Review these</a>{% endif %}</span>

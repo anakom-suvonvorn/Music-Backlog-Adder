@@ -183,6 +183,7 @@ label.fbtn input { margin: 0; }
 .tag-row .used, .tag-row .go { font-size: 0.8125rem; white-space: nowrap; text-align: right; padding-top: 0.1rem; }
 .tag-row .del { text-align: right; padding-top: 0.05rem; }
 .tag-row .saved { min-width: 0; }
+.tag-row .tag-means { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; font-size: 0.8125rem; padding: 0.25rem 0.5rem; }
 @media (max-width: 1700px) { .cols.two.tag-kinds { grid-template-columns: 1fr; } }
 @media (max-width: 980px) { .tag-add { flex-wrap: wrap; } .tag-add input[name=name] { width: 100%; } }
 /* When the list itself is narrow (a phone, or the two lists side by side on a wide screen), the
@@ -192,6 +193,7 @@ label.fbtn input { margin: 0; }
   .tag-row { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "name used go del" "desc desc desc desc"; }
   .tag-row .tag-name { grid-area: name; } .tag-row .tag-desc { grid-area: desc; } .tag-row .used { grid-area: used; }
   .tag-row .go { grid-area: go; } .tag-row .del { grid-area: del; }
+  .tag-row .tag-means { grid-column: 1 / -1; grid-row: 3; }
 }
 /* Multi-song runs */
 .runs .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

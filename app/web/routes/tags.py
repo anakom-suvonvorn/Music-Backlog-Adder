@@ -32,6 +32,8 @@ from app.web.nav import kind_label, ui_frame  # noqa: E402
 from app import item_dates, review_pool  # noqa: E402
 from fastapi import APIRouter
 from app import config as _config_static
+from app.db.models import RejectionTag  # noqa: E402
+from app.resolve import why  # noqa: E402
 from app.web.routes.shared import TEMPLATES, _inline, _review_url, _with_params  # noqa: F401
 
 router = APIRouter()
@@ -45,7 +47,7 @@ def tags_page(request: Request, msg: str | None = None, err: str | None = None):
     with get_session() as s:
         kinds = [{"kind": k, "tags": review.list_tags(s, k), "used": review.tag_use_counts(s, k)}
                  for k in ("reject", "item")]
-        return TEMPLATES.TemplateResponse(request, "tags.html", {"kinds": kinds, "msg": msg, "err": err})
+        return TEMPLATES.TemplateResponse(request, "tags.html", {"kinds": kinds, "MEANS": {k: v[0] for k, v in why.MEANS.items()}, "msg": msg, "err": err})
 
 
 def _tag_answer(request: Request, res: dict, ok_msg: str):
@@ -89,6 +91,18 @@ def tags_edit(request: Request, tag_id: int = Form(...), name: str = Form(...),
     with get_session() as s:
         res = review.update_tag(s, tag_id, name, description, kind)
     return _tag_answer(request, res, "Saved.")
+
+
+@router.post("/tags/means")
+def tags_means(tag_id: int = Form(...), means: str = Form(default="")):
+    """What rejecting with this tag leads to (resolve/why.py). Saved the moment it's chosen."""
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        tag = s.get(RejectionTag, tag_id)
+        if tag is None or (means and means not in why.MEANS):
+            return JSONResponse({"error": "That didn't work. Reload the page."}, status_code=400)
+        tag.means = means
+    return JSONResponse({"ok": True})
 
 
 @router.post("/tags/delete")

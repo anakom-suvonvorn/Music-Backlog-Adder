@@ -64,3 +64,13 @@ document.addEventListener("keydown", (e) => {
   const el = /** @type {HTMLElement} */ (e.target);
   if (e.key === "Enter" && el.classList?.contains("edit-me") && el.closest(".tag-row")) { e.preventDefault(); startEdit(el); }
 });
+
+// What rejecting with a tag leads to: saved the moment it's chosen.
+document.querySelectorAll("select.tag-means").forEach((el) => el.addEventListener("change", async () => {
+  const pick = /** @type {HTMLSelectElement} */ (el);
+  const saved = pick.closest(".tag-row")?.querySelector(".saved");
+  try {
+    await post("/tags/means", { tag_id: pick.dataset.tag, means: pick.value });
+    if (saved) saved.textContent = "Saved";
+  } catch (e) { if (saved) saved.textContent = /** @type {Error} */ (e).message; }
+}));
