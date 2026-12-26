@@ -109,6 +109,7 @@ DEFAULT_SETTINGS = {
     "search_first": "5",                    # how many YouTube Music results a search takes
     "search_wide": "20",                    # none of those fits by name: look at this many
     "redo_try_songs": "8",                  # only the search was wrong: compare up to this many by sound
+    "stuck_min": "10",                      # items wait but nothing finishes this long: warn, 0 = never
     "names_per_min": "30",                  # real names of older songs asked from YouTube, 0 = off
     "keep_sound": "all",                    # all | 30days (after the item is finished)
     "auto_add_enabled": "false",

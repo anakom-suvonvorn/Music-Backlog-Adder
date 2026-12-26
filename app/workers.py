@@ -11,6 +11,7 @@ import time
 
 from app.db.session import get_session, get_setting
 from app.logsetup import log as _log
+from app.resolve import progress
 from app.resolve.runner import resolve_pending
 from app.ytmusic import client, match
 
@@ -40,6 +41,8 @@ def run_one_pass(batch: int = 50) -> dict:
         _status["last_pass"] = time.time()
         _status["last_counts"] = result
         worked = (sum(counts.values()) if counts else 0) + (match_counts.get("matched", 0) or 0)
+        if not counts and not any(match_counts.values()):
+            progress.idle()
         if worked:  # only log passes that did something (loop ticks every ~2s otherwise)
             _log().info("resolve pass: resolve=%s match=%s", counts, match_counts)
         return result

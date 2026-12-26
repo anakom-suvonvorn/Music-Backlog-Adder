@@ -4,7 +4,7 @@
 // passes editor and the look (theme and your own colours change at once). Settings themselves save
 // through settings.js.
 import "../settings.js";
-import { post } from "../ui.js";
+import { esc, post } from "../ui.js";
 
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
@@ -123,39 +123,47 @@ async function pollCache() {
 }
 pollCache();
 
-async function pollIg() {
-  try {
-    const d = await (await fetch("/settings/ig-progress")).json();
-    const box = $("igProgress");
-    if (!d.total) box.innerHTML = '<p class="muted">No Instagram reels yet.</p>';
-    else {
-      const active = d.pending > 0;
-      box.innerHTML = bar(active ? "Looking at reels…" : "All reels looked at", `${d.processed} / ${d.total} (${pct(d.processed, d.total)}%)`,
-        pct(d.processed, d.total), active ? "" : "good") +
-        `<p class="muted small">Found ${d.fetched} (Shazam ${d.by_shazam} · caption ${d.by_caption}) · no song found ${d.manual} · couldn't open ${d.failed}${active ? ` · waiting ${d.pending}` : ""}</p>`;
-    }
-  } catch { /* next tick */ }
-  setTimeout(pollIg, 3000);
-}
-pollIg();
+// The song finder: one bar for every kind of item, a line per kind, what it does now, and a warning
+// when it stands still.
+const num = (/** @type {number} */ n) => n.toLocaleString("en");
+const ago = (/** @type {number} */ s) => s < 90 ? `${s} seconds` : s < 5400 ? `${Math.floor(s / 60)} minutes` : `${Math.floor(s / 3600)} hours`;
+/** The coloured parts: found, no song, couldn't open. The rest of the bar is what's waiting. @param {any} d */
+const split = (d) => `<div class="bar wide split">${["found", "none", "shut"].map((k) =>
+  d[k] ? `<span class="is-${k}" style="width:${(d[k] / d.total) * 100}%"></span>` : "").join("")}</div>`;
+/** Only when it changed, so a link you're about to click isn't replaced. @param {HTMLElement} el @param {string} html */
+const put = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };
 
-async function pollMatch() {
+async function pollFinder() {
   try {
-    const d = await (await fetch("/settings/match-progress")).json();
-    const box = $("matchProgress");
-    if (!d.total) box.innerHTML = '<p class="muted">No songs to find yet.</p>';
-    else {
-      const active = d.pending > 0;
-      box.innerHTML = bar(active ? "Finding songs on YouTube Music…" : "Songs found on YouTube Music", `${d.matched} / ${d.total} (${pct(d.matched, d.total)}%)`,
-        pct(d.matched, d.total), active ? "" : "good") +
-        `<p class="muted small">${active ? `${d.pending} waiting · ` : ""}${d.failed ? `${d.failed} couldn't be found.` : "Nothing failed."}</p>`;
-      const retry = document.getElementById("retryUnmatched");
-      if (retry) retry.textContent = d.failed ? `Try the ${d.failed} again` : "Try the failed ones again";
-    }
+    const r = await fetch("/settings/finder-progress");
+    if (r.status === 404) { put($("finderBar"), '<p class="muted">Restart the app to see this (App → Restart the app).</p>'); return; }
+    const d = await r.json();
+    const looked = d.total - d.waiting;
+    put($("finderBar"), !d.total ? '<p class="muted">No items yet.</p>'
+      : `<div class="pbar-top"><span>${d.waiting ? "Looking for songs…" : "Everything looked at"}</span><span class="muted">${num(looked)} of ${num(d.total)} items (${Math.floor((looked / d.total) * 100)}%)</span></div>`
+        + split(d) + `<p class="bar-key small"><span><i class="is-found"></i>Song found ${num(d.found)}</span><span><i class="is-none"></i>No song found ${num(d.none)}</span>`
+        + `<span><i class="is-shut"></i>Couldn't open ${num(d.shut)}</span><span><i></i>Waiting ${num(d.waiting)}</span></p>`);
+    const stuck = $("finderStuck");
+    stuck.hidden = !d.stuck;
+    if (d.stuck) put(stuck, `Nothing has finished for ${ago(d.stuck * 60)}, and ${num(d.todo)} ${d.todo === 1 ? "is" : "are"} waiting. <a href="/logs">Open the logs</a>`);
+    const now = [];
+    if (!d.running) now.push("The song finder isn't running.");
+    else if (d.now) now.push(`Now: ${d.now.kind ? `${esc(d.now.kind)} <a href="/?state=all&q=%23${d.now.id}#explore">#${d.now.id}</a>` : `the song of <a href="/?state=all&q=%23${d.now.id}#explore">#${d.now.id}</a>`}${d.now.doing ? `, ${esc(d.now.doing)}` : ""}.`);
+    else if (d.pause) now.push(`Waiting on purpose: ${esc(d.pause.why)}. Next try at ${new Date(d.pause.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`);
+    if (d.finished_s !== null && (d.now || d.todo)) now.push(`Last one finished ${ago(d.finished_s)} ago.`);
+    if (d.again) now.push(`${num(d.again)} rejected ${d.again === 1 ? "one is" : "ones are"} being looked at again.`);
+    if (d.songs.waiting) now.push(`${num(d.songs.waiting)} found ${d.songs.waiting === 1 ? "song is" : "songs are"} still to be searched on YouTube Music.`);
+    put($("finderNow"), now.join(" "));
+    put($("finderKinds"), d.kinds.map((/** @type {any} */ k) => `<div class="kind-row" title="${num(k.found)} found, ${num(k.none)} no song, ${num(k.shut)} couldn't open, ${num(k.waiting)} waiting">`
+      + `<span>${esc(k.name)}</span>${split(k)}<span class="muted small">${k.waiting ? `${num(k.waiting)} waiting` : "done"}</span></div>`).join(""));
+    const left = $("finderUnmatched");
+    left.hidden = !d.songs.failed;
+    /** @type {HTMLElement} */ (left.querySelector(".set-name")).textContent = `${num(d.songs.failed)} ${d.songs.failed === 1 ? "song wasn't" : "songs weren't"} found on YouTube Music`;
+    $("redoLeft").textContent = d.songs.waiting ? `${num(d.songs.waiting)} still to go.` : "";
   } catch { /* next tick */ }
-  setTimeout(pollMatch, 3000);
+  setTimeout(pollFinder, 3000);
 }
-pollMatch();
+pollFinder();
 
 // ---- playlists: search + ticked count ------------------------------------------------------
 const search = /** @type {HTMLInputElement | null} */ (document.getElementById("plSearch"));

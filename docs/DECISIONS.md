@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-26 (D62)._
+_Last updated: 2026-12-26 (D63)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -470,3 +470,8 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Decision:** `songs.yt_title/yt_artist` keep what YouTube calls the chosen video; `Song.name/by` (SQL: `SONG_NAME/SONG_BY`) is what people see everywhere, `title/artist` stay the search text, shown as "Searched for". Older songs get their name from the match, a playlist, then YouTube oEmbed: in Review at once, the rest `names_per_min` in the worker. "different name" is a hint only: a third of right songs are written differently.
 **Only the search was wrong:** tag meaning `bad_match`: the name is kept, only that video is ruled out, `look_again="search"` looks further (`search_wide`), compares up to `redo_try_songs` by sound, and never listens again. The first search also looks further when none of its 5 results fits by name (the right one was number 11 for the example).
 **Later the same day:** the first 5 became the setting `search_first`; `match.look_up` is the one normal search (reels and Shorts had missed the wider look); the wider look asks in both word orders, because YouTube Music's list changes from call to call. Measured on 60 songs: for the first 5 the order makes no difference (50 of 60 each), so that stays artist first.
+
+## D63. One progress for the song finder, for every kind of item (2026-12-26)
+**Context:** Settings had "Reels so far" (Instagram only, in the old finder's words) and "Songs so far" (YouTube Music matching, since step 3 part of the same go). With 1,436 items waiting it showed 963, and a queue that stood still (B40) looked like work.
+**Decision:** `resolve/progress.py`: counts of every kind from the database (found / no song / couldn't open / waiting), polled at `/settings/finder-progress`, plus an in-memory "now" (item + step) that only the pass's own thread writes, since the same steps also run for buttons. `runner.due()` is the one definition of what the next pass can take.
+**Standing still** = items are due but nothing came to an end for `stuck_min` minutes (setting, 10, 0 = never), shown there and on the Dashboard. Items waiting for a set time (no internet, a site that objects) aren't due: that shows as "Waiting on purpose". A crashed item is no sign of life. The multi-song finder keeps its own progress.

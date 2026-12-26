@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Link, LinkSong, Playlist, PlaylistTrackCache, Song, SongPlaylist, _now
 from app.db.session import get_setting
-from app.resolve import fetch, reasons, record, sound
+from app.resolve import fetch, progress, reasons, record, sound
 from app.ytmusic import client, names, soundcheck, ytmusic_search
 
 OTHERS = 9             # at most this many other results are kept for "Use this one"
@@ -45,6 +45,7 @@ def options(s: Session) -> dict:
 
 def search(title: str, artist: str | None, n: int) -> list[dict]:
     """The full title, then without brackets and "feat.", then regular YouTube. Raises if it broke."""
+    progress.doing("searching YouTube Music")
     found = ytmusic_search.search_top(title, artist, n)
     short = re.sub(r"\b(feat|ft)\b.*", " ", re.sub(r"[(\[（【].*?[)\]）】]", " ", title), flags=re.IGNORECASE).strip()
     if not found and short and short != title:
@@ -90,6 +91,7 @@ def pick(title: str, artist: str | None, results: list[dict], sound_path: str | 
     for r in order[:opt["try"]] if sound_path else ():
         if (r.get("seconds") or 0) > soundcheck.SONG_MAX_S:
             continue
+        progress.doing("comparing the sound")
         path, why = fetch.youtube_sound(r["videoId"])
         if why:
             r["failed"] = why
@@ -389,7 +391,9 @@ def match_pending(s: Session, limit: int = 10) -> dict[str, int]:
     from app.resolve import again
     counts = {"matched": 0, "unmatched": 0, "waiting": 0, "gone": 0}
     for song in songs:
+        progress.begin(_item(s, song), None)
         how = match_song(s, song)
+        progress.end(how != "waiting")
         if how == "unmatched":
             # Not on YouTube Music: parked, so it isn't searched forever and doesn't show up
             # half-ready in Review. "Try the failed ones again" revives it.

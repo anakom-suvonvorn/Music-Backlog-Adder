@@ -110,10 +110,11 @@
 <div class="tablewrap"><table><thead><tr><th>Job</th><th>Progress lives in</th><th>Asked at</th></tr></thead><tbody>
   <tr><td>Refresh playlist caches (and verify adds)</td><td><code>workers._cache_progress</code></td><td><code>/settings/cache-progress</code></td></tr>
   <tr><td>Multi-song run</td><td><code>pipeline._PROGRESS</code> + the run's <code>progress_json</code></td><td><code>/multisong/progress</code></td></tr>
-  <tr><td>Re-process Instagram / re-match</td><td>module dicts in <code>app/web/routes/settings.py</code></td><td><code>/settings/ig-progress</code>, <code>/settings/match-progress</code></td></tr>
+  <tr><td>The song finder, every kind of item</td><td>the database (how many are done) and <code>resolve/progress.py</code> (the item and step right now)</td><td><code>/settings/finder-progress</code></td></tr>
   <tr><td>Adding in review ("Adding 2 of 5")</td><td><code>review._OPS</code>, keyed by the form's <code>op_id</code></td><td><code>/review/op-progress</code></td></tr>
   <tr><td>Training</td><td>the training program's log file</td><td><code>/train/job-progress</code></td></tr>
 </tbody></table></div>
+<p>The song finder never ends, so its progress also says when it <b>stands still</b>: items could be done now, but nothing has finished for 10 minutes (<code>stuck_min</code>). Items that wait on purpose, for example without internet, don't count.</p>
 <div class="callout"><b>Honesty rule.</b> A job that failed must say so. The cache refresh once caught its own error, marked every bar done and showed "Done", while nothing had refreshed (<a href="history.html#B13">B13</a>). Now a failed playlist turns its bar red, the error is shown, and the steps after the refresh are skipped.</div>
 
 <h2 id="training"><span class="names">routes/train._start_training · .venv-train · data/detector/train.log</span>Training: a separate program</h2>

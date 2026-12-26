@@ -12,11 +12,15 @@
 {% block body %}
 <div class="page-head">
   <h1>Dashboard</h1>
-  <span class="chip finder-chip" title="The song finder works in the background, a few items at a time.">
-    <i class="dot {{ 'busy' if stats.pending else 'idle' }}"></i>
-    Song finder: {{ "{:,}".format(stats.pending) ~ " items to look up" if stats.pending else "nothing to look up" }}</span>
+  <a class="chip finder-chip" href="/settings#finding" title="The song finder works in the background, a few items at a time. Open its progress.">
+    <i class="dot {{ 'warn' if finder and finder.stuck else 'busy' if stats.pending else 'idle' }}"></i>
+    Song finder: {{ "{:,}".format(stats.pending) ~ " items to look up" if stats.pending else "nothing to look up" }}</a>
 </div>
 {% if msg %}<p class="notice">{{ msg }}</p>{% endif %}
+{% if finder and finder.stuck %}
+<p class="notice warn">The song finder is standing still: nothing has finished for {{ finder.stuck }} minutes, and {{ "{:,}".format(finder.todo) }} {{ "is" if finder.todo == 1 else "are" }} waiting.
+  <a href="/settings#finding">See its progress</a> · <a href="/logs">Open the logs</a></p>
+{% endif %}
 {% if ytm.transient %}
 <p class="notice warn">Can't reach YouTube Music right now (a network hiccup, not your login). <span class="more">The app keeps trying; reload in a moment.</span></p>
 {% elif not ytm.ok %}

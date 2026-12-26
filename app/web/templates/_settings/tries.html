@@ -1,4 +1,13 @@
-<div class="progress-box" id="igProgress" aria-live="polite"><span class="muted small">Loading…</span></div>
-<div class="set-row"><div class="set-text"><span class="set-name">Try the failed and no-song reels again</span>
-  <span class="hint">In the Manual bin, a few at a time. Never touches reels that already have a song.</span></div>
+{# The song finder's progress for every kind of item (D63). settings.js fills it in from /settings/finder-progress. #}
+<div id="finder">
+  <div class="progress-box" id="finderBar"><span class="muted small">Loading…</span></div>
+  <p class="notice warn" id="finderStuck" role="status" hidden></p>
+  <p class="muted small" id="finderNow"></p>
+  <div id="finderKinds"></div>
+</div>
+<div class="set-row" id="finderUnmatched" hidden><div class="set-text"><span class="set-name"></span>
+  <span class="hint">The song has a name, but the search didn't find it there.</span></div>
+  <form method="post" action="/settings/retry-unmatched#finding"><button id="retryUnmatched">Try again</button></form></div>
+<div class="set-row"><div class="set-text"><span class="set-name">Try items without a song again</span>
+  <span class="hint">In the Manual bin, a few at a time. Never touches items that already have a song.</span></div>
   <a class="btn" href="/manual">Open the Manual bin</a></div>

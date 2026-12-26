@@ -15,7 +15,7 @@ import subprocess
 import uuid
 
 from app import config
-from app.resolve import ig_fetch, reasons
+from app.resolve import ig_fetch, progress, reasons
 from app.resolve.base import SongCandidate
 
 PIECE_S = 10.0
@@ -70,6 +70,7 @@ class _Ears:
 
     def at(self, start: float, why: str) -> dict:
         start = round(min(max(0.0, start), max(0.0, self.dur - PIECE_S)), 1)
+        progress.doing("listening with Shazam")
         piece = str(config.CACHE_DIR / f"piece_{uuid.uuid4().hex}.wav")
         try:
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-ss", str(start), "-t", str(PIECE_S), "-i", str(self.path),

@@ -86,6 +86,9 @@ SECTIONS = (
         )),
     )),
     Section("finding", "Finding the song", "How the app works out which song is in an item.", (
+        Group("Progress", (
+            Row("stuck_min", "Warn when nothing finishes for, in minutes", "Here and on the Dashboard, only while items are waiting that could be done now. 0 = never.", "stuck stands still stopped warning"),
+        ), before="tries", words="progress so far waiting try again retry failed no song instagram reels shorts youtube"),
         Group("Song label", (
             Row("read_labels", "Read the song label", "The song Instagram and YouTube show under reels and Shorts. Nearly always right. For photo posts it's always read, there's nothing to listen to.", "instagram shorts"),
             Row("ig_label_gap_s", "Seconds between two label reads", "On Instagram, up to almost double at random.", "speed slow wait instagram", fine=True),
@@ -100,7 +103,6 @@ SECTIONS = (
         Group("Kept sound", (
             Row("keep_sound", "Sound of finished items", "The app keeps each item's sound (about 1 MB), so trying again never downloads it twice. Sound of videos you labelled always stays.", "storage space disk audio delete", (("all", "Keep everything"), ("30days", "Delete after 30 days"))),
         )),
-        Group("Reels so far", before="tries", words="progress try again retry failed no song instagram"),
     )),
     Section("several", "Several songs", "Videos with more than one song. The check uses the model on Train: the one that came with the app, or your own.", (
         Group("What happens by itself", (
@@ -132,7 +134,6 @@ SECTIONS = (
         Group("Caption model", before="caption", words="download model"),
     )),
     Section("match", "YouTube Music match", "Finding the song on YouTube Music, and making sure it's the same recording.", (
-        Group("Songs so far", before="matching", words="progress try again retry failed redo rematch"),
         Group("Comparing the sound", (
             Row("sound_check", "Compare with the item's own sound", "Downloads the first results (about 2 MB each) and checks whether it's the same recording. Off: only names are compared.", "proven same version"),
             Row("search_first", "Results to take from a search", "The names of these are read first.", "first 5 five", fine=True),
@@ -143,6 +144,7 @@ SECTIONS = (
             Row("sound_points", "Points for \"same recording\"", "How many sound points must line up. In the tests, wrong songs reached 14 at most and right ones usually hundreds.", "strict proven", fine=True),
             Row("sound_points_jump", "Points after a jump", "For edits that jump inside a song: enough to find the proven song again further on.", "", fine=True),
         )),
+        Group("Look songs up again", before="matching", words="redo rematch retry"),
     )),
     Section("playlists", "Playlists", "Where songs go, and spotting the ones you already have.", (
         Group("Playlists to sort into", before="playlists", words="select choose"),

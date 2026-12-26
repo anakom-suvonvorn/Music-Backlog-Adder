@@ -19,7 +19,7 @@ import re
 from typing import Protocol
 
 from app.db.models import TIER_LOCAL, TIER_PURE
-from app.resolve import ig_fetch, labels, listen, reasons, sound
+from app.resolve import ig_fetch, labels, listen, progress, reasons, sound
 from app.resolve.base import (
     FAILED,
     NEEDS_MANUAL,
@@ -73,6 +73,7 @@ class FingerprintCaptionStrategy:
         kept = sound.path_for(link_id) if link_id is not None else None
         label = (known or {}).get("label")  # an earlier try read it already
         if "label" not in (known or {}) and ig_fetch.cookies_available() and (post or read_label):
+            progress.doing("reading the song label")
             got = labels.instagram(canonical_url)
             label, why = got.get("label"), got.get("reason")
             steps.append({"step": "label", "result": "failed" if why else "song" if label else "none", "reason": why,
@@ -110,6 +111,7 @@ class FingerprintCaptionStrategy:
                 steps.append({"step": "download", "result": "failed", "reason": reasons.LOGIN,
                               "error": "no instagram_cookies.txt"})
                 return end(NEEDS_MANUAL, reasons.LOGIN, tier_used=TIER_PURE, detail="no instagram_cookies.txt")
+            progress.doing("getting the sound")
             info, tmp, reason, error = ig_fetch.fetch_reel(canonical_url)
             steps.append({"step": "download", "result": "failed" if reason else "ok", "reason": reason, "error": error})
             if info is None:

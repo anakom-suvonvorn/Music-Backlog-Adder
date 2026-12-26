@@ -25,6 +25,7 @@ from app.db.models import (
 from app.db.session import get_session, init_db, set_setting, get_setting
 from app.ingest.runner import import_all
 from app.picker import pick_next
+from app.resolve import progress
 from app.resolve.runner import resolve_pending
 from app.ytmusic import client
 from app.web.nav import method_label
@@ -78,7 +79,7 @@ def dashboard(request: Request, msg: str | None = None, sort: str = ""):
         return TEMPLATES.TemplateResponse(
             request, "dashboard.html",
             {"data": data, "stats": data["stats"], "msg": msg, "fq": fq, "date_presets": date_presets, "WHERE": filters.STATES,
-             "sources": sources, "ytm": ytm, "worker": workers.status()},
+             "sources": sources, "ytm": ytm, "finder": progress.overview(s)},
         )
 
 

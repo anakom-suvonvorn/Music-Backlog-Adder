@@ -169,37 +169,17 @@ def setup_llm_test():
     return RedirectResponse(f"/settings?msg={quote(msg)}", status_code=303)
 
 
-@router.get("/settings/ig-progress")
-def ig_progress():
+@router.get("/settings/finder-progress")
+def finder_progress():
+    """How far the song finder is, all kinds of items together; the page polls."""
     from fastapi.responses import JSONResponse
-    kinds = ["ig_reel", "ig_post"]
+    from app.resolve import progress
+    from app.web.nav import kind_label
     with get_session() as s:
-        def c(st):
-            return s.scalar(select(func.count()).select_from(Link).where(
-                Link.kind.in_(kinds), Link.fetch_status == st)) or 0
-        pending, fetched = c("pending"), c("fetched")
-        manual, failed = c("needs_manual"), c("failed")
-        shazam = s.scalar(select(func.count()).select_from(Song).where(Song.resolution_method == "shazam")) or 0
-        caption = s.scalar(select(func.count()).select_from(Song).where(Song.resolution_method == "ig_caption")) or 0
-    total = pending + fetched + manual + failed
-    return JSONResponse({"total": total, "pending": pending, "fetched": fetched,
-                         "manual": manual, "failed": failed,
-                         "by_shazam": shazam, "by_caption": caption,
-                         "processed": total - pending})
-
-
-@router.get("/settings/match-progress")
-def match_progress():
-    from fastapi.responses import JSONResponse
-    with get_session() as s:
-        matched = s.scalar(select(func.count()).select_from(Song).where(
-            Song.status == "resolved", Song.ytmusic_video_id.is_not(None))) or 0
-        pending = s.scalar(select(func.count()).select_from(Song).where(
-            Song.status == "resolved", Song.ytmusic_video_id.is_(None))) or 0
-        failed = s.scalar(select(func.count()).select_from(Song).where(
-            Song.status == "unmatched")) or 0
-    return JSONResponse({"total": matched + pending + failed, "matched": matched,
-                         "pending": pending, "failed": failed})
+        out = progress.overview(s)
+    if out["now"] and out["now"]["kind"]:
+        out["now"]["kind"] = kind_label(out["now"]["kind"])
+    return JSONResponse(out)
 
 
 @router.post("/settings/models/download")

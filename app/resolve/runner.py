@@ -25,7 +25,7 @@ from app.db.models import (
     Song,
 )
 from app.db.session import get_setting
-from app.resolve import again, classify, instagram, listen, reasons, record, sound, spotify, text, youtube
+from app.resolve import again, classify, instagram, listen, progress, reasons, record, sound, spotify, text, youtube
 from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, WAITING, ResolveOutcome
 
 # When an item that failed is tried again by itself. After the last one it stays in Manual.
@@ -247,6 +247,7 @@ def _several(s: Session, link: Link) -> None:
             or not sound.path_for(link.id).exists()
             or s.scalar(select(DetectorScore.id).where(DetectorScore.link_id == link.id))):
         return
+    progress.doing("checking for several songs")
     try:
         service.score_link(s, link)
     except Exception as e:
@@ -255,14 +256,18 @@ def _several(s: Session, link: Link) -> None:
         s.rollback()
 
 
-def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS_S) -> dict[str, int]:
-    """Resolve up to `limit` links: pending ones, items to look at again, and failed ones whose time to be
-    tried again has come (items from before 2026-12-24 have no such time, so they stay put). New items go
-    first, so a big "try again" never keeps something just sent waiting."""
-    due = Link.retry_at <= _now()
+def due():
+    """What the next pass can take: pending items, items to look at again, and failed ones whose time to be
+    tried again has come (items from before 2026-12-24 have no such time, so they stay put)."""
+    time_up = Link.retry_at <= _now()
     todo = or_(Link.fetch_status == "pending", Link.look_again.in_(("look", "original", "version", "search")))
-    q = select(Link).where(or_(todo & or_(Link.retry_at.is_(None), due), (Link.fetch_status == "failed") & due))
-    links = s.scalars(q.order_by(Link.max_effort_tried >= 0, Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
+    return or_(todo & or_(Link.retry_at.is_(None), time_up), (Link.fetch_status == "failed") & time_up)
+
+
+def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS_S) -> dict[str, int]:
+    """Resolve up to `limit` links (see `due`). New items go first, so a big "try again" never keeps
+    something just sent waiting."""
+    links = s.scalars(select(Link).where(due()).order_by(Link.max_effort_tried >= 0, Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
     began = time.time()
     if links:
         from app.logsetup import log
@@ -279,6 +284,7 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
         link_id = link.id
         log().info("resolving link %d [%s] %s", link_id, link.kind,
                    (link.dedup_key or link.canonical_url or "")[:90])
+        progress.begin(link_id, link.kind)
         try:
             status = resolve_link(s, link)
         except SQLAlchemyError:
@@ -286,6 +292,7 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
         except Exception:
             # One item that crashes must not hold up the queue: it's first in line again every pass (B40).
             log().exception("link %d crashed, trying it again in an hour", link_id)
+            progress.crashed()
             s.rollback()
             link = s.get(Link, link_id)
             link.stop_reason, link.retry_at = reasons.CRASHED, _now() + timedelta(seconds=_CRASH_WAIT_S)
@@ -297,4 +304,5 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
         # write lock for the whole batch and 500 the web requests.
         s.commit()
         _several(s, link)
+        progress.end(status != "waiting")
     return counts

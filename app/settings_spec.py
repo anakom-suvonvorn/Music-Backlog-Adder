@@ -58,6 +58,7 @@ SPEC: dict[str, tuple] = {
     "search_first": ("whole", 1, 10),
     "search_wide": ("whole", 5, 50),
     "redo_try_songs": ("whole", 1, 20),
+    "stuck_min": ("whole", 0, 240),
     "names_per_min": ("whole", 0, 120),
     "dedup_match_mode": ("choice", ("videoid", "videoid_name")),
     "auto_add_enabled": ("choice", BOOL),

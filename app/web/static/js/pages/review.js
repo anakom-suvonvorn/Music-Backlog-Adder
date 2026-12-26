@@ -5,10 +5,9 @@
 import "../audio-player.js";
 import "../settings.js";
 import { showSaving } from "../saving.js";
-import { post } from "../ui.js";
+import { esc, post } from "../ui.js";
 
 const $ = (/** @type {string} */ sel, /** @type {ParentNode} */ root = document) => /** @type {HTMLElement | null} */ (root.querySelector(sel));
-const esc = (/** @type {any} */ t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c);
 
 // Messages show once: take them out of the URL so a reload doesn't repeat them.
 {

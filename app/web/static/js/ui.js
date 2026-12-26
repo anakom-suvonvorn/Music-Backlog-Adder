@@ -158,6 +158,9 @@ async function inlineSubmit(form) {
   }
 }
 
+/** Text that goes into HTML. */
+export const esc = (/** @type {any} */ t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c);
+
 /**
  * POST without reloading the page. `body` is a form element or a plain object.
  * Resolves to the parsed JSON (or text) answer; throws with the server's message on failure.

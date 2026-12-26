@@ -11,7 +11,7 @@ later (LLM parsing of the description/comments).
 from __future__ import annotations
 
 from app.db.models import TIER_LOCAL, TIER_PURE
-from app.resolve import labels, listen, parse, reasons, sound
+from app.resolve import labels, listen, parse, progress, reasons, sound
 from app.resolve.base import NEEDS_MANUAL, RESOLVED, WAITING, SongCandidate, ResolveOutcome, lookup_failed
 from app.resolve.fetch import oembed_youtube, youtube_sound, ytdlp_info
 
@@ -90,6 +90,7 @@ def resolve(canonical_url: str, max_tier: int, kind: str = "yt_video", link_id: 
 
 def _short_label(url: str, meta: dict, steps: list[dict]) -> SongCandidate | None:
     """The song YouTube shows on a Short: right 27 of 28 times. Couldn't be read: go on without."""
+    progress.doing("reading the song label")
     got = labels.youtube_short(url)
     label = got.get("label")
     steps.append({"step": "label", "result": "failed" if got.get("reason") else "song" if label else "none",
@@ -104,6 +105,7 @@ def _sound(url: str, link_id: int, max_s: float, steps: list[dict]) -> tuple[str
     kept, vid = sound.path_for(link_id), labels.short_id(url)
     if kept.exists():
         return str(kept), None
+    progress.doing("getting the sound")
     path, why = youtube_sound(vid, mp3=True, max_s=max_s) if vid else (None, reasons.OTHER)
     steps.append({"step": "sound", "result": "ok" if path else "failed", "reason": why})
     return (sound.keep(path, link_id), None) if path else (None, why)
