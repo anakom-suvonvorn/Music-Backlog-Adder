@@ -105,7 +105,7 @@ def _several():
 
 def _label():
     kind = func.json_type(Link.metadata_json, "$.label")
-    return _q(Link.id, case((or_(kind == "object", func.json_type(Link.metadata_json, "$.mix") == "array"), literal("yes")), (kind == "null", literal("no")), else_=literal("unread"))
+    return _q(Link.id, case((or_(kind == "object", func.json_array_length(Link.metadata_json, "$.mix") > 0), literal("yes")), (kind == "null", literal("no")), else_=literal("unread"))
               ).where(Link.kind.in_(("ig_reel", "ig_post", "yt_shorts")))
 
 

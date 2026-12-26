@@ -6,6 +6,7 @@ wherever it's heard again, and the kept sound is used, so nothing is downloaded 
     look      go on with what hasn't been tried yet
     original  a remix was found, the original is wanted     version  the other way round
     search    the name was right, only YouTube Music's result was wrong: search again, listen to nothing
+    mix       only read Instagram's label once more, for a mix of songs; nothing else changes
     multi     for the multi-song finder (detector/screener.py, within its daily limit)"""
 from __future__ import annotations
 
@@ -82,6 +83,7 @@ def queue(s: Session, link: Link, how: str = "look", everything: bool = False) -
     if everything:
         record.add(s, link.id, "again", "ok")
         meta = json.loads(link.metadata_json or "{}")
+        meta.pop("mix", None)
         if meta.pop("label", 0) != 0:
             link.metadata_json = json.dumps(meta, ensure_ascii=False)
     if s.scalar(select(LinkSong.id).where(LinkSong.link_id == link.id).limit(1)):
@@ -89,6 +91,12 @@ def queue(s: Session, link: Link, how: str = "look", everything: bool = False) -
     else:
         link.fetch_status = "pending"
     link.retry_at = link.fail_tries = None
+
+
+def unchecked_mixes():
+    """Condition: a reel whose label was read as "none" before mixes were known (D64)."""
+    return and_(Link.kind == "ig_reel", Link.fetch_status.in_(("fetched", *MANUAL)), Link.look_again.is_(None),
+                func.json_type(Link.metadata_json, "$.label") == "null", func.json_type(Link.metadata_json, "$.mix").is_(None))
 
 
 def stop(link: Link) -> None:

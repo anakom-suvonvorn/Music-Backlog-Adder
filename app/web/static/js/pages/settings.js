@@ -152,6 +152,7 @@ async function pollFinder() {
     else if (d.pause) now.push(`Waiting on purpose: ${esc(d.pause.why)}. Next try at ${new Date(d.pause.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`);
     if (d.finished_s !== null && (d.now || d.todo)) now.push(`Last one finished ${ago(d.finished_s)} ago.`);
     if (d.again) now.push(`${num(d.again)} rejected ${d.again === 1 ? "one is" : "ones are"} being looked at again.`);
+    if (d.mixes) now.push(`${num(d.mixes)} ${d.mixes === 1 ? "reel" : "reels"} still to be checked for a mix of songs.`);
     if (d.songs.waiting) now.push(`${num(d.songs.waiting)} found ${d.songs.waiting === 1 ? "song is" : "songs are"} still to be searched on YouTube Music.`);
     put($("finderNow"), now.join(" "));
     put($("finderKinds"), d.kinds.map((/** @type {any} */ k) => `<div class="kind-row" title="${num(k.found)} found, ${num(k.none)} no song, ${num(k.shut)} couldn't open, ${num(k.waiting)} waiting">`

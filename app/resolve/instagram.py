@@ -87,11 +87,10 @@ class FingerprintCaptionStrategy:
                 return end(WAITING if got.get("wait_s") else FAILED, why, tier_used=TIER_PURE, detail=got["error"],
                            wait_s=got.get("wait_s"))
             if not why:
-                known = {**(known or {}), "label": labels.stored(label)}
+                known = {**(known or {}), "label": labels.stored(label), "mix": got.get("mix") or []}
                 if got.get("mix"):  # Instagram lists them all: nothing to listen for. A second look does listen.
                     return end(RESOLVED, tier_used=TIER_PURE, detail="Instagram's list of songs",
-                               metadata={**got["meta"], "label": None, "mix": got["mix"]},
-                               songs=[SongCandidate(title=m["title"], artist=m["artist"], confidence=0.8, method="mix") for m in got["mix"]])
+                               metadata={**got["meta"], "label": None, "mix": got["mix"]}, songs=labels.mix_songs(got["mix"]))
                 if got["photo"]:
                     meta = {**got["meta"], "label": known["label"]}
                     if not label:
@@ -128,8 +127,7 @@ class FingerprintCaptionStrategy:
                 "caption": info.get("description") or "",
                 "source": "instagram",
             }
-            if "label" in (known or {}):
-                meta["label"] = known["label"]
+            meta.update({k: known[k] for k in ("label", "mix") if k in (known or {})})
             audio = tmp
             if tmp and link_id is not None:
                 audio, tmp = sound.keep(tmp, link_id), None

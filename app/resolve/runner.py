@@ -25,7 +25,7 @@ from app.db.models import (
     Song,
 )
 from app.db.session import get_setting
-from app.resolve import again, classify, instagram, listen, progress, reasons, record, sound, spotify, text, youtube
+from app.resolve import again, classify, instagram, labels, listen, progress, reasons, record, sound, spotify, text, youtube
 from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, WAITING, ResolveOutcome
 
 # When an item that failed is tried again by itself. After the last one it stays in Manual.
@@ -125,6 +125,8 @@ def resolve_link(s: Session, link: Link) -> str:
     # pass got here first), do NOT resolve again — re-resolving is what creates the
     # duplicate detections. Queried fresh so it sees another pass's committed rows.
     looking = link.look_again
+    if looking == "mix":
+        return _check_mix(s, link)
     if not looking and s.scalar(select(LinkSong.id).where(LinkSong.link_id == link.id).limit(1)):
         if link.fetch_status == "pending":
             link.fetch_status = "fetched"
@@ -158,27 +160,7 @@ def resolve_link(s: Session, link: Link) -> str:
         word = next((st["word"] for st in outcome.steps if st["step"] == "sure"), None)
         if looking in ("original", "version"):
             again.bring_back_if_both(s, link)
-        for cand in outcome.songs:
-            song = Song(
-                title=cand.title,
-                artist=cand.artist,
-                album=cand.album,
-                context=cand.context,
-                confidence=cand.confidence,
-                resolution_method=cand.method,
-                heard=word if word in ("twice", "once") else None,
-                status="resolved",
-                max_effort_tried=outcome.tier_used,
-                mention_count=link.times_mentioned,
-            )
-            s.add(song)
-            s.flush()
-            s.add(LinkSong(link_id=link.id, song_id=song.id))
-            if cand.pick and cand.pick.get("result"):
-                from app.ytmusic import match
-                s.flush()
-                match.store(s, song, link.id, cand.pick, cand.artist)
-                match.flag_saved(s, song)
+        _add_songs(s, link, outcome, word if word in ("twice", "once") else None)
         return "fetched"
 
     if outcome.status == NOT_MUSIC:
@@ -221,6 +203,61 @@ def resolve_link(s: Session, link: Link) -> str:
     return "needs_manual"
 
 
+def _add_songs(s: Session, link: Link, outcome: ResolveOutcome, heard: str | None = None) -> None:
+    for cand in outcome.songs:
+        song = Song(
+            title=cand.title,
+            artist=cand.artist,
+            album=cand.album,
+            context=cand.context,
+            confidence=cand.confidence,
+            resolution_method=cand.method,
+            heard=heard,
+            status="resolved",
+            max_effort_tried=outcome.tier_used,
+            mention_count=link.times_mentioned,
+        )
+        s.add(song)
+        s.flush()
+        s.add(LinkSong(link_id=link.id, song_id=song.id))
+        if cand.pick and cand.pick.get("result"):
+            from app.ytmusic import match
+            s.flush()
+            match.store(s, song, link.id, cand.pick, cand.artist)
+            match.flag_saved(s, song)
+
+
+def _check_mix(s: Session, link: Link) -> str:
+    """Only read a reel's label once more, for the ones read before mixes were known (D64). A mix adds its
+    songs to the item; anything else leaves its songs and state as they are."""
+    progress.doing("checking for a mix of songs")
+    got = labels.instagram(link.canonical_url)  # slow: nothing written yet (B1)
+    why = got.get("reason")
+    if s.scalar(select(Link.look_again).where(Link.id == link.id)) != "mix":  # settled meanwhile
+        s.rollback()
+        return "gone"
+    if why in (reasons.NO_INTERNET, reasons.LOGIN, reasons.BUSY):
+        link.retry_at = _now() + timedelta(seconds=got.get("wait_s") or labels.ig_quiet_s() or _WAIT_S)
+        return "waiting"
+    link.look_again = link.retry_at = None
+    if why and why != reasons.GONE:
+        return link.fetch_status  # not checked: again.unchecked_mixes still lists it
+    label, mix = got.get("label"), got.get("mix") or []
+    meta = json.loads(link.metadata_json or "{}")
+    link.metadata_json = json.dumps({**meta, "label": labels.stored(label), "mix": mix}, ensure_ascii=False)
+    if not mix:
+        return link.fetch_status
+    record.add(s, link.id, "label", "song", mix=len(mix))
+    outcome = ResolveOutcome(status=RESOLVED, tier_used=TIER_PURE, songs=labels.mix_songs(mix))
+    link.look_again = "mix"  # _only_new goes by it
+    _only_new(s, link, outcome)
+    link.look_again = None
+    if outcome.songs:
+        _add_songs(s, link, outcome)
+        link.fetch_status, link.stop_reason = "fetched", None
+    return link.fetch_status
+
+
 def _only_new(s: Session, link: Link, outcome: ResolveOutcome) -> None:
     """Looking again must bring something new: nothing that's ruled out, nothing the item already has.
     A typed text keeps its name (the text IS the search), its next result differs instead."""
@@ -260,14 +297,14 @@ def due():
     """What the next pass can take: pending items, items to look at again, and failed ones whose time to be
     tried again has come (items from before 2026-12-24 have no such time, so they stay put)."""
     time_up = Link.retry_at <= _now()
-    todo = or_(Link.fetch_status == "pending", Link.look_again.in_(("look", "original", "version", "search")))
+    todo = or_(Link.fetch_status == "pending", Link.look_again.in_(("look", "original", "version", "search", "mix")))
     return or_(todo & or_(Link.retry_at.is_(None), time_up), (Link.fetch_status == "failed") & time_up)
 
 
 def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS_S) -> dict[str, int]:
     """Resolve up to `limit` links (see `due`). New items go first, so a big "try again" never keeps
-    something just sent waiting."""
-    links = s.scalars(select(Link).where(due()).order_by(Link.max_effort_tried >= 0, Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
+    something just sent waiting. A label check is short, and it's asked for by hand: first."""
+    links = s.scalars(select(Link).where(due()).order_by(func.coalesce(Link.look_again, "") != "mix", Link.max_effort_tried >= 0, Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
     began = time.time()
     if links:
         from app.logsetup import log

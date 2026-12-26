@@ -121,7 +121,7 @@ class Link(Base):
     stop_reason: Mapped[str | None] = mapped_column(String(32))  # resolve/reasons.py code
     retry_at: Mapped[datetime | None] = mapped_column(DateTime)  # tried again by itself from then on
     fail_tries: Mapped[int | None] = mapped_column(Integer)  # failures that were the item's own
-    look_again: Mapped[str | None] = mapped_column(String(16))  # look|original|version|multi (resolve/again.py)
+    look_again: Mapped[str | None] = mapped_column(String(16))  # look|original|version|search|mix|multi (resolve/again.py)
 
     mentions: Mapped[list[RawMention]] = relationship(back_populates="link")
     link_songs: Mapped[list["LinkSong"]] = relationship(back_populates="link")

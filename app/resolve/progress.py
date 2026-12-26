@@ -71,7 +71,8 @@ def overview(s: Session) -> dict:
         *waits, or_(Song.match_retry_at.is_(None), Song.match_retry_at <= utc))) if client.is_configured() else 0
     todo = count(due()) + (songs_due or 0)
 
-    out = {**total, "kinds": kinds, "songs": songs, "again": count(Link.look_again.is_not(None)), "todo": todo,
+    out = {**total, "kinds": kinds, "songs": songs, "again": count(Link.look_again.is_not(None), Link.look_again != "mix"),
+           "mixes": count(Link.look_again == "mix"), "todo": todo,
            "running": bool(workers.status().get("running")), "stuck": None, "pause": None,
            "now": {k: _now[k] for k in ("id", "kind", "doing")} if _now["thread"] else None,
            "finished_s": round(time.time() - _now["finished"]) if _now["finished"] else None}

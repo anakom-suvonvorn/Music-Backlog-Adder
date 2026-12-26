@@ -118,6 +118,11 @@ def _mix(item: dict) -> list[dict]:
     return list(out.values())
 
 
+def mix_songs(mix: list[dict]) -> list:
+    from app.resolve.base import SongCandidate
+    return [SongCandidate(title=m["title"], artist=m["artist"], confidence=0.8, method="mix") for m in mix]
+
+
 def song_part(label: dict) -> str | None:
     """The part of the song the item plays, as an mp3. For a photo post that IS its sound. The song
     itself isn't stored."""
@@ -234,6 +239,6 @@ def look_up(link_id: int) -> dict:
         if not got.get("reason"):
             link = s.get(Link, link_id)
             meta = json.loads(link.metadata_json or "{}") or {}
-            meta = {**(got.get("meta") or {}), **{k: v for k, v in meta.items() if v}, "label": stored(label), **({"mix": mix} if mix else {})}
+            meta = {**(got.get("meta") or {}), **{k: v for k, v in meta.items() if v}, "label": stored(label), "mix": mix}
             link.metadata_json = json.dumps(meta, ensure_ascii=False)
     return {k: got[k] for k in ("reason", "wait_s") if got.get(k)}
