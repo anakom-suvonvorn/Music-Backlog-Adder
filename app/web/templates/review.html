@@ -6,6 +6,7 @@
 {% extends "base.html" %}
 {% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/tried.html" import tried %}
+{% from "_ui/saving.html" import pick_list, saving_box %}
 {% set link = card.link %}
 {% set multi = force_multi or (card.songs | length) != 1 %}
 {% set in_rabbit = 'rabbit_hole' in card.bins %}
@@ -187,15 +188,9 @@
         <input type="hidden" name="op_id" value=""><input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
         {{ saved_line(item) }}
         {% if ytm_ok %}
-        {% set best = (item.ranked_playlists | map("last") | max) if item.ranked_playlists else 0 %}
         <div class="row nowrap pl-head"><h3 class="over grow">{{ "Add to more (optional)" if item.saved_in else "Add to playlists" }}</h3>
           <span class="muted small">All {{ item.ranked_playlists|length }} playlists, best guesses first</span></div>
-        <div class="pick-list">
-          {% for pl, score in item.ranked_playlists %}
-          <label class="pl-row"><input type="checkbox" name="playlist_ids" value="{{ pl.id }}"><span class="grow">{{ pl.name }}</span>
-            <span class="score" title="How often songs like this went here: {{ '%.1f'|format(score) }}"><i class="lvl-{{ ((score / best * 5) | round | int) if best > 0 else 0 }}"></i></span></label>
-          {% endfor %}
-        </div>
+        {{ pick_list(item.ranked_playlists) }}
         {% endif %}
         <div class="row nowrap add-btns">
           {% if ytm_ok %}
@@ -323,10 +318,7 @@
   </div>
 </div>
 
-<div class="op-overlay" id="opOverlay" hidden role="status" aria-live="polite">
-  <div class="box"><b id="opTitle">Saving…</b><div class="track"><div class="fill busy" id="opFill"></div></div>
-    <div class="muted small cut" id="opLabel">&nbsp;</div></div>
-</div>
+{{ saving_box() }}
 <form id="mrForm" method="post" action="/review/manual-replace" hidden>{{ hidden_common() }}
   <input type="hidden" name="video_id"><input type="hidden" name="title"><input type="hidden" name="artist"></form>
 <form id="maForm" method="post" action="/review/manual-add" hidden>{{ hidden_common() }}

@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
-from app import analytics, paging, review, workers
+from app import analytics, paging, review, suggest, workers
 from app.logsetup import log as _log
 from app.db.models import (
     AddHistory,
@@ -100,8 +100,8 @@ def manual_again(request: Request, link_id: int = Form(...), everything: int = F
 
 @router.get("/rejected", response_class=HTMLResponse)
 def rejected_page(request: Request, page: int = 1, msg: str | None = None,
-                  tag: int | None = None):
-    from app.db.models import SongRejectionTag
+                  tag: int | None = None, unsaved: int = 0):
+    from app.db.models import SongPlaylist, SongRejectionTag
     with get_session() as s:
         rows_q = (
             select(Song, Link)
@@ -112,6 +112,8 @@ def rejected_page(request: Request, page: int = 1, msg: str | None = None,
         if tag:  # filter to one rejection tag
             rows_q = rows_q.join(SongRejectionTag, SongRejectionTag.song_id == Song.id) \
                            .where(SongRejectionTag.tag_id == tag)
+        elif unsaved:
+            rows_q = rows_q.where(review.wanted_unsaved())
         total = s.scalar(select(func.count()).select_from(rows_q.subquery()))
         pg = paging.paginate(total, page)
         rows = s.execute(
@@ -119,7 +121,16 @@ def rejected_page(request: Request, page: int = 1, msg: str | None = None,
         ).all()
         from app.web.items import item_views
         views = item_views(s, [lk for _, lk in rows])
+        ids = [sg.id for sg, _ in rows]
+        to_save = set(s.scalars(select(Song.id).where(Song.id.in_(ids), review.wanted_unsaved())))
+        saved_in: dict[int, list[str]] = {}
+        for sid, name in s.execute(select(SongPlaylist.song_id, Playlist.name)
+                                   .join(Playlist, Playlist.id == SongPlaylist.playlist_id)
+                                   .where(SongPlaylist.song_id.in_(ids), SongPlaylist.status.in_(review._SAVED))):
+            saved_in.setdefault(sid, []).append(name)
         items = [{"song": sg, "link": lk, "v": views[lk.id], "tags": review.tags_for_song(s, sg.id),
+                  "saved_in": saved_in.get(sg.id), "can_save": sg.id in to_save,
+                  "playlists": suggest.rank_playlists(s, sg) if sg.id in to_save else [],
                   "looking": lk.look_again, "can_look": lk.fetch_status != "ignored" and not again.live(s, lk.id)}
                  for sg, lk in rows]
         all_rejected = s.scalar(select(func.count()).select_from(Song).where(Song.status == "rejected")) or 0
@@ -129,7 +140,38 @@ def rejected_page(request: Request, page: int = 1, msg: str | None = None,
         return TEMPLATES.TemplateResponse(request, "rejected.html",
                                           {"items": items, "pg": pg, "msg": msg, "all_rejected": all_rejected,
                                            "all_tags": review.list_tags(s), "tag_counts": tag_counts,
-                                           "cur_tag": tag})
+                                           "cur_tag": tag, "only_unsaved": bool(unsaved) and not tag,
+                                           "n_unsaved": s.scalar(select(func.count()).select_from(Song).where(review.wanted_unsaved())),
+                                           "ytm_ok": bool(to_save) and client.connection_health()["ok"]})
+
+
+@router.post("/rejected/liked")
+def rejected_liked(song_id: int = Form(...)):
+    """Is it liked on YouTube already? Asked when "Save it" opens (a network call, B17)."""
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        song = s.get(Song, song_id)
+        liked = bool(song and song.ytmusic_video_id and review.sync_liked(s, [song]).get(song_id))
+    return JSONResponse({"liked": liked})
+
+
+@router.post("/rejected/save")
+def rejected_save(song_id: int = Form(...), playlist_ids: list[int] = Form(default=[]),
+                  like: str = Form(default=""), op_id: str = Form(default="")):
+    """"Save it": the song was wrong for its item, but wanted. It stays rejected."""
+    from fastapi.responses import JSONResponse
+    with get_session() as s:
+        song = s.get(Song, song_id)
+        if song is None or song.status != "rejected":
+            return JSONResponse({"error": "This song isn't rejected any more. Reload the page."}, status_code=400)
+        if not playlist_ids and not like:
+            return JSONResponse({"error": "Tick a playlist or Like first."}, status_code=400)
+        out = review.save_song(s, song_id, playlist_ids, like=bool(like), op=op_id or None)
+        names = [n for _, n in out["added"]]
+        failed = "; ".join(f"{n}: {why}" for _, n, why in out["failed"])
+        added = s.scalars(select(Playlist.id).where(Playlist.id.in_(playlist_ids), Playlist.name.in_(names))).all()
+    return JSONResponse({"ok": not failed, "saved": ", ".join(names), "failed": failed, "added": list(added),
+                         "liked": any(n.startswith("♥") for n in names)})
 
 
 @router.post("/rejected/restore")

@@ -1,0 +1,17 @@
+{# Saving a song to playlists (Review, Rejected): the tick list, and the "Adding 1 of 2…" box that
+   static/js/saving.js drives. #}
+{% macro pick_list(ranked) -%}
+{% set best = (ranked | map("last") | max) if ranked else 0 %}
+<div class="pick-list">
+  {% for pl, score in ranked %}
+  <label class="pl-row"><input type="checkbox" name="playlist_ids" value="{{ pl.id }}"><span class="grow">{{ pl.name }}</span>
+    <span class="score" title="How often songs like this went here: {{ '%.1f'|format(score) }}"><i class="lvl-{{ ((score / best * 5) | round | int) if best > 0 else 0 }}"></i></span></label>
+  {% endfor %}
+</div>
+{%- endmacro %}
+{% macro saving_box() -%}
+<div class="op-overlay" id="opOverlay" hidden role="status" aria-live="polite">
+  <div class="box"><b id="opTitle">Saving…</b><div class="track"><div class="fill busy" id="opFill"></div></div>
+    <div class="muted small cut" id="opLabel">&nbsp;</div></div>
+</div>
+{%- endmacro %}

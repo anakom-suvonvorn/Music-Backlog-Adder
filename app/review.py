@@ -369,8 +369,12 @@ def sync_liked_for_link(s: Session, link_id: int) -> dict[int, bool]:
     link = s.get(Link, link_id)
     if not link:
         return {}
-    songs = [ls.song for ls in link.link_songs
-             if ls.song.status == "resolved" and ls.song.ytmusic_video_id]
+    return sync_liked(s, [ls.song for ls in link.link_songs
+                          if ls.song.status == "resolved" and ls.song.ytmusic_video_id])
+
+
+def sync_liked(s: Session, songs: list[Song]) -> dict[int, bool]:
+    """The same for any songs that have a video. Liked ones are recorded as already saved."""
     ratings = client.get_ratings([sg.ytmusic_video_id for sg in songs])
     out: dict[int, bool] = {}
     for sg in songs:
@@ -396,6 +400,15 @@ def is_saved_somewhere(s: Session, song_id: int) -> bool:
         SongPlaylist.song_id == song_id,
         SongPlaylist.status.in_(("already_present", "added", "auto_added", "confirmed"))
     ).limit(1)) is not None
+
+
+def wanted_unsaved():
+    """SQL: rejected for its item, but tagged "add it anyway", and in no playlist yet."""
+    from sqlalchemy import exists
+    return ((Song.status == "rejected") & Song.ytmusic_video_id.is_not(None)
+            & exists().where(SongRejectionTag.song_id == Song.id, RejectionTag.id == SongRejectionTag.tag_id,
+                             RejectionTag.means == "want_anyway")
+            & ~exists().where(SongPlaylist.song_id == Song.id, SongPlaylist.status.in_(_SAVED)))
 
 
 def new_outcome() -> dict:

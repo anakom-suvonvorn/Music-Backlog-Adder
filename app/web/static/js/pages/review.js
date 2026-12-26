@@ -4,6 +4,7 @@
 // so ticks, likes and notes you made on the page stay.
 import "../audio-player.js";
 import "../settings.js";
+import { showSaving } from "../saving.js";
 import { post } from "../ui.js";
 
 const $ = (/** @type {string} */ sel, /** @type {ParentNode} */ root = document) => /** @type {HTMLElement | null} */ (root.querySelector(sel));
@@ -192,30 +193,8 @@ if (D) {
       const w = /** @type {HTMLElement | null} */ (form.querySelector(".pick-warn")); if (w) w.hidden = false;
       return;
     }
-    overlay(form);
+    showSaving(form);
   }));
-
-  // ---- "Adding 2 of 5": the POST waits for every add, so poll its progress meanwhile ----------
-  /** @param {HTMLFormElement} form */
-  function overlay(form) {
-    const op = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    /** @type {HTMLInputElement} */ (form.querySelector("input[name=op_id]")).value = op;
-    const ov = /** @type {HTMLElement} */ ($("#opOverlay")), fill = /** @type {HTMLElement} */ ($("#opFill"));
-    /** @type {HTMLElement} */ ($("#opTitle")).textContent = "Saving…";
-    fill.className = "fill busy"; fill.style.width = "";
-    const show = setTimeout(() => { ov.hidden = false; }, 200);   // quick saves don't flash it
-    const poll = setInterval(async () => {
-      try {
-        const p = await (await fetch("/review/op-progress?op=" + op)).json();
-        if (!p.total) return;
-        /** @type {HTMLElement} */ ($("#opTitle")).textContent = `Adding ${Math.min(p.done + 1, p.total)} of ${p.total}…`;
-        /** @type {HTMLElement} */ ($("#opLabel")).textContent = p.label || "";
-        fill.className = "fill"; fill.style.width = (100 * p.done / p.total) + "%";
-      } catch { /* keep waiting */ }
-    }, 350);
-    // Back button brings this page back from the cache: don't leave it stuck.
-    addEventListener("pageshow", (ev) => { if (ev.persisted) { clearTimeout(show); clearInterval(poll); ov.hidden = true; } }, { once: true });
-  }
 
   // ---- "Wrong, but add it anyway": the playlists ticked above and Like go along with the rejection --
   const rejecting = /** @type {HTMLFormElement | null} */ ($("#rejectPanel")), anywayBox = $("#anywayBox");
@@ -239,7 +218,7 @@ if (D) {
         const i = Object.assign(document.createElement("input"), { type: "hidden", name: "playlist_ids", value: p.value });
         i.dataset.goAlong = "1"; rejecting.append(i);
       }
-      if (ticked().length || liking()) overlay(rejecting);
+      if (ticked().length || liking()) showSaving(rejecting);
     });
   }
 

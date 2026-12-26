@@ -699,3 +699,6 @@ label.check input { width: auto; margin: 0; flex: none; }
 .tried li .dot { flex: none; }
 .run-link { align-self: flex-start; margin: 0 0 0.5rem; }
 .anyway p { margin: 0; min-width: 12rem; }
+.save-panel { margin-top: 0.6rem; max-width: 34rem; }
+.save-panel .pick-list { margin: 0; }
+.list > .item:has(.save-panel:not([hidden])) { align-items: flex-start; }

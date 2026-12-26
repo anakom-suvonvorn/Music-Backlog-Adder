@@ -4,6 +4,7 @@
 {% import "_macros.html" as m %}
 {% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/icons.html" import open_link %}
+{% from "_ui/saving.html" import pick_list, saving_box %}
 {% block title %}Rejected{% endblock %}
 {% block body %}
 <div class="page-head">
@@ -17,7 +18,8 @@
 {% if all_tags %}
 <div class="row tag-filter">
   <span class="muted">Tag:</span>
-  <a class="pill {{ 'accent' if not cur_tag }}" href="/rejected">All · {{ all_rejected }}</a>
+  <a class="pill {{ 'accent' if not cur_tag and not only_unsaved }}" href="/rejected">All · {{ all_rejected }}</a>
+  {% if n_unsaved or only_unsaved %}<a class="pill {{ 'accent' if only_unsaved }}" href="/rejected?unsaved=1" title="Wrong for their item, but you wanted to add them, and they're in no playlist yet">Still to save · {{ n_unsaved }}</a>{% endif %}
   {% for t in all_tags %}
     <a class="pill {{ 'accent' if cur_tag == t.id }}" href="/rejected?tag={{ t.id }}" title="{{ t.description or '' }}">{{ t.name }} · {{ tag_counts.get(t.id, 0) }}</a>
   {% endfor %}
@@ -35,8 +37,23 @@
       <div class="sub">{{ item_no(link.id) }} · Detected in: {{ it.v.title }}</div>
       {% if it.tags %}<div class="row tags-on">{% for t in it.tags %}<span class="chip" title="{{ t.description or '' }}">{{ t.name }}</span>{% endfor %}</div>{% endif %}
       {% if song.user_note %}<div class="sub note">Note: {{ song.user_note }}</div>{% endif %}
+      <div class="sub good-text saved-in"{% if not it.saved_in %} hidden{% endif %}>{% if it.saved_in %}Saved in: {{ it.saved_in|join(", ") }}{% endif %}</div>
+      {% if it.can_save %}
+      <form class="inset-panel save-panel" id="save{{ song.id }}" data-song="{{ song.id }}" hidden>
+        <input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="op_id" value="">
+        <p><b>Save "{{ song.title }}"</b> <span class="muted small">It stays rejected for this item.</span></p>
+        <yt-player video="{{ song.ytmusic_video_id }}"></yt-player>
+        {% if ytm_ok %}
+        {{ pick_list(it.playlists) }}
+        <div class="row"><button class="primary">Save</button>
+          <label class="pchip like-chip" title="Puts it in Liked Music"><input type="checkbox" name="like" value="1">Like</label>
+          <span class="grow"></span><button type="button" data-close>Cancel</button></div>
+        <p class="pick-warn save-msg" role="alert" hidden></p>
+        {% else %}<p class="muted small">YouTube Music isn't connected. Reconnect in <a href="/settings#connections">Settings</a> to save it.</p>{% endif %}
+      </form>{% endif %}
     </div>
     <div class="acts">
+      {% if it.can_save %}<button type="button" class="link" data-save="save{{ song.id }}" aria-expanded="false" title="Add it to playlists or like it. It stays rejected">Save it</button>{% endif %}
       {% if it.tags | selectattr("means", "equalto", "several") | list %}
       <form method="post" action="/multisong/run" data-busy="Finding songs…">
         <input type="hidden" name="link_id" value="{{ link.id }}">
@@ -61,9 +78,12 @@
     </div>
   </div>
   {% else %}
-  <div class="empty"><b>No rejected songs{% if cur_tag %} with this tag{% endif %}.</b>
-    {% if cur_tag %}<br><a class="btn" href="/rejected">Show all</a>{% endif %}</div>
+  <div class="empty"><b>{% if only_unsaved %}Nothing left to save{% else %}No rejected songs{% if cur_tag %} with this tag{% endif %}{% endif %}.</b>
+    {% if cur_tag or only_unsaved %}<br><a class="btn" href="/rejected">Show all</a>{% endif %}</div>
   {% endfor %}
 </div>
-{{ m.pager(pg, "/rejected?" ~ ("tag=" ~ cur_tag ~ "&" if cur_tag else "")) }}
+{{ m.pager(pg, "/rejected?" ~ ("tag=" ~ cur_tag ~ "&" if cur_tag else "unsaved=1&" if only_unsaved else "")) }}
+{{ saving_box() }}
 {% endblock %}
+{% block scripts %}<script type="module" src="/static/js/yt-player.js"></script>
+<script type="module" src="/static/js/pages/rejected.js"></script>{% endblock %}
