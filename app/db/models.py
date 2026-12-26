@@ -193,7 +193,13 @@ class Song(Base):
 
     @property
     def by(self) -> str | None:
-        return self.yt_artist if self.yt_title else self.artist
+        return self.yt_artist if self.yt_title else self.artist or self.yt_artist
+
+    @property
+    def singer(self) -> str | None:
+        """The artist to compare and learn by: the one that was searched for, else the one YouTube Music gave.
+        `artist` alone is only what was searched for: a typed note has none."""
+        return self.artist or self.yt_artist
 
     @property
     def other_name(self) -> bool:
@@ -205,7 +211,7 @@ class Song(Base):
 
 # The same in SQL.
 SONG_NAME = func.coalesce(func.nullif(Song.yt_title, ""), Song.title)
-SONG_BY = case((func.coalesce(Song.yt_title, "") != "", Song.yt_artist), else_=Song.artist)
+SONG_BY = case((func.coalesce(Song.yt_title, "") != "", Song.yt_artist), else_=func.coalesce(Song.artist, Song.yt_artist))
 
 
 class LinkSong(Base):

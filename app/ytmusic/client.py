@@ -238,7 +238,7 @@ def playlists_containing_song(s: Session, song) -> list[Playlist]:
         for pl in playlists_containing(s, song.ytmusic_video_id):
             found[pl.id] = pl
     mode = get_setting(s, "dedup_match_mode", "videoid") or "videoid"
-    key = norm_key_for(song.title, song.artist)
+    key = norm_key_for(song.title, song.singer)
     # only trust the name match when enabled AND we have an artist (avoids big-playlist
     # false positives on a bare common title)
     if mode == "videoid_name" and key and not key.endswith("|"):

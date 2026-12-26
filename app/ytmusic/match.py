@@ -205,7 +205,7 @@ def store(s: Session, song: Song, link_id: int | None, got: dict, artist: str | 
     song.match_json = json.dumps(got, ensure_ascii=False)
     _set_video(song, result["videoId"], found.get("title"), found.get("artist"))
     if not song.artist:
-        song.artist = artist or result.get("artist")
+        song.artist = artist  # only what was searched for; the result's own is yt_artist
     return True
 
 
@@ -265,7 +265,8 @@ def ask_name(s: Session, song: Song) -> str | None:
         return why
     data = data or {}
     song.yt_title = (data.get("title") or "").strip()
-    song.yt_artist = (data.get("author_name") or "").removesuffix(" - Topic") or None
+    # The search's artist beats the channel's name ("SomebodyVEVO").
+    song.yt_artist = song.yt_artist or (data.get("author_name") or "").removesuffix(" - Topic") or None
     return None
 
 
@@ -322,7 +323,7 @@ def recheck_duplicates(s: Session) -> int:
     ).all():
         name_idx.setdefault(key, set()).add(pid)
     for song in s.scalars(select(Song).where(Song.ytmusic_video_id.is_not(None))).all():
-        key = client.norm_key_for(song.title, song.artist)
+        key = client.norm_key_for(song.title, song.singer)
         if not key or key.endswith("|"):
             continue
         for pid in name_idx.get(key, ()):

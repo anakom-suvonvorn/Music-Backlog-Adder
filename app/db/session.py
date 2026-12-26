@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import Iterator
 
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import case, create_engine, event, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import config
@@ -99,6 +99,7 @@ def init_db() -> None:
         _seed_settings(s)
         _seed_sources(s)
         _backfill_norm_keys(s)
+        _give_back_artists(s)
         _give_tags_meaning(s)
         _fill_known_names(s)
 
@@ -134,7 +135,17 @@ def _fill_known_names(s: Session) -> None:
         name = ((song.title, song.artist) if song.resolution_method == "manual"
                 else (found["title"], found.get("artist")) if found.get("title") else cached.get(song.ytmusic_video_id))
         if name:
-            song.yt_title, song.yt_artist = name[0], (name[1] or "").removesuffix(" - Topic") or None
+            song.yt_title, song.yt_artist = name[0], (name[1] or "").removesuffix(" - Topic") or song.yt_artist
+
+
+def _give_back_artists(s: Session) -> None:
+    """Searches by a title alone used to get the result's artist written in as if it had been searched for.
+    Move it to where the result's artist belongs. Changes nothing the second time."""
+    from app.db.models import Song
+    s.execute(update(Song).where(
+        Song.artist.is_not(None), Song.resolution_method.in_(("text", "spotify", "ig_caption", "variant_original")),
+        func.coalesce(Song.match_word, "") != "proven",  # a caption proven by sound has the real one
+    ).values(yt_artist=case((Song.match_word == "picked", func.coalesce(Song.yt_artist, Song.artist)), else_=Song.artist), artist=None))
 
 
 def _give_tags_meaning(s: Session) -> None:

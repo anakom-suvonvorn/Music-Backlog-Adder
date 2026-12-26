@@ -286,9 +286,9 @@ def _flag_added_twins(s: Session, song: Song, playlist_ids: list[int]) -> None:
         Song.ytmusic_video_id == song.ytmusic_video_id)).all())
 
     name_mode = (get_setting(s, "dedup_match_mode", "videoid") or "videoid") == "videoid_name"
-    nk = client.norm_key_for(song.title, song.artist) if name_mode else None
+    nk = client.norm_key_for(song.title, song.singer) if name_mode else None
     if name_mode and nk and not nk.endswith("|"):
-        for tid, ttitle, tartist in s.execute(select(Song.id, Song.title, Song.artist).where(
+        for tid, ttitle, tartist in s.execute(select(Song.id, Song.title, func.coalesce(Song.artist, Song.yt_artist)).where(
                 Song.status == "resolved", Song.ytmusic_video_id.is_not(None))).all():
             if client.norm_key_for(ttitle, tartist) == nk:
                 twin_ids.add(tid)

@@ -16,8 +16,8 @@ from app.db.models import Playlist, Song, SuggestionStat
 
 def _features(song: Song) -> list[tuple[str, str]]:
     feats: list[tuple[str, str]] = []
-    if song.artist:
-        for a in song.artist.split(","):
+    if song.singer:
+        for a in song.singer.split(","):
             a = a.strip().lower()
             if a:
                 feats.append(("artist", a))
