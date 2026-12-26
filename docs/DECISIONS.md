@@ -472,7 +472,7 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Later the same day:** the first 5 became the setting `search_first`; `match.look_up` is the one normal search (reels and Shorts had missed the wider look); the wider look asks in both word orders, because YouTube Music's list changes from call to call. Measured on 60 songs: for the first 5 the order makes no difference (50 of 60 each), so that stays artist first.
 
 ## D63. One progress for the song finder, for every kind of item (2026-12-26)
-**Context:** Settings had "Reels so far" (Instagram only, in the old finder's words) and "Songs so far" (YouTube Music matching, since step 3 part of the same go). With 1,436 items waiting it showed 963, and a queue that stood still (B40) looked like work.
+**Context:** Settings had "Reels so far" (Instagram only, in the old finder's words) and "Songs so far" (YouTube Music matching, since step 3 part of the same go). With 1,436 items waiting it showed 963, and a queue that stood still (B45) looked like work.
 **Decision:** `resolve/progress.py`: counts of every kind from the database (found / no song / couldn't open / waiting), polled at `/settings/finder-progress`, plus an in-memory "now" (item + step) that only the pass's own thread writes, since the same steps also run for buttons. `runner.due()` is the one definition of what the next pass can take.
 **Standing still** = items are due but nothing came to an end for `stuck_min` minutes (setting, 10, 0 = never), shown there and on the Dashboard. Items waiting for a set time (no internet, a site that objects) aren't due: that shows as "Waiting on purpose". A crashed item is no sign of life. The multi-song finder keeps its own progress.
 

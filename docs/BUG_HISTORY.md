@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-24 (B44)._
+_Last updated: 2026-12-26 (B46)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -318,9 +318,16 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Not this bug:** the 11-23 Dec crashes with 0xc0000006 = Windows couldn't read the app's files, which fits the USB drive (D:) dropping out.
 **Lesson:** an app that disappears without a log line: look in the Windows Application log first.
 
-## B40. The queue stood still on one item that crashed (2026-12-26)
+## B45. The queue stood still on one item that crashed (2026-12-26)
 **Symptoms:** 1,439 new items after a LINE update, 2 done, then nothing. The progress bar still said "Looking at reels…".
 **Root cause:** the change that made "first 5 results" a setting passed `opt` to `listen._same`, but `_second_song` has no `opt` (NameError). That branch only runs when a proven song leaves a long part uncovered and Shazam hears something there, and the test after the change didn't reach it. The crash ended the pass, and the same item was first in line in the next one: 12 times in 4 minutes.
 **Fix:** `ears.opt`. And in `resolve_pending` an item that crashes is written to the log, gets `stop_reason="crashed"` and waits an hour, the others go on (database errors still end the pass).
 **Verification:** on the preview copy: 5 items with a crash on the second: the other 4 done, the crashed one not first in the next pass; the real Short is found, proven by sound.
 **Lesson:** after changing a function's parameters, look for undefined names in the whole app (a small `symtable` script did it in a second); a loop over a queue needs its own guard per item.
+
+## B46. "Searched for: my note by some artist" (2026-12-26)
+**Symptoms:** a typed note showed "Searched for: <the note> by <artist>", though the note named no artist.
+**Root cause:** `match.store` wrote the result's artist into `songs.artist` when the search had none. Harmless while that was the name shown, but since D62 `title/artist` mean "what was searched for". Worse than the wording: "right name, wrong result" (`again.search_again`) then searched with the wrong result's artist.
+**Fix:** `artist` holds only what was searched for; the result's is `yt_artist`. What needs an artist to compare or learn by (duplicate check by name, playlist suggestions) uses `Song.singer` = artist, else yt_artist. `session._give_back_artists` moves the old ones at the start (notes, Spotify titles, old captions, originals). The search's artist now beats the channel's name ("SomebodyVEVO").
+**Verified** on a copy: 899 songs moved, none lost, a second start changes nothing, the same suggestions and duplicate keys as before, a new note comes out right.
+**Lesson:** when a field gets a stricter meaning, look for everything that writes it, not only what shows it.

@@ -327,7 +327,7 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
         except SQLAlchemyError:
             raise  # the database's trouble, not this item's
         except Exception:
-            # One item that crashes must not hold up the queue: it's first in line again every pass (B40).
+            # One item that crashes must not hold up the queue: it's first in line again every pass (B45).
             log().exception("link %d crashed, trying it again in an hour", link_id)
             progress.crashed()
             s.rollback()
