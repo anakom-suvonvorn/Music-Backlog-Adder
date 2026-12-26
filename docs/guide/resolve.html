@@ -109,6 +109,7 @@
 <p>Reject the song with a tag that means "I wanted the original" or "I wanted the remix or cover". The app then looks up that version: the original by name, the remix by comparing its sound with the item. With "I wanted … too" you get both. The app no longer adds an "original" next to every remix by itself.</p>
 <h2 id="redetect"><span class="names">app/resolve/again.py · why.py · links.look_again</span>Looking again after you reject, or from the Manual bin</h2>
 <p>The app wrote down every step, so it goes on where it stopped: the other YouTube Music results, a song label, then the places Shazam hasn't heard yet (10 in the item's whole life). A song you rejected counts as "nothing" when it's heard again. Something found comes back as a second guess; nothing found goes to the Manual bin.</p>
+<p>If only the YouTube Music result was wrong, a tag with that meaning keeps the name and searches again, further down the list and with more results compared by sound. Review shows both: the song that was found, and what was searched for.</p>
 <p>What a tag leads to is chosen on the Tags page: keep looking, find all songs, the other version, do it all again, or nothing. Both automatic parts can be switched off in Settings.</p>
 <p class="muted small">Checked against the code 2026-12-25.</p>
 <h2 id="llm"><span class="names">app/llm/ · llm_mode = pure_only</span>Why the language model is switched off here</h2>

@@ -133,7 +133,7 @@ def _fill_known_names(s: Session) -> None:
         name = ((song.title, song.artist) if song.resolution_method == "manual"
                 else (found["title"], found.get("artist")) if found.get("title") else cached.get(song.ytmusic_video_id))
         if name:
-            song.yt_title, song.yt_artist = name
+            song.yt_title, song.yt_artist = name[0], (name[1] or "").removesuffix(" - Topic") or None
 
 
 def _give_tags_meaning(s: Session) -> None:

@@ -237,12 +237,12 @@ if (D) {
     if (!b || !note) return;
     b.disabled = true;
     try {
-      const d = await post("/review/swap", { song_id: note.dataset.song || "", video_id: b.dataset.swap || "" });
+      const names = $(`[data-names="${note.dataset.song}"]`);
+      const d = await post("/review/swap", { song_id: note.dataset.song || "", video_id: b.dataset.swap || "", compact: names && "compact" in names.dataset ? 1 : 0 });
       const old = $(`yt-player[data-main="${note.dataset.song}"]`), now = document.createElement("yt-player");
       now.setAttribute("video", d.video);
       now.dataset.main = note.dataset.song;
       old?.replaceWith(now);
-      const names = $(`[data-names="${note.dataset.song}"]`);
       if (names && d.names) names.outerHTML = d.names;
       note.innerHTML = `<div class="saved-line"><i class="dot good"></i><span>You picked this version</span></div>`
         + (d.already_in.length ? `<p class="good-text small">Already in: ${esc(d.already_in.join(", "))}</p>` : "");

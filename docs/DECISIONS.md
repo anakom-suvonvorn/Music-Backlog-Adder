@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-25 (D61)._
+_Last updated: 2026-12-26 (D62)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -464,3 +464,8 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **How sure:** `app/sure.py`: one word per song, % = (right + start x 10) / (decided + 10) from the owner's decisions. Songs from before have no number.
 **Gone:** effort levels in the Manual bin (`resolution_exhausted` is no longer set), Re-detect, believing a caption without the sound, made-up "original" songs next to a remix (the 23 existing ones stay).
 **Not chosen:** retrying all ~1,000 old items at once: a reel takes about a minute and is a request to Instagram, so the button takes `retry_batch` (25) at a time.
+
+## D62. Show the song that was found, not the text that was searched (2026-12-26)
+**Context:** Review's big "Detected song" was the search text (a Shazam answer, a label, a video title), while the video under it could be another song.
+**Decision:** `songs.yt_title/yt_artist` keep what YouTube calls the chosen video; `Song.name/by` (SQL: `SONG_NAME/SONG_BY`) is what people see everywhere, `title/artist` stay the search text, shown as "Searched for". Older songs get their name from the match, a playlist, then YouTube oEmbed: in Review at once, the rest `names_per_min` in the worker. "different name" is a hint only: a third of right songs are written differently.
+**Only the search was wrong:** tag meaning `bad_match`: the name is kept, only that video is ruled out, `look_again="search"` looks further (`search_wide`), compares up to `redo_try_songs` by sound, and never listens again. The first search also looks further when none of its 5 results fits by name (the right one was number 11 for the example).

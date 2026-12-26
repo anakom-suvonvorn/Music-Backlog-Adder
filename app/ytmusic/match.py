@@ -202,7 +202,7 @@ def store(s: Session, song: Song, link_id: int | None, got: dict, artist: str | 
 
 def _set_video(song: Song, video_id: str, title: str | None, artist: str | None) -> None:
     song.ytmusic_video_id = video_id
-    song.yt_title, song.yt_artist = title, artist
+    song.yt_title, song.yt_artist = title, (artist or "").removesuffix(" - Topic") or None
     song.ytmusic_url = f"https://music.youtube.com/watch?v={video_id}"
 
 

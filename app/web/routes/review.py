@@ -178,7 +178,7 @@ def review_label(link_id: int = Form(...)):
 
 
 @router.post("/review/swap")
-def review_swap(song_id: int = Form(...), video_id: str = Form(...)):
+def review_swap(song_id: int = Form(...), video_id: str = Form(...), compact: int = Form(default=0)):
     """Take another of the YouTube Music results found for the same song. Only used in the background
     (ui.js post), so ticks and notes on the page stay."""
     from fastapi.responses import JSONResponse
@@ -189,7 +189,7 @@ def review_swap(song_id: int = Form(...), video_id: str = Form(...)):
             return JSONResponse({"error": "This song was changed meanwhile. Reload the page."}, status_code=409)
         s.flush()
         in_pl = [p.name for p in client.playlists_containing_song(s, song)]
-        return JSONResponse({"video": song.ytmusic_video_id, "already_in": in_pl, "names": _names_html(song)})
+        return JSONResponse({"video": song.ytmusic_video_id, "already_in": in_pl, "names": _names_html(song, bool(compact))})
 
 
 def _names_html(song: Song, compact: bool = False) -> str:
