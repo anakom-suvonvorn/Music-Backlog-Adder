@@ -46,6 +46,8 @@ def _name(d: dict) -> str:
 def _line(d: dict) -> str:
     step, result, song = d["step"], d["result"], _name(d)
     why = reasons.TEXT.get(d.get("reason"), "")
+    if step == "label" and d.get("mix"):
+        return f"Song label: a mix of {d['mix']} songs"
     if step == "label":
         return f"Song label: {song}" if song else "Song label: none" if result == "none" else "Song label: couldn't be read"
     if step in ("download", "sound"):

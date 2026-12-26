@@ -93,12 +93,29 @@ def read_ig_item(item: dict) -> dict:
                  "start_s": (part.get("audio_asset_start_time_in_ms") or 0) / 1000,
                  "length_s": (part.get("overlap_duration_in_ms") or 30000) / 1000,
                  "link": song.get("progressive_download_url") or song.get("fast_start_progressive_download_url")}
+    mix = [] if label else _mix(item)
+    if len(mix) == 1:
+        label, mix = {"title": mix[0]["title"], "artist": mix[0]["artist"]}, []
     user = item.get("user") or {}
     video = bool(item.get("video_versions")) or any(x.get("video_versions") for x in item.get("carousel_media") or [])
     name = user.get("full_name") or user.get("username")
-    return {"label": label, "photo": not video,
+    return {"label": label, "mix": mix, "photo": not video,
             "meta": {"title": f"Post by {name}" if name else None, "uploader": name,
                      "caption": (item.get("caption") or {}).get("text") or "", "source": "instagram"}}
+
+
+def _mix(item: dict) -> list[dict]:
+    """The songs of a reel whose sound its creator put together from several ("<name> · Mix" in the app),
+    in the order they play: {title, artist, at_s, length_s}. One that comes back counts once."""
+    out: dict[tuple, dict] = {}
+    parts = ((item.get("clips_metadata") or {}).get("original_sound_info") or {}).get("audio_parts") or []
+    for p in sorted(parts, key=lambda p: p.get("parent_start_time_in_ms") or 0):
+        title, artist = (p.get("display_title") or "").strip(), (p.get("display_artist") or "").strip() or None
+        if title and p.get("audio_type") == "licensed_music":  # not somebody's own recording
+            out.setdefault((title.lower(), (artist or "").lower()), {
+                "title": title, "artist": artist, "at_s": (p.get("parent_start_time_in_ms") or 0) / 1000,
+                "length_s": (p.get("duration_in_ms") or 0) / 1000})
+    return list(out.values())
 
 
 def song_part(label: dict) -> str | None:
@@ -185,7 +202,8 @@ def view(link_id: int, kind: str, meta: dict) -> dict | None:
         a, b = int(song["start_s"]), int(song["start_s"] + song["length_s"])
         part = f"{a // 60}:{a % 60:02d} to {b // 60}:{b % 60:02d}"
     return {"id": link_id, "site": "YouTube" if kind == "yt_shorts" else "Instagram", "what": _WHAT[kind],
-            "read": "label" in meta, "song": song, "part": part, "sound": src,
+            "read": "label" in meta, "song": song,
+            "mix": [{**m, "at": f"{int(m['at_s']) // 60}:{int(m['at_s']) % 60:02d}"} for m in meta.get("mix") or []], "part": part, "sound": src,
             "search": song and "https://music.youtube.com/search?q="
                                + quote_plus(f"{song['title']} {song.get('artist') or ''}".strip())}
 
@@ -209,12 +227,13 @@ def look_up(link_id: int) -> dict:
         sound.label_path(link_id).unlink(missing_ok=True)
         sound.keep(part, link_id, sound.label_path(link_id))
     with get_session() as s:
-        record.add(s, link_id, "label", "failed" if got.get("reason") else "song" if label else "none",
-                   got.get("reason"), error=got.get("error"), title=(label or {}).get("title"),
+        mix = got.get("mix") or []
+        record.add(s, link_id, "label", "failed" if got.get("reason") else "song" if label or mix else "none",
+                   got.get("reason"), mix=len(mix) or None, error=got.get("error"), title=(label or {}).get("title"),
                    artist=(label or {}).get("artist"), asked="by hand")
         if not got.get("reason"):
             link = s.get(Link, link_id)
             meta = json.loads(link.metadata_json or "{}") or {}
-            meta = {**(got.get("meta") or {}), **{k: v for k, v in meta.items() if v}, "label": stored(label)}
+            meta = {**(got.get("meta") or {}), **{k: v for k, v in meta.items() if v}, "label": stored(label), **({"mix": mix} if mix else {})}
             link.metadata_json = json.dumps(meta, ensure_ascii=False)
     return {k: got[k] for k in ("reason", "wait_s") if got.get(k)}

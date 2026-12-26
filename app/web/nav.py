@@ -34,7 +34,7 @@ KIND_LABELS = {"yt_video": "YouTube video", "yt_shorts": "YouTube short", "yt_mu
 # How a song was found (Song.resolution_method) in words: one list for Review and the Dashboard.
 METHOD_LABELS = {"shazam": "Shazam", "oembed": "video title", "ig_caption": "reel caption", "text": "your note",
                  "chapters": "video chapters", "description": "video description", "comment": "comments",
-                 "multisong": "multi-song finder", "label": "song label", "variant_original": "original of a remix", "spotify": "Spotify link",
+                 "multisong": "multi-song finder", "label": "song label", "mix": "song label (a mix)", "variant_original": "original of a remix", "spotify": "Spotify link",
                  "manual": "you searched", "llm": "AI helper", "ocr": "on-screen text", "title": "title",
                  "link": "link", "search": "search"}
 

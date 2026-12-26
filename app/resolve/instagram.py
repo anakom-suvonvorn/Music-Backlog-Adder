@@ -76,7 +76,8 @@ class FingerprintCaptionStrategy:
             progress.doing("reading the song label")
             got = labels.instagram(canonical_url)
             label, why = got.get("label"), got.get("reason")
-            steps.append({"step": "label", "result": "failed" if why else "song" if label else "none", "reason": why,
+            steps.append({"step": "label", "result": "failed" if why else "song" if label or got.get("mix") else "none", "reason": why,
+                          **({"mix": len(got["mix"])} if got.get("mix") else {}),
                           "error": got.get("error"), "title": (label or {}).get("title"), "artist": (label or {}).get("artist")})
             if why == reasons.NO_INTERNET:
                 return end(WAITING, why, tier_used=TIER_PURE)
@@ -87,6 +88,10 @@ class FingerprintCaptionStrategy:
                            wait_s=got.get("wait_s"))
             if not why:
                 known = {**(known or {}), "label": labels.stored(label)}
+                if got.get("mix"):  # Instagram lists them all: nothing to listen for. A second look does listen.
+                    return end(RESOLVED, tier_used=TIER_PURE, detail="Instagram's list of songs",
+                               metadata={**got["meta"], "label": None, "mix": got["mix"]},
+                               songs=[SongCandidate(title=m["title"], artist=m["artist"], confidence=0.8, method="mix") for m in got["mix"]])
                 if got["photo"]:
                     meta = {**got["meta"], "label": known["label"]}
                     if not label:

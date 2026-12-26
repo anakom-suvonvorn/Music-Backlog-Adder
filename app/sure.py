@@ -32,7 +32,7 @@ WORD = case(
     (Song.match_word == "picked", None),
     (Song.match_word.in_(("proven", "check")), Song.match_word),
     (Song.heard.is_not(None), Song.heard),
-    ((Song.resolution_method == "label") & Song.match_word.is_not(None), literal("label")),
+    (Song.resolution_method.in_(("label", "mix")) & Song.match_word.is_not(None), literal("label")),
     (Song.match_word == "name_fits", literal("fits")),
     else_=literal(OLD),
 )

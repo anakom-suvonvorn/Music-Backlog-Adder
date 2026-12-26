@@ -33,7 +33,7 @@ SEARCH_WAIT_MIN = 10   # the search broke: try the song again after this long
 SEARCH_TRIES = 5       # ... but a search that breaks this often (with internet) counts as "not found"
 # Not compared by sound: several songs in one video (its pieces need their own test first), and names
 # typed on a page, where downloads would make the click wait.
-_NO_SOUND = {"multisong", "chapters", "manual"}
+_NO_SOUND = {"multisong", "chapters", "manual", "mix"}
 
 
 def options(s: Session) -> dict:
