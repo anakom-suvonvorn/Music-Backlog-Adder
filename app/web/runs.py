@@ -220,7 +220,8 @@ def found_songs(songs: list, result: dict, held: bool = False, earlier: list = (
         return {"title": title, "artist": artist, "pct": pct, "on_ytm": on,
                 "url": song.ytmusic_url if on else None, "why": why, "note": note}
 
-    rows = [row(sg.title, sg.artist, round((sg.confidence or 0) * 100), sg) for sg in songs]
+    rows = [row(sg.title, sg.artist, round((sg.confidence or 0) * 100), sg,
+                note=f"YouTube Music gave: {sg.name}" if sg.other_name else "") for sg in songs]
     for sg in result.get("songs") or []:
         t = (sg.get("title") or "").strip()
         if not t or any(same(t, x.title) for x in songs):

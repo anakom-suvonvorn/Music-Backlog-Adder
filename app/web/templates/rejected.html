@@ -32,16 +32,16 @@
   <div class="item">
     {{ kind_pill(link.kind) }}
     <div class="grow">
-      <div class="row nowrap item-title"><span class="title">{{ song.title }}{% if song.artist %} · {{ song.artist }}{% endif %}</span>
+      <div class="row nowrap item-title"><span class="title">{{ song.name or song.title }}{% if song.by or song.artist %} · {{ song.by or song.artist }}{% endif %}</span>
         {% if link.canonical_url %}{{ open_link(link.canonical_url) }}{% endif %}</div>
-      <div class="sub">{{ item_no(link.id) }} · Detected in: {{ it.v.title }}</div>
+      <div class="sub">{{ item_no(link.id) }} · Detected in: {{ it.v.title }}{% if song.other_name %} · Searched for: {{ song.title }}{% endif %}</div>
       {% if it.tags %}<div class="row tags-on">{% for t in it.tags %}<span class="chip" title="{{ t.description or '' }}">{{ t.name }}</span>{% endfor %}</div>{% endif %}
       {% if song.user_note %}<div class="sub note">Note: {{ song.user_note }}</div>{% endif %}
       <div class="sub good-text saved-in"{% if not it.saved_in %} hidden{% endif %}>{% if it.saved_in %}Saved in: {{ it.saved_in|join(", ") }}{% endif %}</div>
       {% if it.can_save %}
       <form class="inset-panel save-panel" id="save{{ song.id }}" data-song="{{ song.id }}" hidden>
         <input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="op_id" value="">
-        <p><b>Save "{{ song.title }}"</b> <span class="muted small">It stays rejected for this item.</span></p>
+        <p><b>Save "{{ song.name or song.title }}"</b> <span class="muted small">It stays rejected for this item.</span></p>
         <yt-player video="{{ song.ytmusic_video_id }}"></yt-player>
         {% if ytm_ok %}
         {{ pick_list(it.playlists) }}
@@ -71,7 +71,7 @@
         <input type="hidden" name="link_id" value="{{ link.id }}">
         <button type="submit" name="open_it" value="1" title="Put it back and open it in Review now">Restore &amp; review</button>
       </form>
-      <form method="post" action="/rejected/restore" data-inline="Restored {title}: it's back in Review." data-title="{{ song.title }}">
+      <form method="post" action="/rejected/restore" data-inline="Restored {title}: it's back in Review." data-title="{{ song.name or song.title }}">
         <input type="hidden" name="song_id" value="{{ song.id }}">
         <button type="submit" class="link">Restore</button>
       </form>

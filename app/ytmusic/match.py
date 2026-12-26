@@ -29,6 +29,7 @@ from app.resolve import fetch, reasons, record, sound
 from app.ytmusic import client, names, soundcheck, ytmusic_search
 
 RESULTS = 5
+OTHERS = 9             # at most this many other results are kept for "Use this one"
 SEARCH_WAIT_MIN = 10   # the search broke: try the song again after this long
 SEARCH_TRIES = 5       # ... but a search that breaks this often (with internet) counts as "not found"
 # Not compared by sound: several songs in one video (its pieces need their own test first), and names
@@ -39,7 +40,8 @@ _NO_SOUND = {"multisong", "chapters", "manual"}
 def options(s: Session) -> dict:
     num = lambda key, default: int(float(get_setting(s, key, default) or default))  # noqa: E731
     return {"on": get_setting(s, "sound_check", "true") == "true", "need": num("sound_points", "30"),
-            "jump": num("sound_points_jump", "15"), "try": num("sound_try_songs", "3")}
+            "jump": num("sound_points_jump", "15"), "try": num("sound_try_songs", "3"),
+            "wide": num("search_wide", "20"), "redo": num("redo_try_songs", "8")}
 
 
 def search(title: str, artist: str | None) -> list[dict]:
@@ -49,6 +51,21 @@ def search(title: str, artist: str | None) -> list[dict]:
     if not found and short and short != title:
         found = ytmusic_search.search_top(short, artist, RESULTS)
     return found or ytmusic_search.youtube_top(title, artist, RESULTS)
+
+
+def wider(title: str, artist: str | None, n: int, *, everywhere: bool = False) -> list[dict]:
+    """Further down the list, only what fits by name: the right one can be number 11 while the first five
+    are other songs by that artist. `everywhere`: also by title alone, and on regular YouTube."""
+    found = ytmusic_search.search_top(title, artist, n)
+    if everywhere:
+        found += (ytmusic_search.search_top(title, None, n) if artist else []) + ytmusic_search.youtube_top(title, artist, 10)
+    seen: set[str] = set()
+    return [r for r in found if names.fits(title, artist, r) and not (r["videoId"] in seen or seen.add(r["videoId"]))]
+
+
+def _plus(results: list[dict], more: list[dict]) -> list[dict]:
+    have = {r["videoId"] for r in results}
+    return results + [r for r in more if r["videoId"] not in have]
 
 
 def pick(title: str, artist: str | None, results: list[dict], sound_path: str | None, opt: dict) -> dict:
@@ -90,7 +107,7 @@ def pick(title: str, artist: str | None, results: list[dict], sound_path: str | 
     out = {"result": chosen, "word": word if chosen else None, "sound": state,
            "failed": next((r["failed"] for r in order if r.get("failed")), None),
            "others": [{k: r.get(k) for k in ("videoId", "title", "artist", "seconds", "source", "points") if r.get(k) is not None}
-                      for r in order if r is not chosen]}
+                      for r in order if r is not chosen][:OTHERS]}
     if chosen:
         out["found"] = {"title": chosen.get("title"), "artist": chosen.get("artist")}
     if chosen and chosen.get("match"):
@@ -146,6 +163,11 @@ def match_song(s: Session, song: Song) -> str:
                 results = search(*query)
         except Exception as e:
             return _wait(s, song, link_id, e)
+        if results and not any(names.fits(*query, r) for r in results):
+            try:
+                results = _plus(results, wider(*query, opt["wide"]))
+            except Exception:
+                pass  # the first results are still there
         got = pick(*query, results, str(kept) if compare else None, opt)
         s.refresh(song, ["status", "ytmusic_video_id"])  # comparing takes seconds: did something happen meanwhile?
         if song.status != "resolved" or song.ytmusic_video_id:
@@ -162,23 +184,25 @@ def store(s: Session, song: Song, link_id: int | None, got: dict, artist: str | 
     """Write a pick (see `pick`) to the song. False if nothing was found."""
     got = dict(got)
     song.match_retry_at = None
-    result = got.pop("result")
+    result, found = got.pop("result"), got.pop("found", None) or {}
     if link_id:
         record.add(s, link_id, "ytmusic", "song" if result else "none", None if result else reasons.NO_ANSWER,
-                   song=song.title, video=result and result["videoId"], **{k: v for k, v in got.items() if k not in ("others", "found")})
+                   song=song.title, got=found.get("title"), video=result and result["videoId"],
+                   **{k: v for k, v in got.items() if k != "others"})
     if not result:
         song.match_word, song.match_json = None, None
         return False
     song.match_word = got.pop("word")
     song.match_json = json.dumps(got, ensure_ascii=False)
-    _set_video(song, result["videoId"])
+    _set_video(song, result["videoId"], found.get("title"), found.get("artist"))
     if not song.artist:
         song.artist = artist or result.get("artist")
     return True
 
 
-def _set_video(song: Song, video_id: str) -> None:
+def _set_video(song: Song, video_id: str, title: str | None, artist: str | None) -> None:
     song.ytmusic_video_id = video_id
+    song.yt_title, song.yt_artist = title, artist
     song.ytmusic_url = f"https://music.youtube.com/watch?v={video_id}"
 
 
@@ -205,7 +229,7 @@ def swap(s: Session, song: Song, video_id: str) -> bool:
     new = next((r for r in data.get("others") or [] if r["videoId"] == video_id), None)
     if not new or song.status != "resolved" or any(sp.status in _DECIDED for sp in song.playlists):
         return False
-    old = {"videoId": song.ytmusic_video_id, **(data.get("found") or {"title": song.title, "artist": song.artist})}
+    old = {"videoId": song.ytmusic_video_id, "title": song.name, "artist": song.by}
     for sp in list(song.playlists):
         if sp.status == "already_present":
             s.delete(sp)
@@ -213,13 +237,38 @@ def swap(s: Session, song: Song, video_id: str) -> bool:
     song.match_word = "picked"
     # Points and covered parts belonged to the old pick.
     song.match_json = json.dumps({"sound": data.get("sound"), "was": old["videoId"],
-                                  "found": {"title": new.get("title"), "artist": new.get("artist")},
                                   "others": [old] + [r for r in data["others"] if r is not new]}, ensure_ascii=False)
-    _set_video(song, video_id)
+    _set_video(song, video_id, new.get("title"), new.get("artist"))
     flag_saved(s, song)
     if link_id := _item(s, song):
-        record.add(s, link_id, "ytmusic", "song", song=song.title, video=video_id, word="picked", was=old["videoId"])
+        record.add(s, link_id, "ytmusic", "song", song=song.title, got=new.get("title"), video=video_id, word="picked", was=old["videoId"])
     return True
+
+
+def ask_name(s: Session, song: Song) -> str | None:
+    """Ask YouTube what the song's video is called (one small public request, no login). Returns why it
+    didn't work (reasons.*), None = the name is known now, or known to be missing."""
+    video = song.ytmusic_video_id
+    if not video or song.yt_title is not None:
+        return None
+    data, why = fetch.oembed_youtube(f"https://www.youtube.com/watch?v={video}")
+    if why and why != reasons.GONE:
+        return why
+    data = data or {}
+    song.yt_title = (data.get("title") or "").strip()
+    song.yt_artist = (data.get("author_name") or "").removesuffix(" - Topic") or None
+    return None
+
+
+def fill_names(s: Session, limit: int) -> str | None:
+    """Real names for songs from before they were kept, what's still in Review first. Stops at the
+    first problem and returns why."""
+    for song in s.scalars(select(Song).where(Song.yt_title.is_(None), Song.ytmusic_video_id.is_not(None))
+                          .order_by(Song.status != "resolved", Song.id.desc()).limit(limit)).all():
+        if why := ask_name(s, song):
+            return why
+        s.commit()  # per song: the network part must not hold the write lock (B1)
+    return None
 
 
 def recheck_duplicates(s: Session) -> int:
@@ -273,7 +322,7 @@ def recheck_duplicates(s: Session) -> int:
 
 
 def _forget(song: Song) -> None:
-    song.ytmusic_video_id = song.ytmusic_url = None
+    song.ytmusic_video_id = song.ytmusic_url = song.yt_title = song.yt_artist = None
     song.match_word = song.match_json = song.match_retry_at = None
 
 

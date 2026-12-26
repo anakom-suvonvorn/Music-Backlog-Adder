@@ -136,6 +136,9 @@ SECTIONS = (
         Group("Comparing the sound", (
             Row("sound_check", "Compare with the item's own sound", "Downloads the first results (about 2 MB each) and checks whether it's the same recording. Off: only names are compared.", "proven same version"),
             Row("sound_try_songs", "Results to compare, at most", "It stops at the first one where name and sound agree.", "", fine=True),
+            Row("redo_try_songs", "When only the search was wrong, compare at most", "After you reject with \"right name, wrong YouTube Music result\". A few seconds each.", "retry again search", fine=True),
+            Row("search_wide", "Results to look through when none fits", "If none of the first 5 has the right name, it looks this far down the list.", "wider", fine=True),
+            Row("names_per_min", "Older songs: real names to look up per minute", "What YouTube calls the video that was found, for songs from before this was kept. 0 = off.", "title artist", fine=True),
             Row("sound_points", "Points for \"same recording\"", "How many sound points must line up. In the tests, wrong songs reached 14 at most and right ones usually hundreds.", "strict proven", fine=True),
             Row("sound_points_jump", "Points after a jump", "For edits that jump inside a song: enough to find the proven song again further on.", "", fine=True),
         )),

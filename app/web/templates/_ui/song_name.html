@@ -1,0 +1,17 @@
+{# A song on Review: what YouTube Music gave (that's what gets added), and under it what was searched for.
+   The two can be different songs (D62). While YouTube's name isn't known yet, review.js asks for it. #}
+{% macro song_name(song, compact=false) -%}
+{% set mine = song.resolution_method == "manual" %}
+{% set asked = song.yt_title is defined %}
+{% set known = song.yt_title or mine or not asked %}
+{% set waiting = asked and song.yt_title is none and song.ytmusic_video_id and not mine %}
+<div class="song-names" data-names="{{ song.id }}"{% if waiting %} data-ask{% endif %}{% if compact %} data-compact{% endif %}>
+  {% if not compact %}<h3 class="over">{{ "Original version" if song.role == "original" else "Detected song" if not asked else "The song you picked" if mine else "Found on YouTube Music" if known else "Searched for" }}</h3>{% endif %}
+  <p class="song-head"><span class="song-title">{{ song.name or song.title }}</span>{% if song.by or song.artist %} <span class="song-artist">{{ song.by or song.artist }}</span>{% endif %}</p>
+  {% if waiting %}<p class="muted small">Asking YouTube what it found…</p>
+  {% elif asked and not mine and song.yt_title %}<p class="searched small"><span class="muted">Searched for:</span> {{ song.title }}{% if song.artist %} <span class="muted">by</span> {{ song.artist }}{% endif %}
+    <span class="muted">({{ song.resolution_method|method }})</span>{% if song.other_name and song.match_word not in ("proven", "picked") %} <span class="pill warn" title="Maybe the wrong song, maybe only a translation or another spelling. Listen to be sure">different name</span>{% endif %}</p>
+  {% elif asked and not mine %}<p class="muted small">YouTube doesn't say what the video is called (removed or private), so this is the text that was searched for.</p>{% endif %}
+</div>
+{%- endmacro %}
+{% if song is defined %}{{ song_name(song, compact) }}{% endif %}

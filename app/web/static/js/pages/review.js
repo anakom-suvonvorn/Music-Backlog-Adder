@@ -222,6 +222,14 @@ if (D) {
     });
   }
 
+  // ---- Older songs: what does YouTube call the video that was found? One after the other ----------
+  (async () => {
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".song-names[data-ask]"))) {
+      try { el.outerHTML = (await post("/review/name", { song_id: el.dataset.names || "", compact: "compact" in el.dataset ? 1 : 0 })).names; }
+      catch (err) { const p = el.querySelector("p.muted"); if (p) p.textContent = /** @type {Error} */ (err).message; }
+    }
+  })();
+
   // ---- Another version of the same song, from the results found for it ----------------------
   document.addEventListener("click", async (e) => {
     const b = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-swap]"));
@@ -234,9 +242,9 @@ if (D) {
       now.setAttribute("video", d.video);
       now.dataset.main = note.dataset.song;
       old?.replaceWith(now);
-      const name = b.closest(".other")?.querySelector("p")?.textContent?.trim();
+      const names = $(`[data-names="${note.dataset.song}"]`);
+      if (names && d.names) names.outerHTML = d.names;
       note.innerHTML = `<div class="saved-line"><i class="dot good"></i><span>You picked this version</span></div>`
-        + `<p class="muted small">On YouTube Music: ${esc(name)}</p>`
         + (d.already_in.length ? `<p class="good-text small">Already in: ${esc(d.already_in.join(", "))}</p>` : "");
     } catch (err) {
       b.disabled = false;

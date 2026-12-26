@@ -9,7 +9,7 @@ from __future__ import annotations
 import threading
 import time
 
-from app.db.session import get_session
+from app.db.session import get_session, get_setting
 from app.logsetup import log as _log
 from app.resolve.runner import resolve_pending
 from app.ytmusic import client, match
@@ -55,6 +55,19 @@ def _prune_sound() -> None:
         _log().info("kept sound: deleted %d file(s) of items finished 30 days ago", n)
 
 
+_names = {"next": 0.0}
+
+
+def _fill_names() -> None:
+    """A few real song names at a time (match.fill_names). YouTube busy or no internet: pause 10 minutes."""
+    if time.time() < _names["next"]:
+        return
+    with get_session() as s:
+        per_min = int(get_setting(s, "names_per_min", "30") or 0)
+        why = match.fill_names(s, -(-per_min // 6)) if per_min > 0 else None
+    _names["next"] = time.time() + (600 if why else 10)
+
+
 def _loop(interval: float, batch: int) -> None:
     _status["running"] = True
     pruned = 0.0
@@ -64,6 +77,7 @@ def _loop(interval: float, batch: int) -> None:
                 pruned = time.time()
                 _prune_sound()
             res = run_one_pass(batch)
+            _fill_names()
             # If nothing was resolved this pass, idle longer.
             matched = res.get("match") or {}
             did_work = (sum(res["resolve"].values()) if res.get("resolve") else 0) \

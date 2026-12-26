@@ -14,6 +14,7 @@ from collections import Counter, defaultdict
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from app.db.models import SONG_BY, SONG_NAME
 from app.db.models import (
     Link,
     LinkSong,
@@ -81,7 +82,7 @@ def explore_items(s: Session, f: dict, chance_by_link: dict[int, float]) -> dict
     match_map: dict[int, str] = {}
     if ids:
         for lid, title, artist, method, word in s.execute(
-            select(LinkSong.link_id, Song.title, Song.artist, Song.resolution_method, Song.match_word)
+            select(LinkSong.link_id, SONG_NAME, SONG_BY, Song.resolution_method, Song.match_word)
             .join(Song, Song.id == LinkSong.song_id)
             .where(LinkSong.link_id.in_(ids))
         ).all():
@@ -162,7 +163,7 @@ def _primary_songs(s: Session) -> dict[int, list[str]]:
     One bulk query (a few thousand rows) instead of N+1 over the pool.
     """
     rows = s.execute(
-        select(LinkSong.link_id, Song.title, Song.artist)
+        select(LinkSong.link_id, SONG_NAME, SONG_BY)
         .join(Song, Song.id == LinkSong.song_id)
         .where(Song.status == "resolved", Song.ytmusic_video_id.is_not(None))
     ).all()

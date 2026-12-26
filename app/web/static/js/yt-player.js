@@ -96,7 +96,8 @@ class YtPlayer extends HTMLElement {
     this.progress();
   }
 
-  async pause() { (await this.ensure()).pauseVideo(); }
+  /** Does nothing if it was never started, so closing a panel doesn't load a player. */
+  async pause() { if (this.ready) (await this.ready).pauseVideo(); }
 
   async progress() {
     const p = await this.ensure(), t = p.getCurrentTime?.() || 0, d = p.getDuration?.() || 0;

@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    case,
+    func,
     Boolean,
     DateTime,
     Float,
@@ -153,6 +155,11 @@ class Song(Base):
     ytmusic_video_id: Mapped[str | None] = mapped_column(String(32))
     ytmusic_url: Mapped[str | None] = mapped_column(String(512))
 
+    # What YouTube calls that video. `title`/`artist` above are what was SEARCHED for (Shazam, a label, a
+    # video title), so they can name another song. None = not asked yet, "" = YouTube doesn't say (D62).
+    yt_title: Mapped[str | None] = mapped_column(String(512))
+    yt_artist: Mapped[str | None] = mapped_column(String(512))
+
     confidence: Mapped[float] = mapped_column(Float, default=0.0)
     resolution_method: Mapped[str | None] = mapped_column(String(32))  # oembed|spotify|text|chapters|shazam|llm|manual
     status: Mapped[str] = mapped_column(String(16), default="unresolved")  # unresolved|resolved|needs_manual|manual_only|rejected
@@ -178,6 +185,27 @@ class Song(Base):
 
     link_songs: Mapped[list["LinkSong"]] = relationship(back_populates="song")
     playlists: Mapped[list["SongPlaylist"]] = relationship(back_populates="song")
+
+    @property
+    def name(self) -> str | None:
+        """The song you'd actually add: what people should see. The searched text only until it's known."""
+        return self.yt_title or self.title
+
+    @property
+    def by(self) -> str | None:
+        return self.yt_artist if self.yt_title else self.artist
+
+    @property
+    def other_name(self) -> bool:
+        """YouTube Music's result has another name than what was searched for: maybe the wrong song,
+        maybe only a translation or another spelling."""
+        from app.ytmusic import names
+        return bool(self.yt_title and self.title and not names.near(self.title, self.yt_title))
+
+
+# The same in SQL.
+SONG_NAME = func.coalesce(func.nullif(Song.yt_title, ""), Song.title)
+SONG_BY = case((func.coalesce(Song.yt_title, "") != "", Song.yt_artist), else_=Song.artist)
 
 
 class LinkSong(Base):

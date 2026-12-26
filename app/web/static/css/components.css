@@ -702,3 +702,7 @@ label.check input { width: auto; margin: 0; flex: none; }
 .save-panel { margin-top: 0.6rem; max-width: 34rem; }
 .save-panel .pick-list { margin: 0; }
 .list > .item:has(.save-panel:not([hidden])) { align-items: flex-start; }
+.song-names { min-width: 0; }
+.song-names p { margin: 0; overflow-wrap: anywhere; }
+.song-names .searched { margin-top: 0.25rem; }
+.song-names .pill { white-space: nowrap; }

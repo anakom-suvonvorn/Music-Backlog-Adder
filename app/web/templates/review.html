@@ -6,6 +6,7 @@
 {% extends "base.html" %}
 {% from "_ui/item.html" import kind_pill, item_no %}
 {% from "_ui/tried.html" import tried %}
+{% from "_ui/song_name.html" import song_name %}
 {% from "_ui/saving.html" import pick_list, saving_box %}
 {% set link = card.link %}
 {% set multi = force_multi or (card.songs | length) != 1 %}
@@ -16,7 +17,7 @@
 {%- endmacro %}
 
 {% macro sure(song, how=none) -%}
-{% if how %}<span class="mono muted sure" title="{{ how.hint }}">{{ song.resolution_method|method }} · {{ how.text }}{% if how.pct is not none %} · {{ "%.0f"|format(how.pct * 100) }}%{% endif %}</span>
+{% if how %}<span class="mono muted sure" title="{{ how.hint }}">{% if song.yt_title is not defined %}{{ song.resolution_method|method }} · {% endif %}{{ how.text }}{% if how.pct is not none %} · {{ "%.0f"|format(how.pct * 100) }}%{% endif %}</span>
 {% else %}<span class="mono muted sure">{{ song.resolution_method|method }}{% if song.resolution_method != "manual" %} · {{ "%.0f"|format((song.confidence or 0) * 100) }}% sure{% endif %}</span>{% endif %}
 {%- endmacro %}
 
@@ -31,7 +32,7 @@
     {%- elif m.sound == "no" %}<span class="warn-text">Check this one</span> <span class="muted">neither the name nor the sound fits</span>
     {%- else %}<span>The name is written differently, sound not compared</span>{% endif %}</div>
   {% if m.word != "proven" %}
-  {% if m.found %}<p class="muted small">On YouTube Music: <span class="found">{{ m.found.title }}{% if m.found.artist %} · {{ m.found.artist }}{% endif %}</span></p>{% endif %}
+  {% if m.found and item.song.yt_title is not defined %}<p class="muted small">On YouTube Music: <span class="found">{{ m.found.title }}{% if m.found.artist %} · {{ m.found.artist }}{% endif %}</span></p>{% endif %}
   {% if m.others %}<details class="others"><summary>Other results ({{ m.others|length }})</summary>
     {% for r in m.others %}<div class="other"><p><b>{{ r.title }}</b>{% if r.artist %} <span class="muted">{{ r.artist }}</span>{% endif %}{% if r.source == "youtube" %} <span class="chip">YouTube</span>{% endif %}</p>
       <yt-player video="{{ r.videoId }}"></yt-player>
@@ -171,10 +172,9 @@
   {% if not multi %}
     {% set item = card.songs[0] %}{% set song = item.song %}
     <section class="panel decide">
-      <h3 class="over">{{ "Original version" if song.role == "original" else "Detected song" }}</h3>
-      <p class="song-head"><span class="song-title">{{ song.title }}</span>{% if song.artist %} <span class="song-artist">{{ song.artist }}</span>{% endif %}</p>
+      {{ song_name(song) }}
       {{ sure(song, item.sure) }}
-      {% if card.rejected and song.resolution_method != "manual" %}<p class="muted small">Second guess. You rejected: {% for r in card.rejected %}{{ r.title }}{% if r.artist %} by {{ r.artist }}{% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+      {% if card.rejected and song.resolution_method != "manual" %}<p class="muted small">Second guess. You rejected: {% for r in card.rejected %}{{ r.name or r.title }}{% if r.by or r.artist %} by {{ r.by or r.artist }}{% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
       {% if item.yt_embed_id %}<yt-player video="{{ item.yt_embed_id }}" data-main="{{ song.id }}"></yt-player>{% endif %}
       {{ match_note(item) }}
       {% if in_later %}<p class="muted small">This item is in Do later: saving a song from it (add, like or confirm) takes it out of the bin; rejecting doesn't.</p>{% endif %}
@@ -219,7 +219,7 @@
 
       <form method="post" action="/review/reject" class="inset-panel reject-panel" id="rejectPanel" hidden>
         <input type="hidden" name="op_id" value=""><input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
-        <p><b>Reject "{{ song.title }}"{% if song.artist %} by {{ song.artist }}{% endif %}?</b></p>
+        <p><b>Reject "{{ song.name or song.title }}"{% if song.by or song.artist %} by {{ song.by or song.artist }}{% endif %}?</b></p>
         <p class="muted small">The song is taken off this item; the item comes back if nothing else is left. Tags say why
           it was wrong and are saved with the rejected song.</p>
         <h3 class="over">Why (optional, pick any)</h3>
@@ -262,7 +262,7 @@
         <div class="song-line">
           <span class="num">{{ loop.index }}</span>
           {% if card.has_variants %}<span class="chip{{ ' accent' if song.role == 'original' }}">{{ "Original" if song.role == "original" else "In the video" }}</span>{% endif %}
-          <span class="song-title">{{ song.title }}</span>{% if song.artist %}<span class="song-artist">{{ song.artist }}</span>{% endif %}
+          {{ song_name(song, true) }}
           {{ sure(song, item.sure) }}
           <span class="when-discarded mono muted small">{{ "removed" if mine else "discarded" }} (until you confirm)</span>
           <span class="grow"></span>

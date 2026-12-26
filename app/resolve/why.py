@@ -13,6 +13,7 @@ MEANS = {
     "wrong": ("Wrong song: keep looking", False),
     "same_artist": ("Wrong song, right artist: look at that artist first", False),
     "same_name": ("Wrong song, right name: look at the same name first", False),
+    "bad_match": ("Right name, wrong YouTube Music result: only search again", False),
     "several": ("There are more songs in it", True),
     "want_original": ("I wanted the original", False),
     "want_version": ("I wanted the remix or cover", False),
@@ -30,7 +31,7 @@ KNOWN = {
     "multiple not just one": "several", "missed some": "several", "remix not original": "want_original",
     "instrumental not original": "want_original", "original not remix": "want_version", "original not both": "add_version",
     "remix not both": "add_original", "is artist": "not_song", "is media/type": "not_song", "error": "broken",
-    "is wrong, but wanna add": "want_anyway",
+    "is wrong, but wanna add": "want_anyway", "just yt music search wrong": "bad_match",
 }
 
 

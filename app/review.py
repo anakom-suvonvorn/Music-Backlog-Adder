@@ -209,7 +209,7 @@ def add_song_to_playlists(
         # A real add REQUIRES a videoId AND a working YT Music connection that actually
         # accepts it. If it doesn't truly land in the playlist, DON'T record it — that
         # was the phantom-add bug (marked 'added' + decided while not really in YT).
-        _op_label(op, f"{song.title} → {pl.name}")
+        _op_label(op, f"{song.name} → {pl.name}")
         ok = False
         if not song.ytmusic_video_id:
             errors[pid] = "no video to add"
@@ -236,8 +236,8 @@ def add_song_to_playlists(
         if not exists_c:
             s.add(PlaylistTrackCache(
                 playlist_id=pid, video_id=song.ytmusic_video_id,
-                title=song.title, artist=song.artist,
-                norm_key=client.norm_key_for(song.title, song.artist)))
+                title=song.name, artist=song.by,
+                norm_key=client.norm_key_for(song.name, song.by)))
         sp = s.scalar(select(SongPlaylist).where(
             SongPlaylist.song_id == song_id, SongPlaylist.playlist_id == pid))
         status = "auto_added" if mode == "auto" else "added"
@@ -418,18 +418,18 @@ def new_outcome() -> dict:
 
 def collect_add(s: Session, out: dict, song: Song, res: dict) -> None:
     for pid in res.get("added", []):
-        out["added"].append((song.title, s.get(Playlist, pid).name))
+        out["added"].append((song.name, s.get(Playlist, pid).name))
     for pid in res.get("failed", []):
         pl = s.get(Playlist, pid)
-        out["failed"].append((song.title, pl.name if pl else "?",
+        out["failed"].append((song.name, pl.name if pl else "?",
                               res.get("errors", {}).get(pid, "failed")))
 
 
 def collect_like(out: dict, song: Song, res: dict) -> None:
     if res.get("ok"):
-        out["added"].append((song.title, "♥ Liked Music"))
+        out["added"].append((song.name, "♥ Liked Music"))
     else:
-        out["failed"].append((song.title, "♥ Liked Music", res.get("error", "failed")))
+        out["failed"].append((song.name, "♥ Liked Music", res.get("error", "failed")))
 
 
 def save_song(s: Session, song_id: int, playlist_ids: list[int], *, like: bool = False,
@@ -440,7 +440,7 @@ def save_song(s: Session, song_id: int, playlist_ids: list[int], *, like: bool =
     if playlist_ids:
         collect_add(s, out, song, add_song_to_playlists(s, song_id, playlist_ids, mode="manual", op=op))
     if like:
-        _op_label(op, f"{song.title} → ♥ Liked Music")
+        _op_label(op, f"{song.name} → ♥ Liked Music")
         collect_like(out, song, like_song(s, song_id))
         _op_done(op)
     return out
@@ -506,13 +506,13 @@ def resolve_item(s: Session, link_id: int, form, op: str | None = None) -> dict:
             song.status = "discarded"   # drop just this detection, item stays
             if note:
                 song.user_note = note
-            out["discarded"].append(song.title)
+            out["discarded"].append(song.name)
             decided += 1
             continue
 
         liked = False
         if form.get(f"like_{sid}"):
-            _op_label(op, f"{song.title} → ♥ Liked Music")
+            _op_label(op, f"{song.name} → ♥ Liked Music")
             res = like_song(s, sid)
             _op_done(op)
             collect_like(out, song, res)
@@ -525,7 +525,7 @@ def resolve_item(s: Session, link_id: int, form, op: str | None = None) -> dict:
             res = add_song_to_playlists(s, sid, playlist_ids, op=op)  # also confirms already_present
             collect_add(s, out, song, res)
             if wants_confirm and not res.get("added") and not res.get("failed") and not liked:
-                out["confirmed"].append(song.title)
+                out["confirmed"].append(song.name)
             decided += 1
         elif liked:
             decided += 1  # liking alone decides this song
@@ -565,7 +565,7 @@ def _add_manual_songs(s: Session, link: Link, form, out: dict, op: str | None = 
             if client.get_ratings([vid]).get(vid) == "like":
                 _mark_already_liked(s, song)
         if form.get(f"m_like_{i}"):
-            _op_label(op, f"{song.title} → ♥ Liked Music")
+            _op_label(op, f"{song.name} → ♥ Liked Music")
             collect_like(out, song, like_song(s, song.id))
             _op_done(op)
         pls = [int(p) for p in form.getlist(f"m_add_{i}") if str(p).isdigit()]

@@ -75,6 +75,8 @@ _MIGRATIONS = [
     "ALTER TABLE songs ADD COLUMN heard VARCHAR(8)",
     "ALTER TABLE links ADD COLUMN look_again VARCHAR(16)",
     "ALTER TABLE rejection_tags ADD COLUMN means VARCHAR(16)",
+    "ALTER TABLE songs ADD COLUMN yt_title VARCHAR(512)",
+    "ALTER TABLE songs ADD COLUMN yt_artist VARCHAR(512)",
 ]
 
 
@@ -97,6 +99,7 @@ def init_db() -> None:
         _seed_sources(s)
         _backfill_norm_keys(s)
         _give_tags_meaning(s)
+        _fill_known_names(s)
 
 
 def _backfill_norm_keys(s: Session) -> None:
@@ -112,6 +115,25 @@ def _backfill_norm_keys(s: Session) -> None:
     rows = s.scalars(q).all()
     for r in rows:
         r.norm_key = norm_key_for(r.title, r.artist)
+
+
+def _fill_known_names(s: Session) -> None:
+    """Songs from before the real name was kept: take it from the match or a playlist that has the video.
+    The others are asked from YouTube, a few a minute (ytmusic/match.fill_names)."""
+    import json
+    from app.db.models import PlaylistTrackCache, Song
+    songs = s.scalars(select(Song).where(Song.yt_title.is_(None), Song.ytmusic_video_id.is_not(None))).all()
+    if not songs:
+        return
+    cached = {v: (t, a) for v, t, a in s.execute(
+        select(PlaylistTrackCache.video_id, PlaylistTrackCache.title, PlaylistTrackCache.artist)
+        .where(PlaylistTrackCache.title.is_not(None)))}
+    for song in songs:
+        found = json.loads(song.match_json or "{}").get("found") or {}
+        name = ((song.title, song.artist) if song.resolution_method == "manual"
+                else (found["title"], found.get("artist")) if found.get("title") else cached.get(song.ytmusic_video_id))
+        if name:
+            song.yt_title, song.yt_artist = name
 
 
 def _give_tags_meaning(s: Session) -> None:

@@ -189,7 +189,25 @@ def review_swap(song_id: int = Form(...), video_id: str = Form(...)):
             return JSONResponse({"error": "This song was changed meanwhile. Reload the page."}, status_code=409)
         s.flush()
         in_pl = [p.name for p in client.playlists_containing_song(s, song)]
-        return JSONResponse({"video": song.ytmusic_video_id, "already_in": in_pl})
+        return JSONResponse({"video": song.ytmusic_video_id, "already_in": in_pl, "names": _names_html(song)})
+
+
+def _names_html(song: Song, compact: bool = False) -> str:
+    return TEMPLATES.get_template("_ui/song_name.html").render(song=song, compact=compact)
+
+
+@router.post("/review/name")
+def review_name(song_id: int = Form(...), compact: int = Form(default=0)):
+    """What YouTube calls the found video, for a song from before that was kept. Asked after the page
+    loads (a network call, B17)."""
+    from fastapi.responses import JSONResponse
+    from app.ytmusic import match
+    with get_session() as s:
+        song = s.get(Song, song_id)
+        if not song or match.ask_name(s, song):
+            return JSONResponse({"error": "YouTube didn't answer, so this is the text that was searched for."}, status_code=502)
+        s.flush()
+        return JSONResponse({"names": _names_html(song, bool(compact))})
 
 
 @router.post("/review/manual-replace")
@@ -281,7 +299,7 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
         res = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual", op=op)
         review.collect_add(s, out, song, res)
         if already and not res.get("added") and not res.get("failed"):
-            out["confirmed"].append(song.title)
+            out["confirmed"].append(song.name)
         review.close_do_later_if_done(s, link_id)
     return _after_add(pool, link_id, out)
 

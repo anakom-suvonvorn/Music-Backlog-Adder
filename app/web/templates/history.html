@@ -18,7 +18,7 @@
     <span class="time">{{ g.ts.strftime("%H:%M") }}</span>
     <div class="grow">
       <div class="row nowrap item-title">
-        <span class="title">{{ g.song.title }}{% if g.song.artist %} · {{ g.song.artist }}{% endif %}</span>
+        <span class="title">{{ g.song.name or g.song.title }}{% if g.song.by or g.song.artist %} · {{ g.song.by or g.song.artist }}{% endif %}</span>
         {% if g.song.ytmusic_url %}{{ open_link(g.song.ytmusic_url) }}{% endif %}
       </div>
       {% if g.source %}<div class="sub">{{ item_no(g.link_id) }} · From <a href="/review?link_id={{ g.link_id }}&force=1">{{ g.source.title }}</a></div>{% endif %}

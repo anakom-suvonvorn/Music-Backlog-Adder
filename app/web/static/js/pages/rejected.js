@@ -21,6 +21,7 @@ for (const btn of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySe
   const open = (/** @type {boolean} */ on) => {
     form.hidden = !on;
     btn.setAttribute("aria-expanded", String(on));
+    if (!on) /** @type {any} */ (form.querySelector("yt-player"))?.pause();
     if (!on || form.dataset.asked || !likeChip()) return;
     form.dataset.asked = "1";   // is it liked already? A network call, so only once it's opened
     post("/rejected/liked", { song_id: form.dataset.song || "" })

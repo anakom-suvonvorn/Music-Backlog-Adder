@@ -53,13 +53,15 @@ def _line(d: dict) -> str:
     if step == "ytmusic":
         word = _SOUND.get(d.get("sound"))
         return ("YouTube Music: search didn't work" if result == "failed" else f"YouTube Music: nothing for {d.get('song')}" if result == "none"
-                else "YouTube Music: you picked another result" if d.get("word") == "picked" else f"YouTube Music: found {d.get('song')}" + (f", {word}" if word else ""))
+                else f"YouTube Music: you picked {d.get('got') or 'another result'}" if d.get("word") == "picked"
+                else f"YouTube Music: searched for {d.get('song')}, got {d.get('got') or 'a result'}" + (f" ({word})" if word else ""))
     if step in ("title", "caption"):
         what = step.capitalize()
         if result == "failed":
             return f"{what}: couldn't be read"
         return f"{what}: {song}" + (", but the sound doesn't line up" if result == "none" else "") if song else f"{what}: names no song"
-    return {"others": f"Other YouTube Music results: {song or 'none lines up'}", "chapters": "Chapters: " + ("one song each" if result == "song" else "none"),
+    return {"search": f"Searched again for {song}: " + (f"{d.get('count', 0)} other results, one fits" if result == "song" else f"none of {d.get('count', 0)} other results fits"),
+            "others": f"Other YouTube Music results: {song or 'none lines up'}", "chapters": "Chapters: " + ("one song each" if result == "song" else "none"),
             "several": f"Also heard: {song}", "again": "Started all over", "text": "Searched for your text", "version": f"Another version: {song or 'none found'}",
             "ai": "AI helper: " + ("named songs" if result == "song" else "nothing")}.get(step, why or step)
 
@@ -69,7 +71,10 @@ def in_words(link: Link, steps: list[dict]) -> dict:
     lines: list[dict] = []
     if (link.finder_version or 1) == 1 and not (steps and steps[0]["version"] == 1) and link.kind in _OLD:
         lines.append({"text": "Old finder: " + _OLD[link.kind], "state": "none", "why": ""})
+    called = {ls.song.ytmusic_video_id: ls.song.yt_title for ls in link.link_songs}  # for older records
     for d in steps:
+        if d["step"] == "ytmusic" and not d.get("got"):
+            d = {**d, "got": called.get(d.get("video"))}
         if d["step"] in _SKIP:
             continue
         if d["step"] == "shazam":  # pieces that gave the same answer go on one line

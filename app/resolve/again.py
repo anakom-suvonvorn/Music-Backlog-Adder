@@ -5,6 +5,7 @@ wherever it's heard again, and the kept sound is used, so nothing is downloaded 
 `links.look_again`; the worker does it (runner.py), so it survives a restart:
     look      go on with what hasn't been tried yet
     original  a remix was found, the original is wanted     version  the other way round
+    search    the name was right, only YouTube Music's result was wrong: search again, listen to nothing
     multi     for the multi-song finder (detector/screener.py, within its daily limit)"""
 from __future__ import annotations
 
@@ -59,7 +60,7 @@ def blocked(s: Session, link_id: int) -> Blocked:
             continue
         if song.ytmusic_video_id:
             out.videos.add(song.ytmusic_video_id)
-        if "broken" not in means and song.title:  # broken: the song may be right, that video isn't
+        if not means & {"broken", "bad_match"} and song.title:  # there the name may be right, that video isn't
             out.songs.append((song.title, song.artist))
     return out
 
@@ -114,6 +115,9 @@ def after_reject(s: Session, song: Song) -> str | None:
         return "The multi-song finder looks for all of them, up to its daily limit. The item comes back with what it finds."
     if get_setting(s, "after_wrong", "look") != "look":
         return None
+    if "bad_match" in means:
+        queue(s, link, "search")
+        return "The name stays, only YouTube Music is searched again. It comes back as a second guess, or goes to the Manual bin."
     if "broken" in means:
         queue(s, link, everything=True)
     elif means & {"want_original", "add_original"}:
@@ -158,6 +162,32 @@ def other_results(s: Session, link: Link, path: str | None, opt: dict, steps: li
     found = got["found"]
     steps.append({"step": "others", "result": "song", **found})
     return SongCandidate(title=found["title"], artist=found["artist"], method="search", confidence=0.95, pick=got)
+
+
+def how_to_go_on(s: Session, link_id: int) -> str:
+    song = _last_rejected(s, link_id)
+    return "search" if song and "bad_match" in why.codes(s, song.id) else "look"
+
+
+def search_again(s: Session, link: Link, path: str | None, opt: dict, steps: list[dict]):
+    """The rejected song's name was right: keep it, look much further on YouTube Music, and compare more
+    results by sound. Something that fits neither by name nor by sound isn't offered a second time."""
+    from app.resolve.base import SongCandidate
+    from app.ytmusic import match
+    song = _last_rejected(s, link.id)
+    if not song or not song.title:
+        return None
+    results = match.search(song.title, song.artist)
+    results = match._plus(match.wider(song.title, song.artist, opt["wide"], everywhere=True), results)
+    left = [r for r in results if r["videoId"] not in opt["blocked_videos"]]
+    got = match.pick(song.title, song.artist, left, path if opt["on"] and song.role != "original" else None, {**opt, "try": opt["redo"]})
+    ok = got["word"] in ("proven", "name_fits")
+    steps.append({"step": "search", "result": "song" if ok else "none", "count": len(left), "title": song.title, "artist": song.artist})
+    if not ok:
+        return None
+    if song.heard:
+        steps.append({"step": "sure", "result": "ok", "word": song.heard})
+    return SongCandidate(title=song.title, artist=song.artist, method=song.resolution_method, confidence=song.confidence, pick=got)
 
 
 def other_version(s: Session, link: Link, how: str, path: str | None, opt: dict, steps: list[dict]):

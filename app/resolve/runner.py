@@ -73,25 +73,27 @@ def _dispatch(s: Session, link: Link, max_tier: int) -> ResolveOutcome:
     kind = link.kind
     read_label = get_setting(s, "read_labels", "true") == "true"
     hears = kind in ("yt_video", "yt_shorts", "ig_reel", "ig_post")
+    from app.ytmusic import match
     opt = listen.options(s) if hears else None
     no = again.blocked(s, link.id)
     # Spots where Shazam already answered "don't know it": never asked twice.
     before = again.heard_before(record.steps(s, link.id), no) if hears else []
     if opt:
         opt.update(blocked=no, blocked_videos=no.videos)
-    if link.look_again and hears:
+    if link.look_again and (hears or link.look_again == "search"):
         steps: list[dict] = []
         kept = sound.path_for(link.id)
         path = str(kept) if kept.exists() else None
         try:
             found = (again.other_version(s, link, link.look_again, path, opt, steps) if link.look_again in ("original", "version")
-                     else again.other_results(s, link, path, opt, steps))
+                     else again.search_again(s, link, path, opt or {**match.options(s), "blocked_videos": no.videos}, steps)
+                     if link.look_again == "search" else again.other_results(s, link, path, opt, steps))
         except Exception as e:  # the search broke: that says nothing about the song
             return ResolveOutcome(status=WAITING, tier_used=TIER_PURE, reason=reasons.of(e),
                                   steps=[{"step": "others", "result": "failed", "reason": reasons.of(e)}])
         if found or link.look_again != "look":
             return ResolveOutcome(status=RESOLVED if found else NEEDS_MANUAL, tier_used=TIER_PURE, songs=[found] if found else [],
-                                  steps=steps, reason=None if found else reasons.NO_ANSWER)
+                                  steps=steps, reason=None if found else reasons.NO_FIT if link.look_again == "search" else reasons.NO_ANSWER)
         for st in steps:
             record.add(s, link.id, **st)
     if kind in ("yt_video", "yt_shorts"):
@@ -221,7 +223,7 @@ def _only_new(s: Session, link: Link, outcome: ResolveOutcome) -> None:
     """Looking again must bring something new: nothing that's ruled out, nothing the item already has.
     A typed text keeps its name (the text IS the search), its next result differs instead."""
     from app.ytmusic import names
-    if outcome.status != RESOLVED or link.look_again in ("original", "version"):
+    if outcome.status != RESOLVED or link.look_again in ("original", "version", "search"):
         return
     no = again.blocked(s, link.id)
     have = [t for t, in s.execute(select(Song.title).join(LinkSong, LinkSong.song_id == Song.id)
@@ -256,7 +258,7 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
     tried again has come (items from before 2026-12-24 have no such time, so they stay put). New items go
     first, so a big "try again" never keeps something just sent waiting."""
     due = Link.retry_at <= _now()
-    todo = or_(Link.fetch_status == "pending", Link.look_again.in_(("look", "original", "version")))
+    todo = or_(Link.fetch_status == "pending", Link.look_again.in_(("look", "original", "version", "search")))
     q = select(Link).where(or_(todo & or_(Link.retry_at.is_(None), due), (Link.fetch_status == "failed") & due))
     links = s.scalars(q.order_by(Link.max_effort_tried >= 0, Link.times_mentioned.desc(), Link.id.desc()).limit(limit)).all()
     began = time.time()

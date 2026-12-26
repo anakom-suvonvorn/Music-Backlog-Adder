@@ -205,7 +205,7 @@ def rejected_look(request: Request, link_id: int = Form(...)):
         link = s.get(Link, link_id)
         ok = link is not None and link.fetch_status != "ignored" and not again.live(s, link_id)
         if ok:
-            again.queue(s, link)
+            again.queue(s, link, again.how_to_go_on(s, link_id))
     workers.kick()
     if _inline(request):
         return JSONResponse({"ok": ok, **({} if ok else {"error": "This item already has another song in Review."})})

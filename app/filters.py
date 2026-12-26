@@ -254,7 +254,7 @@ def conditions(f: dict, decided: tuple[str, ...] = _DECIDED, skip: tuple[str, ..
     if q := (f.get("q") or "").strip():
         like = f"%{q}%"
         song = select(LinkSong.link_id).join(Song, Song.id == LinkSong.song_id).where(
-            or_(Song.title.ilike(like), Song.artist.ilike(like), Song.album.ilike(like), Song.context.ilike(like)))
+            or_(Song.title.ilike(like), Song.yt_title.ilike(like), Song.yt_artist.ilike(like), Song.artist.ilike(like), Song.album.ilike(like), Song.context.ilike(like)))
         conds.append(or_(Link.text_key.ilike(like), Link.canonical_url.ilike(like), Link.metadata_json.ilike(like),
                          Link.user_note.ilike(like), Link.id.in_(song)))
     return conds
