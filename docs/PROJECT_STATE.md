@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
 _Current state of the Music Backlog Adder. Update when features land or the roadmap shifts._
-_Last updated: 2026-12-24 (finder record + kept sound D55; earlier: item numbers + #search; Quick add D50, Review odds multiply D51)._
+_Last updated: 2026-12-26 (mix labels and labelling goals D64; finder record + kept sound D55; earlier: item numbers + #search; Quick add D50, Review odds multiply D51)._
 
 ---
 
@@ -90,6 +90,7 @@ The generic skeleton (`source → mention → link → resolved item → action`
 - **Screener** daemon scores undecided videos gently (one every `ms_screen_gap_s`), shows "This looks like more than one song" in review, and runs the pipeline by itself on flagged ones (`ms_auto_run`, `ms_auto_daily_limit`). Automatic runs must clear an evidence bar or they change nothing. (D24, B24)
 - **Smart Shazam** probes predicted segments instead of sweeping; `ms_shazam_mode` can go back to `exhaustive`, which also runs automatically if smart finds nothing. (D26)
 - **No-music gaps:** smart Shazam skips parts with no music (`ms_gap_skip`). Silence works now; talk and sound effects use a small gap model trained from the songs marked on `/train/multisong` (live since 2026-11-05, `gaps-20261105-1753`). (D28, D29)
+- **Labelling goals** (D64, `detector/goals.py`): on `/train/multisong`, one choice sets all the picks for what you want to teach (several songs or not, titles and captions, song changes, no music, same song, finish the quick ones), with a line on what to do; your own picks can be saved as one.
 - **Training page** (`/train`): metrics, retrain buttons with a live log, and `/train/multisong` to label videos by marking where each song plays on a timeline; cuts, gaps and the multi/single verdict are worked out from those marks (D29). A 🕒 Do later button files the item into the Do-later bin without leaving the page (a JSON call, so unsaved marks survive; no snooze). Built to hold other models later (`training_labels.task`). **Filters and order (D37, 2026-12-02):** ⚙ panel on the page, saved in the `label_filters` setting: order (known multi first / most likely / least sure / least likely / longest / shortest / most talk / shuffled), which videos (not labelled yet / labelled without song marks / only auto-labelled / already marked / all), length range in minutes with presets, talk share, the model's guess, known multi-song only; all combine. A quick label given twice without marks sets `checked` so it leaves the "no song marks" list. **"Show what the detector sees" (2026-12-03):** a checkbox under the timeline draws the live model's song-change curve (orange) and the gap model's no-music chance (blue fill) from the data the page already loads; remembered per browser.
 
 **Dashboard visualizations** (`app/analytics.py` → `dashboard.html`)
@@ -189,6 +190,7 @@ Spine: **`source_files` → `raw_mentions` → `links` → (`link_songs`) → `s
 - **`item_tags`** + **`link_item_tags`** — your own labels on an item (e.g. "anime"), set on Review, managed on Tags, usable to choose what to review (D43, D45).
 - **`multisong_runs`** — one row per detection run; `trace_json`, `result_json`, `progress_json`, `status`.
 - **`detector_scores`** — the detector's latest opinion per link; `p_multi`, `is_multi`, `cuts_json`, `model_version`, `auto_at` (when it auto-ran).
+- **`detector_scores.p_text`** — the title + caption model's own chance; the worker fills older rows (`service.fill_text_scores`).
 - **`audio_facts`** — per video with a spectrogram: `duration_s`, `nomusic_share` (gap model or silence at 0.5). Written by `score_link`, the labelling page and `scripts/backfill_audio_facts.py`; read by the labelling filters (D37).
 - **`training_labels`** — labels from `/train`; `task` keeps the table open to other models. Unique (task, link_id). For `multisong`, `data_json` = `{cuts, sections: [{start, end, song}], duration}`; `cuts` is derived from `sections` when they exist (D29); `checked: true` = labelled again without marks on purpose (D37).
 - **`item_steps`** — what the finder did for an item, step by step, with reasons (D55). `links` also has `finder_version`, `stop_reason`, `retry_at`, `fail_tries`.

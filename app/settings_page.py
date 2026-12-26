@@ -177,6 +177,7 @@ SECTIONS = (
         ), after="lean", words="older newer random leans"),
         Group("Labelling", (
             Row("label_skip_after", "\"Skip for now\" brings a video back after", "This many more labelled videos.", "train"),
+            Row("text_scores_per_min", "Titles and captions to read per minute", "For videos scored before this was kept, so \"Titles and captions\" can sort them. Each takes a moment of computer time. 0 = off.", "label goal text model train", fine=True),
         )),
     )),
     Section("look", "Look", "Colours, and the Dashboard's chart.", (

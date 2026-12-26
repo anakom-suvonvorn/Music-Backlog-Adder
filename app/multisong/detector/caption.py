@@ -112,6 +112,23 @@ def logit(text: str) -> float | None:
     return float(x @ np.array(lr["coef"]) + lr["intercept"])
 
 
+def chance(text: str) -> float | None:
+    """The same as a 0 to 1 chance of several songs."""
+    x = logit(text)
+    return None if x is None else float(1 / (1 + np.exp(-np.clip(x, -30, 30))))
+
+
+def version() -> str | None:
+    """Which trained text model is in use, without loading the encoder."""
+    return str(json.loads(_weights().read_text(encoding="utf-8")).get("version")) if available() else None
+
+
+def unload() -> None:
+    """Give the encoder's memory back; the next text loads it again."""
+    with _lock:
+        _loaded.update(key=None, session=None, tok=None, lr=None)
+
+
 def _embed_files(src: str, dst: str) -> None:
     """`python -m app.multisong.detector.caption IN.json OUT.npy`: embed a JSON list of texts with
     THIS interpreter's onnxruntime. The trainer calls it with the app's .venv, because int8 results

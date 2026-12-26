@@ -719,3 +719,6 @@ label.check input { width: auto; margin: 0; flex: none; }
 .song-names .pill { white-space: nowrap; }
 .mix-list { list-style: none; margin: 0.4rem 0; padding: 0; max-height: 14rem; overflow-y: auto; }
 .mix-list li { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 0.5rem; padding: 0.15rem 0; overflow-wrap: anywhere; }
+.goal { margin: 0.5rem 0; }
+.goal p { margin: 0; max-width: 60rem; }
+.goal .fbox .pop { left: auto; right: 0; }

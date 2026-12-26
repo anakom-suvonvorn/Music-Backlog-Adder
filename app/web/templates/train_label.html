@@ -4,6 +4,7 @@
 {% from "_ui/icons.html" import icon, open_link %}
 {% from "_ui/item.html" import item_no %}
 {% from "_ui/filters.html" import choice, range, toggle %}
+{% import "_macros.html" as m %}
 {% block title %}Where is each song?{% endblock %}
 {% block body %}
 <div class="page-head">
@@ -11,11 +12,14 @@
   <span class="grow"></span>
   <a href="/train">← Train</a>
 </div>
+{{ m.notice(msg, err) }}
 <p class="muted">{{ matching }} video{{ '' if matching == 1 else 's' }} match · so far {{ labels.multi }} multi,
   {{ labels.single }} one song, {{ labels.sectioned }} with songs marked
   {% if prev %}· <a href="/train/multisong?link_id={{ prev }}">Change the last one</a>{% endif %}</p>
 
 <form method="post" action="/train/multisong/filters" class="filters">
+  {% if goals %}<input type="hidden" name="goal_was" value="{{ goal }}">
+  {{ choice("goal", "Goal", goals, goal, default="own") }}{% endif %}
   {{ choice("sort", "Order", sorts, f.sort, default="known") }}
   {{ choice("state", "Which videos", states, f.state, default="new") }}
   {{ range("min_minutes", "max_minutes", "Length", f.min_minutes, f.max_minutes, "min",
@@ -25,6 +29,14 @@
   {{ toggle("known_only", "Only known multi-song", f.known_only) }}
   <button type="submit" name="reset" value="1" class="link">Reset</button>
 </form>
+{% if goals %}<div class="row goal">
+  <p class="grow">{% if goal_now %}{{ goal_now.how }}{% else %}Your own picks. Choose a goal to set them all at once.{% endif %}</p>
+  {% if goal_mine %}<form method="post" action="/train/multisong/goals"><button type="submit" name="delete" value="{{ goal }}" class="link">Remove this goal</button></form>
+  {% elif not goal_now %}<div class="fbox"><button type="button" class="sm" data-pop="saveGoal">Save as a goal</button>
+    <form method="post" action="/train/multisong/goals" class="pop" id="saveGoal" hidden>
+      <div class="row nowrap"><input type="text" name="name" maxlength="40" required placeholder="Name" aria-label="Name of the goal">
+      <button type="submit" class="primary sm">Save</button></div></form></div>{% endif %}
+</div>{% endif %}
 <p class="muted small">Filters combine and are kept for next time. "Labelled by you, songs not marked yet" brings back
   videos you labelled quickly, so you can mark their songs later. Length and talk only know videos whose audio has been
   analysed; talk is the share of seconds the gap model hears as no music.</p>

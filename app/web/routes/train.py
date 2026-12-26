@@ -128,13 +128,16 @@ def train_job_progress():
 
 @router.get("/train/multisong", response_class=HTMLResponse)
 def train_label_page(request: Request, link_id: int | None = None, order: str | None = None,
-                     prev: int | None = None):
-    from app.multisong.detector import service as det_service
+                     prev: int | None = None, msg: str | None = None, err: str | None = None):
+    from app.multisong.detector import goals, service as det_service
     with get_session() as s:
         f = det_service.LabelFilter.from_json(get_setting(s, "label_filters", ""))
         if order in ("multi", "unsure"):  # old links: the two original orders
             f.sort = "known" if order == "multi" else "unsure"
-        queue = det_service.label_queue(s, f)
+        data = det_service.queue_data(s)
+        queue = det_service.label_queue(s, f, data)
+        every = goals.every(s)
+        goal = goals.current(s, f)
         link = s.get(Link, link_id) if link_id else next((x for x in (s.get(Link, i) for i in queue) if x), None)
         meta = json.loads(link.metadata_json) if link and link.metadata_json else {}
         in_do_later = bool(link and s.scalar(select(Bin.id).where(
@@ -144,24 +147,42 @@ def train_label_page(request: Request, link_id: int | None = None, order: str | 
         saved_in = (review.saved_playlists(s, link.id)
                     if link and not in_do_later and review.do_later_state(s, link.id) == "saved" else [])
         return TEMPLATES.TemplateResponse(request, "train_label.html", {
-            "link": link, "labels": det_service.label_counts(s), "prev": prev,
+            "link": link, "labels": det_service.label_counts(s), "prev": prev, "msg": msg, "err": err,
             "f": f, "matching": len(queue), "filter_words": f.describe(),
             "sorts": det_service.SORTS, "states": det_service.STATES, "talks": det_service.TALK,
             "guesses": det_service.GUESS, "saved": det_service.saved_label(s, link.id) if link else None,
             "meta_title": (meta.get("title") or "") if meta else "", "in_do_later": in_do_later,
-            "saved_in": saved_in,
+            "saved_in": saved_in, "goal": goal, "goal_now": every.get(goal), "goal_mine": goal not in goals.GOALS and goal in every,
+            "goals": {**{k: f"{g.name} · {len(det_service.label_queue(s, g.picks, data)):,}" for k, g in every.items()},
+                      **({goal: "Own picks"} if goal == goals.OWN_PICKS else {})},
             "skip_after": get_setting(s, "label_skip_after", "10")})
 
 
 @router.post("/train/multisong/filters")
 async def train_label_filters(request: Request):
-    """Save the labelling queue's filters and order (a setting, so the page keeps them)."""
-    from app.multisong.detector import service as det_service
+    """Save the labelling queue's filters and order (a setting, so the page keeps them). Another goal
+    than the page showed sets all of them."""
+    from app.multisong.detector import goals, service as det_service
     form = await request.form()
     f = det_service.LabelFilter() if form.get("reset") else det_service.LabelFilter.from_params(form)
     with get_session() as s:
+        if not form.get("reset") and form.get("goal") != form.get("goal_was"):
+            if picked := goals.every(s).get(str(form.get("goal"))):
+                f = picked.picks
         set_setting(s, "label_filters", f.to_json())
     return RedirectResponse("/train/multisong", status_code=303)
+
+
+@router.post("/train/multisong/goals")
+def train_label_goal(name: str = Form(default=""), delete: str = Form(default="")):
+    """Keep the picks of now as a goal of your own, or remove one."""
+    from app.multisong.detector import goals, service as det_service
+    with get_session() as s:
+        if delete:
+            goals.delete(s, delete)
+            return RedirectResponse(_with_params("/train/multisong", msg="Goal removed. Your picks stay."), status_code=303)
+        wrong = goals.save(s, name, det_service.LabelFilter.from_json(get_setting(s, "label_filters", "")))
+    return RedirectResponse(_with_params("/train/multisong", **({"err": wrong} if wrong else {"msg": "Goal saved."})), status_code=303)
 
 
 @router.post("/train/multisong/{link_id}/do-later")

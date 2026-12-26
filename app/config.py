@@ -118,6 +118,7 @@ DEFAULT_SETTINGS = {
     "dedup_match_mode": "videoid",          # videoid | videoid_name (how 'already in' is matched)
     "skip_delay_mode": "items",             # items | minutes | off (snooze on Skip/Do-later)
     "skip_delay_value": "20",               # how many items / minutes to snooze
+    "text_scores_per_min": "60",            # older videos the title + caption model reads, 0 = off (label page's order)
     "label_skip_after": "10",               # labelling "Skip for now": back after this many more labels
     "pick_counter": "0",                    # internal: items shown so far (for items-mode)
     "llm_mode": "pure_only",                # pure_only | local | api | auto

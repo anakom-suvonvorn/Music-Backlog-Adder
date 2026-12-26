@@ -9,13 +9,13 @@ import threading
 from dataclasses import asdict, dataclass, fields
 
 import numpy as np
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from app import config
 from app.db.models import AudioFacts, DetectorScore, Link, MultiSongRun, TrainingLabel
 from app.logsetup import log as _log
-from app.multisong.detector import features, gaps, model, signals
+from app.multisong.detector import caption, features, gaps, model, signals
 
 BASE = config.DATA_DIR / "detector"
 AUDIO_DIR = BASE / "audio"
@@ -131,12 +131,32 @@ def score_link(s: Session, link: Link) -> DetectorScore:
         row.p_multi = res["p_multi"]
         row.p_clip = res["p_clip"]
         row.p_boundary = res["p_boundary"]
+        row.p_text = caption.chance(link_text(link))
         row.cuts_json = json.dumps(res["cuts"])
         row.model_version = res["version"]
         row.is_multi = bool(res["multi"])
         record_audio_facts(s, link.id, mel)
     s.commit()
     return row
+
+
+def fill_text_scores(s: Session, limit: int) -> bool:
+    """The text model's own opinion for videos scored before it was kept (or by an older text model): the
+    label page's "Titles and captions" order needs it. Returns False when there's nothing left to do."""
+    from app.db.session import get_setting, set_setting
+    now = caption.version()
+    if now is None:
+        return False
+    if get_setting(s, "text_scores_model", "") != now:
+        s.execute(update(DetectorScore).values(p_text=None))
+        set_setting(s, "text_scores_model", now)
+    rows = s.execute(select(DetectorScore, Link).join(Link, Link.id == DetectorScore.link_id)
+                     .where(DetectorScore.status == "scored", DetectorScore.p_text.is_(None)).limit(limit)).all()
+    s.commit()  # the reading below is slow: hold no write lock (B1)
+    got = [(row, caption.chance(link_text(link))) for row, link in rows]
+    for row, p in got:
+        row.p_text = p
+    return bool(rows)
 
 
 def record_audio_facts(s: Session, link_id: int, mel: np.ndarray) -> AudioFacts:
@@ -193,6 +213,7 @@ SORTS = {
     "shortest": "Shortest first",
     "talk": "Most talk / no music first",
     "random": "Shuffled (same order each time)",
+    "text": "Title and caption hardest to judge first",
 }
 STATES = {
     "new": "Not labelled by you yet",
@@ -206,6 +227,7 @@ TALK = {
     "none": "Almost none (under 5%)",
     "some": "Some (10% or more)",
     "lots": "Lots (30% or more)",
+    "mixed": "Some, but music too (10–90%)",
 }
 GUESS = {"any": "Anything", "multi": "Likely multi-song", "single": "Likely one song"}
 
@@ -275,22 +297,27 @@ def _manifest_labels() -> dict[int, str]:
     return {r["link_id"]: r.get("label") or "unlabelled" for r in rows if r.get("status") == "ok"}
 
 
-def label_queue(s: Session, f: LabelFilter) -> list[int]:
+def queue_data(s: Session) -> tuple:
+    """What label_queue reads from the database: once is enough to count several sets of picks."""
+    explicit = {r.link_id: (r.label, json.loads(r.data_json or "{}")) for r in s.scalars(
+        select(TrainingLabel).where(TrainingLabel.task == TASK)).all()}
+    scored = s.scalars(select(DetectorScore).where(DetectorScore.status == "scored")).all()
+    facts = {r.link_id: (r.duration_s, r.nomusic_share) for r in s.scalars(select(AudioFacts)).all()}
+    return (explicit, {r.link_id: r.p_multi for r in scored}, {r.link_id: r.p_text for r in scored},
+            _manifest_labels(), facts, _known_multi())
+
+
+def label_queue(s: Session, f: LabelFilter, data: tuple | None = None) -> list[int]:
     """Every video matching the filters, in the chosen order. Candidates: scored by the
     screener, harvested, or labelled. "Can't tell" ones never come back (the button says so).
     A filter on length or talk leaves out videos whose audio hasn't been analysed yet."""
-    explicit = {r.link_id: (r.label, json.loads(r.data_json or "{}")) for r in s.scalars(
-        select(TrainingLabel).where(TrainingLabel.task == TASK)).all()}
-    scores = {row.link_id: row.p_multi for row in s.scalars(
-        select(DetectorScore).where(DetectorScore.status == "scored")).all()}
-    harvest = _manifest_labels()
-    facts = {r.link_id: (r.duration_s, r.nomusic_share) for r in s.scalars(select(AudioFacts)).all()}
-    known = _known_multi()
+    explicit, scores, texts, harvest, facts, known = data or queue_data(s)
     threshold = (model.meta() or {}).get("threshold", 0.5)
     lo = None if f.min_minutes is None else f.min_minutes * 60
     hi = None if f.max_minutes is None else f.max_minutes * 60
     talk_ok = {"any": lambda v: True, "none": lambda v: v is not None and v < 0.05,
-               "some": lambda v: v is not None and v >= 0.10, "lots": lambda v: v is not None and v >= 0.30}[f.talk]
+               "some": lambda v: v is not None and v >= 0.10, "lots": lambda v: v is not None and v >= 0.30,
+               "mixed": lambda v: v is not None and 0.10 <= v <= 0.90}[f.talk]
 
     def keep(i: int) -> bool:
         e = explicit.get(i)
@@ -333,6 +360,7 @@ def label_queue(s: Session, f: LabelFilter) -> list[int]:
         "shortest": lambda i: dur_of(i) if dur_of(i) is not None else 1e9,
         "talk": lambda i: -(facts.get(i, (None, None))[1] or -1.0),
         "random": lambda i: (i * 2654435761) % 4294967296,
+        "text": lambda i: abs(texts[i] - 0.5) if texts.get(i) is not None else 9.0,
     }[f.sort]
     ids.sort(key=lambda i: (key(i), i))
     # Skipped ones keep their place and come back once enough others have been labelled. If

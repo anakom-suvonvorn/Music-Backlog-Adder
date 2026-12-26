@@ -1,7 +1,7 @@
 # ARCHITECTURE
 
 _How the system works, end to end. Read this to understand the machine._
-_Last updated: 2026-12-24 (finder record, waiting and retries D55; earlier: Review odds multiply D51, Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
+_Last updated: 2026-12-26 (mix labels and labelling goals D64; finder record, waiting and retries D55; earlier: Review odds multiply D51, Quick add D50; earlier: UI rebuild D44, review pool D45, routes split D46)._
 
 ---
 
@@ -83,6 +83,7 @@ After import, `workers.kick()` runs one resolve+match pass immediately (and the 
 
 ---
 
+**Labels with a mix of songs (D64):** `labels._mix` → `got["mix"]` → `instagram.resolve` returns them all (method `mix`), kept in `metadata_json.mix`, listed by `labels.view`.
 **Song labels (D57, `app/resolve/labels.py`):** `instagram(url)` reads Instagram's internal media info (paced, quiet for an hour after an objection), `youtube_short(id)` the public Shorts page. Photo post: label = answer + `post_clip` kept as its sound. Reel: label remembered, used after Shazam. Short: label before the title, sound kept. Shown on Review through `labels.view`; `look_up` reads one item's label on request.
 
 **Listening (D58, `app/resolve/listen.py`):** `find()` proves a guess (label, full video's title) by sound, else asks Shazam in up to 10 places, then checks the uncovered part for a second song. The finished YouTube Music pick travels in `SongCandidate.pick` and is written by `match.store`. After each item `runner._several` writes down the detector's prediction.

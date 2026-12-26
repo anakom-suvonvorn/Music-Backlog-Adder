@@ -71,6 +71,22 @@ def _fill_names() -> None:
     _names["next"] = time.time() + (600 if why else 10)
 
 
+_texts = {"next": 0.0, "loaded": False}
+
+
+def _fill_text_scores() -> None:
+    """The text model's opinion of older videos, a few at a time (detector/service.fill_text_scores)."""
+    from app.multisong.detector import caption, service
+    if time.time() < _texts["next"]:
+        return
+    with get_session() as s:
+        per_min = int(get_setting(s, "text_scores_per_min", "60") or 0)
+        more = per_min > 0 and service.fill_text_scores(s, -(-per_min // 6))
+    if _texts["loaded"] and not more:
+        caption.unload()  # done: about 100 MB back
+    _texts.update(next=time.time() + (10 if more else 600), loaded=more)
+
+
 def _loop(interval: float, batch: int) -> None:
     _status["running"] = True
     pruned = 0.0
@@ -81,6 +97,7 @@ def _loop(interval: float, batch: int) -> None:
                 _prune_sound()
             res = run_one_pass(batch)
             _fill_names()
+            _fill_text_scores()
             # If nothing was resolved this pass, idle longer.
             matched = res.get("match") or {}
             did_work = (sum(res["resolve"].values()) if res.get("resolve") else 0) \

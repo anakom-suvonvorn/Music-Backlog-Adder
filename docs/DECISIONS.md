@@ -1,7 +1,7 @@
 # DECISIONS
 
 _Significant engineering decisions and their rationale. Append new ones at the bottom; never silently reverse one without a new entry explaining why._
-_Last updated: 2026-12-26 (D63)._
+_Last updated: 2026-12-26 (D64)._
 
 Format per entry: **Problem → Decision → Reasoning → Alternatives → Tradeoffs → Future.**
 
@@ -475,3 +475,11 @@ a browser had kept the old `guide.css` after an update, so the new logo drew its
 **Context:** Settings had "Reels so far" (Instagram only, in the old finder's words) and "Songs so far" (YouTube Music matching, since step 3 part of the same go). With 1,436 items waiting it showed 963, and a queue that stood still (B40) looked like work.
 **Decision:** `resolve/progress.py`: counts of every kind from the database (found / no song / couldn't open / waiting), polled at `/settings/finder-progress`, plus an in-memory "now" (item + step) that only the pass's own thread writes, since the same steps also run for buttons. `runner.due()` is the one definition of what the next pass can take.
 **Standing still** = items are due but nothing came to an end for `stuck_min` minutes (setting, 10, 0 = never), shown there and on the Dashboard. Items waiting for a set time (no internet, a site that objects) aren't due: that shows as "Waiting on purpose". A crashed item is no sign of life. The multi-song finder keeps its own progress.
+
+## D64. Mix labels, one "How sure" filter, finished runs, labelling goals (2026-12-26)
+**Mix labels:** a reel's sound can be put together from several songs. Instagram then leaves `music_info` empty and lists them in `original_sound_info.audio_parts` (title, artist, where in the reel), which was read as "no label". `labels._mix` takes the `licensed_music` parts (a song that comes back counts once; one part = a normal label). Two or more: all of them become the item's songs (method `mix`), with no download and no Shazam, matched on YouTube Music by name, "Song label only" in How sure. Looking again does listen, since a creator can use music Instagram doesn't list. 1 of 153 saved answers was one.
+**One filter:** "YouTube Music match" (is the video that song) and "How sure" (is it the item's song, and the video) shared their words but not their numbers. Only "How sure" is left, plus "You picked it", "From the multi-song finder" and "Not on YouTube Music". Old links and saved pools with `match=` are translated in `filters.parse`.
+**Finished runs:** `review.decided` counts an item's songs; a run's page says "Already done: 1 added, ..." instead of "Review this item", or "Review the N left".
+**Labelling goals:** `detector/goals.py`: a goal is only a name for a set of picks (`LabelFilter`). The picks stay the one thing stored, so a changed pick shows as "Own picks" and never hides behind a goal. Own goals: setting `label_goals`.
+  - "Titles and captions" sorts by the text model's own doubt, which wasn't kept: new column `detector_scores.p_text`. A "has a caption" filter was dropped: the model reads the title too, and every scored video has one or the other.
+  - "No music" takes 10 to 90% talk, not "most talk first": a video that is all talk has no song to mark, so it can't be saved.

@@ -400,6 +400,7 @@ class DetectorScore(Base):
     p_multi: Mapped[float | None] = mapped_column(Float)      # final (stacked) probability
     p_clip: Mapped[float | None] = mapped_column(Float)       # clip head alone
     p_boundary: Mapped[float | None] = mapped_column(Float)   # boundary head alone
+    p_text: Mapped[float | None] = mapped_column(Float)       # the title + caption model alone (D64)
     is_multi: Mapped[bool | None] = mapped_column(Boolean)    # at the model's own threshold
     cuts_json: Mapped[str | None] = mapped_column(Text)       # predicted cut times (seconds)
     model_version: Mapped[str | None] = mapped_column(String(32))

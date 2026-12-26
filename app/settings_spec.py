@@ -32,6 +32,7 @@ SPEC: dict[str, tuple] = {
     "skip_delay_mode": ("choice", ("items", "minutes", "off")),
     "skip_delay_value": ("whole", 0, 100000),
     "label_skip_after": ("whole", 0, 10000),
+    "text_scores_per_min": ("whole", 0, 600),
     "others_mode": ("choice", ("threshold", "coverage")),
     "others_threshold": ("number", 0.0, 0.5),
     "others_coverage": ("number", 0.05, 1.0),

@@ -77,6 +77,7 @@ _MIGRATIONS = [
     "ALTER TABLE rejection_tags ADD COLUMN means VARCHAR(16)",
     "ALTER TABLE songs ADD COLUMN yt_title VARCHAR(512)",
     "ALTER TABLE songs ADD COLUMN yt_artist VARCHAR(512)",
+    "ALTER TABLE detector_scores ADD COLUMN p_text FLOAT",
 ]
 
 
