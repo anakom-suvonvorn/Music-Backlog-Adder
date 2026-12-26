@@ -86,15 +86,12 @@ def _bin():
                      _q(Link.id, literal("manual")).where(Link.fetch_status.in_(_MANUAL)))
 
 
-def _match():
-    """How sure the YouTube Music pick is (ytmusic/match.py). Songs the owner rejected don't count."""
-    word = case((Song.match_word.is_not(None), Song.match_word),
-                (Song.ytmusic_video_id.is_not(None), literal("unchecked")), else_=literal("unmatched"))
-    return _songs(word).where(Song.status != "rejected")
-
-
 def _heard():
-    return _songs(sure.WORD).where(Song.status != "rejected", sure.WORD.is_not(None))
+    """How sure a song is (sure.WORD), plus what has no such word: your own pick, a song that isn't on
+    YouTube Music, and the multi-song finder's. Songs the owner rejected don't count."""
+    word = case((Song.match_word == "picked", literal("picked")), (Song.status == "unmatched", literal("unmatched")),
+                (Song.resolution_method == "multisong", literal("finder")), else_=sure.WORD)
+    return _songs(word).where(Song.status != "rejected", word.is_not(None))
 
 
 def _several():
@@ -112,6 +109,7 @@ def _label():
               ).where(Link.kind.in_(("ig_reel", "ig_post", "yt_shorts")))
 
 
+# What Explore's list says under "Found by". As a filter it's part of "How sure" (D64).
 MATCH = {"proven": "Same sound, proven", "name_fits": "Name fits", "check": "Check this one", "picked": "You picked it",
          "unchecked": "Not compared yet", "unmatched": "Not on YouTube Music"}
 
@@ -150,9 +148,10 @@ FILTERS = (
     Filter("tag", "Item tags", lambda: _q(LinkItemTag.link_id, LinkItemTag.tag_id),
            lambda s: [(str(i), n) for i, n in s.execute(select(ItemTag.id, ItemTag.name).order_by(ItemTag.name))]),
     Filter("resolution_method", "Found by", lambda: _songs(Song.resolution_method), _method_options),
-    Filter("match", "YouTube Music match", _match, MATCH, "Is the song on YouTube Music the same one as in the item?"),
-    Filter("heard", "How sure", _heard, {**{w: text for w, (text, _) in sure.WORDS.items()}, sure.OLD: "Old finder, no number"},
-           "The word Review shows next to a song."),
+    Filter("heard", "How sure", _heard, {**{w: text for w, (text, _) in sure.WORDS.items()}, "picked": "You picked it",
+                                         "finder": "From the multi-song finder", "unmatched": "Not on YouTube Music",
+                                         sure.OLD: "Old finder, no number"},
+           "The word Review shows next to a song: is it the song in your item, and the right video?"),
     Filter("several", "Several songs", _several,
            {"todo": "Marked, finder hasn't run", "also": "A second song was heard", "ran": "Finder has run", "songs": "Has 2 or more songs"}),
     Filter("label", "Song label", _label, {"yes": "Has one", "no": "Has none", "unread": "Not read yet"},
@@ -186,6 +185,8 @@ def parse(pairs) -> dict:
     f = {**{x.key: [] for x in FILTERS}, **dict.fromkeys(SINGLE)}
     for k, v in pairs:
         v = str(v).strip()
+        if k == "match":  # its own filter until 2026-12-26: saved pools and old links still have it
+            k, v = "heard", {"name_fits": "fits", "unchecked": sure.OLD}.get(v, v)
         if not v:
             continue
         if k in f and k in BY_KEY:

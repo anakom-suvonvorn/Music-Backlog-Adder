@@ -69,7 +69,7 @@ def servable(s: Session, pool: dict):
     picker's own pool; with bins it's what's in them."""
     bins = pool.get("bin") or []
     if not bins:
-        asked = pool.get("match") or pool.get("heard") or pool.get("q")
+        asked = pool.get("heard") or pool.get("q")
         if not asked and get_setting(s, "unsure_songs", "mixed") == "hidden":
             return _reviewable(s) & exists().where(LinkSong.link_id == Link.id, Song.id == LinkSong.song_id, Song.status == "resolved",
                                                    func.coalesce(Song.match_word, "") != "check")

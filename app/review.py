@@ -917,6 +917,25 @@ def still_in_review(s: Session, link_id: int) -> bool:
 _SAVED = ("added", "auto_added", "confirmed", "already_present")
 
 
+def decided(s: Session, link_id: int) -> dict:
+    """{added, had, rejected, left, done} songs of an item, for pages that link to its review. `done` =
+    you decided every song, so there's nothing left to review."""
+    from app.picker import _DECIDED
+    n = {"added": 0, "had": 0, "rejected": 0, "left": 0}
+    for song in s.scalars(select(Song).join(LinkSong, LinkSong.song_id == Song.id).where(LinkSong.link_id == link_id)).all():
+        states = {sp.status for sp in song.playlists}
+        if song.status == "rejected":
+            n["rejected"] += 1
+        elif states & {"added", "auto_added"}:
+            n["added"] += 1
+        elif "confirmed" in states:
+            n["had"] += 1
+        elif song.status == "resolved" and not states & set(_DECIDED):
+            n["left"] += 1
+    fetched = s.scalar(select(Link.fetch_status).where(Link.id == link_id)) == "fetched"
+    return {**n, "done": fetched and any(n.values()) and not still_in_review(s, link_id)}
+
+
 def saved_playlists(s: Session, link_id: int) -> list[str]:
     """Names of the playlists a song from this item is in (added, confirmed or found there).
     A rejected song doesn't count: "already in Thai songs" for a wrong guess is that wrong song."""

@@ -43,7 +43,9 @@
     <p class="muted">No songs came out of this run.</p>
     {% endfor %}
   </div>
-  {% if found %}<a class="btn primary" href="/review?link_id={{ link.id }}&force=1">Review this item</a>{% endif %}
+  {% if decided and decided.done %}
+  <p class="muted">{{ icon("check") }} Already done: {% set parts = [] %}{% for n, word in ((decided.added, "added"), (decided.had, "you already had"), (decided.rejected, "rejected")) if n %}{% set _ = parts.append(n ~ " " ~ word) %}{% endfor %}{{ parts|join(", ") }}.</p>
+  {% elif found %}<a class="btn primary" href="/review?link_id={{ link.id }}&force=1">{{ "Review the " ~ decided.left ~ " left" if decided and decided.left and (decided.added or decided.had or decided.rejected) else "Review this item" }}</a>{% endif %}
   {% if reasoning %}<p class="muted small">AI's reasoning: {{ reasoning }}</p>{% endif %}
 </section>
 

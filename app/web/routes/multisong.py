@@ -117,7 +117,8 @@ def multisong_debug(request: Request, run_id: int):
             "status": runview.status_of(run.status, run.summary), "summary": runview.short_summary(run.summary),
             "found": runview.found_songs(songs, result, held=runview.status_of(run.status, run.summary)[0] == "Held back",
                                          earlier=earlier), "reasoning": result.get("reasoning"),
-            "steps": runview.steps(trace), "media": media.exists(), "can_marks": can_marks})
+            "steps": runview.steps(trace), "media": media.exists(), "can_marks": can_marks,
+            "decided": review.decided(s, link.id)})
 
 
 @router.get("/multisong/{run_id}/timeline")
