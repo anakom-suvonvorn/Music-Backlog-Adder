@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-26 (B47)._
+_Last updated: 2026-12-26 (B48)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -339,3 +339,11 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **For other people:** no setting on purpose: the app runs on its user's own computer, whose clock is already right, also when travelling. It would only be needed for an app on a server elsewhere. Times inside LINE exports are the phone's own and stay as written.
 **Verified** in four time zones (this computer, UTC, New York, Berlin), with a second way of working out each time.
 **Lesson:** never call strftime on a stored time in a template or route; `|local` or `times.local` first.
+
+## B48. Hundreds of Instagram posts "couldn't be opened" in a row (2026-12-26)
+**Symptoms:** posts stood still at 310 found while "couldn't open" climbed past 600. The owner noticed; it looked like blocking.
+**Root cause:** `instagram.com/share/<code>` is a short link with a code of its own that sends you on to the real reel or post. `urls.py` took that code for the post's (`/p/<code>`), so the finder asked for posts that don't exist (404, "gone"). In the code from the start; it showed when a phone export brought in about 600 of them at once. The per-hour record gave it away: every working code has 11 characters, the failing ones 9 or 10.
+**Fix:** the item keeps the share link; `resolve/share.py` follows it (no login, at the label reads' pace), then the item gets its real kind, link and key, or goes into the item you already had with all its messages, bins, tags and notes. `share.give_back` repairs old ones at the start, from the text that was sent.
+**Careful:** with only half of a browser's headers Instagram answers 200 and no address. The share page must be asked like a browser opening a page.
+**Verified** on a copy: 627 given back, all real ones tried opened (reels and posts), a double merges, no internet and an objection wait, nothing sent gets lost.
+**Lesson:** "gone" from one site for hundreds in a row is a question about our link, not an answer.

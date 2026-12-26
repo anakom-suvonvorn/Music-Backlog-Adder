@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.db.models import Bin, ItemStep, Link, LinkItemTag, LinkSong, RawMention
+from app.db.models import TIER_PURE, Bin, ItemStep, Link, LinkItemTag, LinkSong, RawMention
 from app.resolve import ig_fetch, labels, reasons
 from app.resolve.base import FAILED, WAITING, ResolveOutcome
 
@@ -46,7 +46,7 @@ def open_item(s: Session, link: Link) -> ResolveOutcome | str | None:
     got = follow(link.canonical_url)  # slow: nothing written yet (B1)
     if why := got.get("reason"):
         waits = why == reasons.NO_INTERNET or got.get("wait_s")
-        return ResolveOutcome(status=WAITING if waits else FAILED, reason=why, wait_s=got.get("wait_s"), detail=got["error"],
+        return ResolveOutcome(status=WAITING if waits else FAILED, tier_used=TIER_PURE, reason=why, wait_s=got.get("wait_s"), detail=got["error"],
                               steps=[] if waits else [{"step": "share", "result": "failed", "reason": why, "error": got["error"]}])
     key = f"ig:{got['code']}"
     other = s.scalar(select(Link).where(Link.dedup_key == key, Link.id != link.id))
