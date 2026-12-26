@@ -101,6 +101,8 @@ def init_db() -> None:
         _backfill_norm_keys(s)
         _give_back_artists(s)
         _give_tags_meaning(s)
+        from app.resolve import share
+        share.give_back(s)
         _fill_known_names(s)
 
 

@@ -105,7 +105,7 @@ def _several():
 
 def _label():
     kind = func.json_type(Link.metadata_json, "$.label")
-    return _q(Link.id, case((or_(kind == "object", func.json_array_length(Link.metadata_json, "$.mix") > 0), literal("yes")), (kind == "null", literal("no")), else_=literal("unread"))
+    return _q(Link.id, case((func.json_array_length(Link.metadata_json, "$.mix") > 0, literal("mix")), (kind == "object", literal("yes")), (kind == "null", literal("no")), else_=literal("unread"))
               ).where(Link.kind.in_(("ig_reel", "ig_post", "yt_shorts")))
 
 
@@ -154,7 +154,7 @@ FILTERS = (
            "The word Review shows next to a song: is it the song in your item, and the right video?"),
     Filter("several", "Several songs", _several,
            {"todo": "Marked, finder hasn't run", "also": "A second song was heard", "ran": "Finder has run", "songs": "Has 2 or more songs"}),
-    Filter("label", "Song label", _label, {"yes": "Has one", "no": "Has none", "unread": "Not read yet"},
+    Filter("label", "Song label", _label, {"yes": "Has one", "mix": "Has several (a mix)", "no": "Has none", "unread": "Not read yet"},
            "The song Instagram and YouTube show on reels, posts and Shorts."),
     Filter("status", "Finder", lambda: _q(Link.id, Link.fetch_status),
            {"fetched": "Found a song", "needs_manual": "Found nothing", "failed": "Couldn't open it", "pending": "Waiting its turn",

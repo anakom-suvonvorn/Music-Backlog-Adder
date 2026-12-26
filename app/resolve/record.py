@@ -50,6 +50,8 @@ def _line(d: dict) -> str:
         return f"Song label: a mix of {d['mix']} songs"
     if step == "label":
         return f"Song label: {song}" if song else "Song label: none" if result == "none" else "Song label: couldn't be read"
+    if step == "share":
+        return "The share link couldn't be opened"
     if step in ("download", "sound"):
         return "Got the sound" if result == "ok" else "Couldn't get the sound"
     if step == "ytmusic":

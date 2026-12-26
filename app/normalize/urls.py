@@ -65,8 +65,9 @@ def _instagram_id(parsed) -> tuple[str, str] | None:
     if parts[0] == "p" and len(parts) >= 2:
         return "ig_post", parts[1]
     if parts[0] == "share" and len(parts) >= 2:
-        # instagram.com/share/<code> — a redirect wrapper; keep the code as key
-        return "ig_post", parts[1]
+        # share/<code>, share/reel/<code>, share/p/<code>: a link to the real one, with a code of its own.
+        # What it really is comes out when the finder follows it (resolve/share.py, B48).
+        return "ig_reel" if parts[1] in ("reel", "reels") else "ig_post", parts[-1]
     return None
 
 
@@ -104,7 +105,8 @@ def normalize_url(url: str) -> NormalizedLink:
         ig = _instagram_id(parsed)
         if ig:
             kind, code = ig
-            canonical = f"https://www.instagram.com/{'reel' if kind == 'ig_reel' else 'p'}/{code}/"
+            canonical = (f"https://www.instagram.com{parsed.path.rstrip('/')}" if parsed.path.startswith("/share/")
+                         else f"https://www.instagram.com/{'reel' if kind == 'ig_reel' else 'p'}/{code}/")
             return NormalizedLink(kind, canonical, None, f"ig:{code}")
         return NormalizedLink("other", url, None, f"url:{url}")
 

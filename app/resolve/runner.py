@@ -25,7 +25,7 @@ from app.db.models import (
     Song,
 )
 from app.db.session import get_setting
-from app.resolve import again, classify, instagram, labels, listen, progress, reasons, record, sound, spotify, text, youtube
+from app.resolve import again, classify, instagram, labels, listen, progress, reasons, record, share, sound, spotify, text, youtube
 from app.resolve.base import FAILED, NEEDS_MANUAL, NOT_MUSIC, RESOLVED, WAITING, ResolveOutcome
 
 # When an item that failed is tried again by itself. After the last one it stays in Manual.
@@ -132,12 +132,19 @@ def resolve_link(s: Session, link: Link) -> str:
             link.fetch_status = "fetched"
         return "fetched"
 
+    opened = None
+    if share.is_share(link):
+        progress.doing("opening the share link")
+        opened = share.open_item(s, link)
+        if opened == "merged":
+            return "merged"
+
     link.classification = classify.classify(link.kind, link.text_key or link.canonical_url)
     if link.classification == "tip":
         link.fetch_status = "not_music"
         return "not_music"
 
-    outcome = _dispatch(s, link, TIER_MAX)
+    outcome = opened or _dispatch(s, link, TIER_MAX)
     if looking:
         # That took a while: did the owner settle it meanwhile (restored, searched by hand, ignored)?
         if s.scalar(select(Link.look_again).where(Link.id == link.id)) != looking:
@@ -340,6 +347,7 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
         # Commit per link so a slow (e.g. Instagram) resolve doesn't hold the
         # write lock for the whole batch and 500 the web requests.
         s.commit()
-        _several(s, link)
+        if status != "merged":  # that one is gone, its messages are with the item you already had
+            _several(s, link)
         progress.end(status != "waiting")
     return counts

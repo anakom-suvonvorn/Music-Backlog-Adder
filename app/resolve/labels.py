@@ -53,6 +53,12 @@ def _pace() -> None:
         _last[0] = time.time()
 
 
+def objected() -> float:
+    """Instagram objected: ask nothing for a while. Returns the seconds."""
+    _quiet_until[0] = time.time() + 60 * _number("ig_label_quiet_min", 60)
+    return ig_quiet_s()
+
+
 def instagram(url: str) -> dict:
     """{reason, error} when it couldn't be read, else {label, photo, meta}. `label` is None or
     {title, artist, start_s, length_s, link}; `photo` = there's no video to listen to. `link` is
@@ -71,7 +77,7 @@ def instagram(url: str) -> dict:
         code = reasons.of(e)
         return {"reason": reasons.BUSY if code == reasons.OTHER else code, "error": type(e).__name__}
     if r.status_code in (301, 302, 401, 403, 429) or _OBJECTS.search(r.text[:3000]):
-        _quiet_until[0] = time.time() + 60 * _number("ig_label_quiet_min", 60)
+        objected()
         return {"reason": reasons.LOGIN, "error": f"Instagram objected ({r.status_code})"}
     try:
         item = (r.json().get("items") or [None])[0]
