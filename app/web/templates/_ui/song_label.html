@@ -10,6 +10,10 @@
     {%- if label.part %}The {{ label.what }} plays {{ label.part }} of the song{{ "" if label.sound else ", but that part isn't saved" }}.
     {%- else %}YouTube doesn't say which part. Play the Short above and compare.{% endif %}
     <a href="{{ label.search }}" target="_blank" rel="noopener">Search it on YouTube Music ↗</a></p>
+  {% elif label.mix %}
+  <p>A mix of {{ label.mix|length }} songs</p>
+  <ol class="mix-list small">{% for m in label.mix %}<li><span class="mono muted">{{ m.at }}</span> <span>{{ m.title }}{% if m.artist %} <span class="muted">{{ m.artist }}</span>{% endif %}</span></li>{% endfor %}</ol>
+  <p class="muted small">In the order they play. The time is where each one starts in the {{ label.what }}.</p>
   {% elif label.read %}
   <p class="muted small">None: it only says "original audio", or nothing at all.</p>
   {% endif %}
