@@ -63,3 +63,5 @@ release files need a GitHub login, so the app's download would fail with "isn't 
   and commit `models/`. The small models live in git.
 - A new release (`models-v2`) is only needed if the **encoder itself** ever changes. That would also mean a new
   address and new fingerprints in `app/config.py`. Keep `models-v1` up so older copies of the app still work.
+
+**After rewriting the history:** a release's tag stays on the old commit and keeps the whole old history readable. Move it too: `git push --force origin <new commit>:refs/tags/models-v1`. The release and its files stay.
