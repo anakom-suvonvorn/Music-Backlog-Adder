@@ -41,16 +41,15 @@ TEMPLATES.env.filters["method"] = method_label  # {{ song.resolution_method|meth
 
 
 def _local(dt, fmt: str = "%d %b %Y, %H:%M") -> str:
-    """{{ when|local }}: a stored time (UTC; SQLite gives it back without a zone) in this computer's
-    time zone. Without this the source list showed 08:05 for an import at 15:05."""
-    from datetime import datetime as _dt, timezone as _tz
+    """{{ when|local }}: a stored time in this computer's time zone (web/times.py). Every stored time a
+    template shows goes through this: without it, 15:05 reads as 08:05."""
+    from datetime import datetime as _dt
+    from app.web.times import local
     if dt is None:
         return ""
     if isinstance(dt, str):
         dt = _dt.fromisoformat(dt)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=_tz.utc)
-    return dt.astimezone().strftime(fmt).lstrip("0")
+    return local(dt).strftime(fmt).lstrip("0")
 
 
 TEMPLATES.env.filters["local"] = _local

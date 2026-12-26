@@ -24,7 +24,7 @@
   <div class="item ai-call">
     <div class="ai-meta">
       <b>{{ TASKS.get(c.r.task_type, c.r.task_type) }}</b>
-      <span class="sub">{{ c.r.created_at.strftime("%d %b %Y, %H:%M").lstrip("0") }} · {{ WHO.get(c.r.mode_used, c.r.mode_used) }}</span>
+      <span class="sub">{{ c.r.created_at|local }} · {{ WHO.get(c.r.mode_used, c.r.mode_used) }}</span>
     </div>
     <div class="cols two grow">
       <div><span class="label">Asked</span><pre class="code">{{ c.asked or "—" }}</pre></div>

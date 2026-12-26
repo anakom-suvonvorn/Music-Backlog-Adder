@@ -53,6 +53,7 @@ def logs_page(request: Request, n: int = 400):
 def history(request: Request, page: int = 1):
     from datetime import date, timedelta
     from app.web.items import item_views
+    from app.web.times import local
     with get_session() as s:
         # One review action can add the same song to several playlists (a loop of
         # commit-per-item adds, seconds apart), and "Like" is written as its own row (mode
@@ -96,6 +97,7 @@ def history(request: Request, page: int = 1):
         for g in page_groups:
             g["source"] = views.get(link_of[g["song_id"]].id) if g["song_id"] in link_of else None
             g["link_id"] = link_of[g["song_id"]].id if g["song_id"] in link_of else None
+            g["ts"] = local(g["ts"])
             day = g["ts"].date()
             if day != last:
                 words = day.strftime("%a %d %b %Y").replace(" 0", " ")

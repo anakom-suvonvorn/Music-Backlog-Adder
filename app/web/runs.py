@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
+from app.web.times import local
+
 
 def status_of(status: str, summary: str | None) -> tuple[str, str]:
     """(label, pill colour class) for a run."""
@@ -46,6 +48,7 @@ def when(dt: datetime | None) -> str:
     """"today 14:02", "yesterday 09:10", "11 Dec, 22:40", or with the year when it isn't this year."""
     if not dt:
         return ""
+    dt = local(dt)
     d, today = dt.date(), date.today()
     t = dt.strftime("%H:%M")
     if d == today:

@@ -28,7 +28,7 @@
     {% elif it.state == "matching" %}<span class="pill muted" title="New songs for it (e.g. from a re-detect) are still being looked up on YouTube Music">Finding songs again</span>
     {% elif it.state == "saved" %}<span class="pill good" title="Saved in {{ it.saved_in|join(', ') }}">Already saved</span>
     {% elif it.state == "ignored" %}<span class="pill muted">Ignored</span>{% endif %}
-    {{ when("In " ~ name ~ " since", it.bin.created_at.strftime("%d %b %Y").lstrip("0")) }}
+    {{ when("In " ~ name ~ " since", it.bin.created_at|local("%d %b %Y")) }}
     <div class="acts">
       {% if it.state == "rejected" %}
       <form method="post" action="/bins/restore-review"><input type="hidden" name="link_id" value="{{ it.link.id }}">

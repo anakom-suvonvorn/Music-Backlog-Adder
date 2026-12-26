@@ -1,7 +1,7 @@
 # BUG_HISTORY
 
 _Every significant bug we've solved, so we never re-debug it. Newest-ish at the bottom of each cluster._
-_Last updated: 2026-12-26 (B46)._
+_Last updated: 2026-12-26 (B47)._
 
 Format: **Symptoms → Root cause → Investigation → Fix → Verification → Lesson.**
 
@@ -331,3 +331,11 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Fix:** `artist` holds only what was searched for; the result's is `yt_artist`. What needs an artist to compare or learn by (duplicate check by name, playlist suggestions) uses `Song.singer` = artist, else yt_artist. `session._give_back_artists` moves the old ones at the start (notes, Spotify titles, old captions, originals). The search's artist now beats the channel's name ("SomebodyVEVO").
 **Verified** on a copy: 899 songs moved, none lost, a second start changes nothing, the same suggestions and duplicate keys as before, a new note comes out right.
 **Lesson:** when a field gets a stricter meaning, look for everything that writes it, not only what shows it.
+
+## B47. History showed UTC times, 7 hours behind (2026-12-26)
+**Symptoms:** adds made in the evening showed as morning; adds before 07:00 stood under the day before. The Logs were right.
+**Root cause:** the database stores UTC and SQLite gives times back without a zone. The `|local` filter existed since the source list had the same mistake, but History, the multi-song runs list, AI activity and the bins' "since" formatted the raw value.
+**Fix:** `app/web/times.local` is the one conversion, used by `|local`, `runs.when` and History (day headings too). It takes the time zone of the computer the app runs on.
+**For other people:** no setting on purpose: the app runs on its user's own computer, whose clock is already right, also when travelling. It would only be needed for an app on a server elsewhere. Times inside LINE exports are the phone's own and stay as written.
+**Verified** in four time zones (this computer, UTC, New York, Berlin), with a second way of working out each time.
+**Lesson:** never call strftime on a stored time in a template or route; `|local` or `times.local` first.
