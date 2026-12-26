@@ -28,7 +28,6 @@ from app.db.session import get_setting
 from app.resolve import fetch, reasons, record, sound
 from app.ytmusic import client, names, soundcheck, ytmusic_search
 
-RESULTS = 5
 OTHERS = 9             # at most this many other results are kept for "Use this one"
 SEARCH_WAIT_MIN = 10   # the search broke: try the song again after this long
 SEARCH_TRIES = 5       # ... but a search that breaks this often (with internet) counts as "not found"
@@ -41,22 +40,24 @@ def options(s: Session) -> dict:
     num = lambda key, default: int(float(get_setting(s, key, default) or default))  # noqa: E731
     return {"on": get_setting(s, "sound_check", "true") == "true", "need": num("sound_points", "30"),
             "jump": num("sound_points_jump", "15"), "try": num("sound_try_songs", "3"),
-            "wide": num("search_wide", "20"), "redo": num("redo_try_songs", "8")}
+            "first": num("search_first", "5"), "wide": num("search_wide", "20"), "redo": num("redo_try_songs", "8")}
 
 
-def search(title: str, artist: str | None) -> list[dict]:
+def search(title: str, artist: str | None, n: int) -> list[dict]:
     """The full title, then without brackets and "feat.", then regular YouTube. Raises if it broke."""
-    found = ytmusic_search.search_top(title, artist, RESULTS)
+    found = ytmusic_search.search_top(title, artist, n)
     short = re.sub(r"\b(feat|ft)\b.*", " ", re.sub(r"[(\[（【].*?[)\]）】]", " ", title), flags=re.IGNORECASE).strip()
     if not found and short and short != title:
-        found = ytmusic_search.search_top(short, artist, RESULTS)
-    return found or ytmusic_search.youtube_top(title, artist, RESULTS)
+        found = ytmusic_search.search_top(short, artist, n)
+    return found or ytmusic_search.youtube_top(title, artist, n)
 
 
 def wider(title: str, artist: str | None, n: int, *, everywhere: bool = False) -> list[dict]:
     """Further down the list, only what fits by name: the right one can be number 11 while the first five
     are other songs by that artist. `everywhere`: also by title alone, and on regular YouTube."""
     found = ytmusic_search.search_top(title, artist, n)
+    if artist:  # the other word order gives another list: number 1 instead of 10 for the example
+        found = ytmusic_search.search_top(f"{title} {artist}", None, n) + found
     if everywhere:
         found += (ytmusic_search.search_top(title, None, n) if artist else []) + ytmusic_search.youtube_top(title, artist, 10)
     seen: set[str] = set()
@@ -66,6 +67,17 @@ def wider(title: str, artist: str | None, n: int, *, everywhere: bool = False) -
 def _plus(results: list[dict], more: list[dict]) -> list[dict]:
     have = {r["videoId"] for r in results}
     return results + [r for r in more if r["videoId"] not in have]
+
+
+def look_up(title: str, artist: str | None, opt: dict) -> list[dict]:
+    """The normal search: the first few results, and further down the list if none of them fits by name."""
+    results = search(title, artist, opt["first"])
+    if results and not any(names.fits(title, artist, r) for r in results):
+        try:
+            results = _plus(results, wider(title, artist, opt["wide"]))
+        except Exception:
+            pass  # the first results are still there
+    return results
 
 
 def pick(title: str, artist: str | None, results: list[dict], sound_path: str | None, opt: dict) -> dict:
@@ -157,17 +169,12 @@ def match_song(s: Session, song: Song) -> str:
         compare = (opt["on"] and kept is not None and kept.exists() and song.role != "original"
                    and (song.resolution_method or "").split("+")[0] not in _NO_SOUND)
         try:
-            results = search(*query)
+            results = look_up(*query, opt)
             if not results and (cleaned := _llm_query(s, song)):
                 query, llm = cleaned, True
-                results = search(*query)
+                results = look_up(*query, opt)
         except Exception as e:
             return _wait(s, song, link_id, e)
-        if results and not any(names.fits(*query, r) for r in results):
-            try:
-                results = _plus(results, wider(*query, opt["wide"]))
-            except Exception:
-                pass  # the first results are still there
         got = pick(*query, results, str(kept) if compare else None, opt)
         s.refresh(song, ["status", "ytmusic_video_id"])  # comparing takes seconds: did something happen meanwhile?
         if song.status != "resolved" or song.ytmusic_video_id:

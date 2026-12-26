@@ -150,7 +150,7 @@ def other_results(s: Session, link: Link, path: str | None, opt: dict, steps: li
     results = [r for r in json.loads(song.match_json or "{}").get("others") or [] if r.get("points") is None]
     if "same_artist" in why.codes(s, song.id) and song.artist:
         try:
-            results = match.search(song.artist, None) + results
+            results = match.search(song.artist, None, opt["first"]) + results
         except Exception as e:
             steps.append({"step": "others", "result": "failed", "reason": reasons.of(e)})
     if not results:
@@ -177,7 +177,7 @@ def search_again(s: Session, link: Link, path: str | None, opt: dict, steps: lis
     song = _last_rejected(s, link.id)
     if not song or not song.title:
         return None
-    results = match.search(song.title, song.artist)
+    results = match.search(song.title, song.artist, opt["first"])
     results = match._plus(match.wider(song.title, song.artist, opt["wide"], everywhere=True), results)
     left = [r for r in results if r["videoId"] not in opt["blocked_videos"]]
     got = match.pick(song.title, song.artist, left, path if opt["on"] and song.role != "original" else None, {**opt, "try": opt["redo"]})
@@ -200,9 +200,9 @@ def other_version(s: Session, link: Link, how: str, path: str | None, opt: dict,
         return None
     base = variants.original_query(song.title) or song.title
     if how == "original":  # another recording than the one playing, so the sound can't help
-        got = match.pick(base, None, [r for r in match.search(base, None) if not names.versions(r["title"])], None, opt)
+        got = match.pick(base, None, [r for r in match.search(base, None, opt["first"]) if not names.versions(r["title"])], None, opt)
     else:
-        results = {r["videoId"]: r for word in ("remix", "cover") for r in match.search(f"{base} {word}", song.artist)}
+        results = {r["videoId"]: r for word in ("remix", "cover") for r in match.search(f"{base} {word}", song.artist, opt["first"])}
         keep = [r for r in results.values() if names.versions(r["title"])]
         got = match.pick(song.title, song.artist, keep, path, {**opt, "try": max(opt["try"], 5)})
     if not got["result"]:

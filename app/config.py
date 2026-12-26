@@ -106,7 +106,8 @@ DEFAULT_SETTINGS = {
     "sound_points": "30",                   # this many points line up = same recording (wrong ones: 14 at most)
     "sound_points_jump": "15",              # enough to find a proven song again after a jump inside it
     "sound_try_songs": "3",                 # at most this many results are downloaded and compared
-    "search_wide": "20",                    # none of the first 5 results fits by name: look at this many
+    "search_first": "5",                    # how many YouTube Music results a search takes
+    "search_wide": "20",                    # none of those fits by name: look at this many
     "redo_try_songs": "8",                  # only the search was wrong: compare up to this many by sound
     "names_per_min": "30",                  # real names of older songs asked from YouTube, 0 = off
     "keep_sound": "all",                    # all | 30days (after the item is finished)

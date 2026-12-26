@@ -135,9 +135,10 @@ SECTIONS = (
         Group("Songs so far", before="matching", words="progress try again retry failed redo rematch"),
         Group("Comparing the sound", (
             Row("sound_check", "Compare with the item's own sound", "Downloads the first results (about 2 MB each) and checks whether it's the same recording. Off: only names are compared.", "proven same version"),
-            Row("sound_try_songs", "Results to compare, at most", "It stops at the first one where name and sound agree.", "", fine=True),
-            Row("redo_try_songs", "When only the search was wrong, compare at most", "After you reject with \"right name, wrong YouTube Music result\". A few seconds each.", "retry again search", fine=True),
-            Row("search_wide", "Results to look through when none fits", "If none of the first 5 has the right name, it looks this far down the list.", "wider", fine=True),
+            Row("search_first", "Results to take from a search", "The names of these are read first.", "first 5 five", fine=True),
+            Row("search_wide", "Results to look through when none of those fits", "If none of the first ones has the right name, it reads names this far down the list. Always used after \"right name, wrong YouTube Music result\".", "wider", fine=True),
+            Row("sound_try_songs", "Results to compare by sound, at most", "Downloads them one by one, right names first. It stops at the first one where name and sound agree.", "", fine=True),
+            Row("redo_try_songs", "The same, when only the search was wrong", "After you reject with \"right name, wrong YouTube Music result\". A few seconds each.", "retry again search", fine=True),
             Row("names_per_min", "Older songs: real names to look up per minute", "What YouTube calls the video that was found, for songs from before this was kept. 0 = off.", "title artist", fine=True),
             Row("sound_points", "Points for \"same recording\"", "How many sound points must line up. In the tests, wrong songs reached 14 at most and right ones usually hundreds.", "strict proven", fine=True),
             Row("sound_points_jump", "Points after a jump", "For edits that jump inside a song: enough to find the proven song again further on.", "", fine=True),

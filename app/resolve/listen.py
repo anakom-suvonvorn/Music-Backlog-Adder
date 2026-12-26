@@ -100,7 +100,7 @@ def look_up(cand: SongCandidate, path: str, opt: dict, steps: list[dict]) -> Non
         return
     from app.ytmusic import match
     try:
-        cand.pick = match.pick(cand.title, cand.artist, match.search(cand.title, cand.artist), path, opt)
+        cand.pick = match.pick(cand.title, cand.artist, match.look_up(cand.title, cand.artist, opt), path, opt)
     except Exception as e:
         steps.append({"step": "ytmusic", "result": "failed", "reason": reasons.of(e), "song": cand.title})
 
@@ -109,7 +109,7 @@ def proven(cand: SongCandidate) -> bool:
     return bool(cand.pick) and cand.pick["sound"] == "lines_up"
 
 
-def _same(cand: SongCandidate, heard: dict, key: str | None = None) -> bool:
+def _same(cand: SongCandidate, heard: dict, opt: dict, key: str | None = None) -> bool:
     """Is what Shazam heard this song, maybe under another name? Then the search for it brings up the
     same video."""
     from app.ytmusic import match, names
@@ -117,7 +117,7 @@ def _same(cand: SongCandidate, heard: dict, key: str | None = None) -> bool:
         return True
     mine = ((cand.pick or {}).get("result") or {}).get("videoId")
     try:
-        return bool(mine) and any(r["videoId"] == mine for r in match.search(heard["title"], heard.get("artist")))
+        return bool(mine) and any(r["videoId"] == mine for r in match.search(heard["title"], heard.get("artist"), opt["first"]))
     except Exception:
         return False
 
@@ -127,7 +127,7 @@ def _second_song(ears: _Ears, cand: SongCandidate, key: str | None = None) -> di
     if (cand.pick.get("gap_s") or 0) < ears.opt["rest"] or len(ears.heard) >= ears.opt["max"]:
         return None
     got = ears.at(cand.pick["gap_at"] - PIECE_S / 2, "uncovered")
-    return got if got["status"] == "song" and not _same(cand, got, key) else None
+    return got if got["status"] == "song" and not _same(cand, got, opt, key) else None
 
 
 def find(path: str, opt: dict, steps: list[dict], guesses: list[SongCandidate] = (),
@@ -172,13 +172,13 @@ def find(path: str, opt: dict, steps: list[dict], guesses: list[SongCandidate] =
     look_up(song, path, opt, steps)
     if proven(song):
         return settle(song, got.get("key"))
-    if any(_same(g, got) for g in guesses):
+    if any(_same(g, got, opt) for g in guesses):
         return done(song, "twice", None)  # the label or title says the same: as good as a second listen
     far = ears.farthest()
     again = ears.at(far, "confirm") if far is not None and len(ears.heard) < opt["max"] else {"status": "none"}
     if again["status"] != "song":
         return done(song, "once", None)
-    if _same(song, again, got.get("key")):
+    if _same(song, again, opt, got.get("key")):
         return done(song, "twice", None)
     other = SongCandidate(title=again["title"], artist=again.get("artist"), method="shazam")
     look_up(other, path, opt, steps)
