@@ -317,3 +317,10 @@ invariant 3 / D11. **Fix:** `connection_health()` like Review, with the "network
 **Verification:** the app's own `_do` with 4 threads: 3 runs, ~15,000 calls each, no errors; the real login from two threads at once.
 **Not this bug:** the 11-23 Dec crashes with 0xc0000006 = Windows couldn't read the app's files, which fits the USB drive (D:) dropping out.
 **Lesson:** an app that disappears without a log line: look in the Windows Application log first.
+
+## B40. The queue stood still on one item that crashed (2026-12-26)
+**Symptoms:** 1,439 new items after a LINE update, 2 done, then nothing. The progress bar still said "Looking at reels…".
+**Root cause:** the change that made "first 5 results" a setting passed `opt` to `listen._same`, but `_second_song` has no `opt` (NameError). That branch only runs when a proven song leaves a long part uncovered and Shazam hears something there, and the test after the change didn't reach it. The crash ended the pass, and the same item was first in line in the next one: 12 times in 4 minutes.
+**Fix:** `ears.opt`. And in `resolve_pending` an item that crashes is written to the log, gets `stop_reason="crashed"` and waits an hour, the others go on (database errors still end the pass).
+**Verification:** on the preview copy: 5 items with a crash on the second: the other 4 done, the crashed one not first in the next pass; the real Short is found, proven by sound.
+**Lesson:** after changing a function's parameters, look for undefined names in the whole app (a small `symtable` script did it in a second); a loop over a queue needs its own guard per item.

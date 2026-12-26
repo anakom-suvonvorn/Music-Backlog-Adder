@@ -127,7 +127,7 @@ def _second_song(ears: _Ears, cand: SongCandidate, key: str | None = None) -> di
     if (cand.pick.get("gap_s") or 0) < ears.opt["rest"] or len(ears.heard) >= ears.opt["max"]:
         return None
     got = ears.at(cand.pick["gap_at"] - PIECE_S / 2, "uncovered")
-    return got if got["status"] == "song" and not _same(cand, got, opt, key) else None
+    return got if got["status"] == "song" and not _same(cand, got, ears.opt, key) else None
 
 
 def find(path: str, opt: dict, steps: list[dict], guesses: list[SongCandidate] = (),

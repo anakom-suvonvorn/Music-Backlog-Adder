@@ -12,6 +12,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.db.models import (
@@ -33,6 +34,7 @@ _RETRY_GONE = (timedelta(days=1),)            # deleted or private: one more loo
 _NO_RETRY = (reasons.NO_VIDEO,)               # trying again can't change it
 _WAIT_S = 600                                 # no internet: look again after this long
 _SHAZAM_WAIT_S = (60, 120, 600)               # Shazam didn't answer: the 1st, 2nd, later times
+_CRASH_WAIT_S = 3600                          # a mistake in the app: a fix may be there after a restart
 _SHAZAM_GIVE_UP = 8                           # this item's unanswered calls before it counts as failed
 
 
@@ -274,9 +276,22 @@ def resolve_pending(s: Session, limit: int = 200, *, pass_s: float | None = PASS
         # (e.g. a native ffmpeg/Shazam fault on a bad Instagram reel), this line names the
         # exact culprit — the last thing in app.log. See BUG_HISTORY B19.
         from app.logsetup import log
-        log().info("resolving link %d [%s] %s", link.id, link.kind,
+        link_id = link.id
+        log().info("resolving link %d [%s] %s", link_id, link.kind,
                    (link.dedup_key or link.canonical_url or "")[:90])
-        status = resolve_link(s, link)
+        try:
+            status = resolve_link(s, link)
+        except SQLAlchemyError:
+            raise  # the database's trouble, not this item's
+        except Exception:
+            # One item that crashes must not hold up the queue: it's first in line again every pass (B40).
+            log().exception("link %d crashed, trying it again in an hour", link_id)
+            s.rollback()
+            link = s.get(Link, link_id)
+            link.stop_reason, link.retry_at = reasons.CRASHED, _now() + timedelta(seconds=_CRASH_WAIT_S)
+            s.commit()
+            counts["crashed"] = counts.get("crashed", 0) + 1
+            continue
         counts[status] = counts.get(status, 0) + 1
         # Commit per link so a slow (e.g. Instagram) resolve doesn't hold the
         # write lock for the whole batch and 500 the web requests.

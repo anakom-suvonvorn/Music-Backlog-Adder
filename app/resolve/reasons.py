@@ -12,6 +12,7 @@ SHAZAM_QUIET = "shazam_quiet"    # Shazam doesn't answer
 NO_ANSWER = "no_answer"          # everything worked, but no song came out
 NO_FIT = "no_fit"                # the name is right, but no search result fits it
 TOO_LONG = "too_long"            # longer than the setting `long_video_min`
+CRASHED = "crashed"              # a mistake in the app itself, see data/app.log
 OTHER = "other"
 
 # What a person reads. Kept next to the codes so a new one can't be forgotten.
@@ -26,6 +27,7 @@ TEXT = {
     NO_ANSWER: "No song found",
     NO_FIT: "Right name, but no result on YouTube Music fits",
     TOO_LONG: "Too long to listen to",
+    CRASHED: "The app made a mistake on this one, it tries again every hour",
     OTHER: "Something else went wrong",
 }
 
