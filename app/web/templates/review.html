@@ -109,6 +109,7 @@
     {% with label = card.label %}{% include "_ui/song_label.html" %}{% endwith %}
 
     {{ tried(card.tried, multi and not card.songs) }}
+    {% if card.run_id %}<a class="btn sm run-link" href="/multisong/{{ card.run_id }}" title="Every step the multi-song finder took on this item">See the multi-song run</a>{% endif %}
 
     <h3 class="over">Tags on this item</h3>
     <item-tags data-link="{{ link.id }}">
@@ -222,7 +223,7 @@
       </div>
 
       <form method="post" action="/review/reject" class="inset-panel reject-panel" id="rejectPanel" hidden>
-        <input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
+        <input type="hidden" name="op_id" value=""><input type="hidden" name="song_id" value="{{ song.id }}"><input type="hidden" name="pool" value="{{ pool_q }}">
         <p><b>Reject "{{ song.title }}"{% if song.artist %} by {{ song.artist }}{% endif %}?</b></p>
         <p class="muted small">The song is taken off this item; the item comes back if nothing else is left. Tags say why
           it was wrong and are saved with the rejected song.</p>
@@ -233,7 +234,9 @@
         <div class="row nowrap new-tag"><input type="text" id="newTagName" placeholder="New tag…" class="grow">
           <button type="button" id="addTagBtn">Add tag</button><a href="/tags" class="text-link small">Manage tags</a></div>
         <span class="muted small" id="tagMsg"></span>
-        <p class="muted small" id="anywayMsg" hidden></p>
+        <div class="row anyway" id="anywayBox" hidden><p class="muted small grow" id="anywayMsg"></p>
+          {% if item.liked %}<span class="liked-badge sm">Liked</span>
+          {% elif ytm_ok %}<label class="pchip like-chip" data-like-song="{{ song.id }}" title="Also puts it in Liked Music when you reject"><input type="checkbox" name="like" value="1">Like</label>{% endif %}</div>
         <input type="text" name="note" placeholder="Note: what it actually is (optional)">
         {% if in_later %}<p class="muted small">It stays in Do later: rejecting doesn't take it out, only saving a song from it does.</p>
         {% else %}<label class="check"><input type="checkbox" name="want_later" value="1"> I still want this song: put it in Do later</label>{% endif %}

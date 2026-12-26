@@ -67,11 +67,13 @@ def review_page(request: Request, link_id: int | None = None, force: int = 0,
         if link is None:
             return TEMPLATES.TemplateResponse(request, "review_empty.html", ctx)
         card = review.build_card(s, link)
+        from app.multisong import pipeline
         from app.multisong.detector import service as det_service
         card["detector_hint"] = det_service.hint_for_link(s, link)
         card["tried"] = record.views(s, [link])[link.id]
         card["rejected"] = [ls.song for ls in link.link_songs if ls.song.status == "rejected"]
         card["looking"] = link.look_again
+        card["run_id"] = pipeline.run_to_show(s, link.id)
         card["item_tags"] = review.tags_for_link(s, link.id)
         card["label"] = labels.view(link.id, link.kind, card["meta"])
         first = s.execute(item_dates.first_seen_query().where(RawMention.link_id == link.id)).first()
@@ -262,16 +264,9 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
     with get_session() as s:
         link_id = s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id))
         song = s.get(Song, song_id)
-        out = review.new_outcome()
-        review.op_begin(op, len(playlist_ids) + (1 if action == "like" else 0))
         if action == "like":
             # ♥ Like → Liked Music (+ any ticked playlists). Liking alone is valid.
-            if playlist_ids:
-                review.collect_add(s, out, song, review.add_song_to_playlists(
-                    s, song_id, playlist_ids, mode="manual", op=op))
-            review._op_label(op, f"{song.title} → ♥ Liked Music")
-            review.collect_like(out, song, review.like_song(s, song_id))
-            review._op_done(op)
+            out = review.save_song(s, song_id, playlist_ids, like=True, op=op)
             review.close_do_later_if_done(s, link_id)
             return _after_add(pool, link_id, out)
 
@@ -281,6 +276,8 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
             # user here with a nudge (belt to the client-side check).
             return RedirectResponse(_with_params(_review_url(pool), link_id=link_id,
                                                  err="nopick"), status_code=303)
+        out = review.new_outcome()
+        review.op_begin(op, len(playlist_ids))
         res = review.add_song_to_playlists(s, song_id, playlist_ids, mode="manual", op=op)
         review.collect_add(s, out, song, res)
         if already and not res.get("added") and not res.get("failed"):
@@ -293,13 +290,13 @@ def review_add(song_id: int = Form(...), playlist_ids: list[int] = Form(default=
 def review_reject(song_id: int = Form(...), note: str = Form(default=""),
                   tag_ids: list[int] = Form(default=[]),
                   pool: str = Form(default=""), want_later: str = Form(default=""),
-                  playlist_ids: list[int] = Form(default=[])):
+                  playlist_ids: list[int] = Form(default=[]), like: str = Form(default=""),
+                  op_id: str = Form(default="")):
     with get_session() as s:
         link_id = s.scalar(select(LinkSong.link_id).where(LinkSong.song_id == song_id))
         added = ""
-        if playlist_ids and "want_anyway" in review.tag_means(s, tag_ids):  # wrong here, but a good song
-            out = review.new_outcome()
-            review.collect_add(s, out, s.get(Song, song_id), review.add_song_to_playlists(s, song_id, playlist_ids))
+        if (playlist_ids or like) and "want_anyway" in review.tag_means(s, tag_ids):  # wrong here, but a good song
+            out = review.save_song(s, song_id, playlist_ids, like=bool(like), op=op_id or None)
             added, bad = review.feedback_text(out)
             if bad:  # it didn't get there: nothing is rejected, so it can be tried again
                 return _after_add(pool, link_id, out)
@@ -308,7 +305,7 @@ def review_reject(song_id: int = Form(...), note: str = Form(default=""),
         if want_later and link_id:  # "the detection was wrong, but I still want this song"
             review.bin_item(s, link_id=link_id, kind="do_later", toggle=False)
         review.close_do_later_if_done(s, link_id)
-    msg = " ".join(x for x in (added, "Rejected. " + next_up if next_up else "") if x)
+    msg = (f"{added} · rejected here. {next_up or ''}" if added else f"Rejected. {next_up}" if next_up else "").strip()
     return RedirectResponse(_with_params(_review_url(pool), msg=msg) if msg else _review_url(pool), status_code=303)
 
 

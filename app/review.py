@@ -419,6 +419,20 @@ def collect_like(out: dict, song: Song, res: dict) -> None:
         out["failed"].append((song.title, "♥ Liked Music", res.get("error", "failed")))
 
 
+def save_song(s: Session, song_id: int, playlist_ids: list[int], *, like: bool = False,
+              op: str | None = None) -> dict:
+    """Add to playlists and/or like, with progress. Returns the outcome (new_outcome)."""
+    song, out = s.get(Song, song_id), new_outcome()
+    op_begin(op, len(playlist_ids) + bool(like))
+    if playlist_ids:
+        collect_add(s, out, song, add_song_to_playlists(s, song_id, playlist_ids, mode="manual", op=op))
+    if like:
+        _op_label(op, f"{song.title} → ♥ Liked Music")
+        collect_like(out, song, like_song(s, song_id))
+        _op_done(op)
+    return out
+
+
 def feedback_text(out: dict) -> tuple[str, str]:
     """(success text, failure text) for the banner on the next page."""
     grouped: dict[str, list[str]] = {}

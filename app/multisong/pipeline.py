@@ -86,6 +86,12 @@ def _delete_runs_for_link(s: Session, link_id: int) -> None:
     s.flush()
 
 
+def run_to_show(s, link_id: int) -> int | None:
+    """The run that explains an item's songs: its latest finished one, else its latest."""
+    return s.scalar(select(MultiSongRun.id).where(MultiSongRun.link_id == link_id)
+                    .order_by((MultiSongRun.status == "done").desc(), MultiSongRun.id.desc()).limit(1))
+
+
 def start(link_id: int, auto: bool = False) -> int:
     """Create the run row and process it in a background thread. Returns the run id
     immediately so the UI can show a progress bar. Replaces any prior run for the link
